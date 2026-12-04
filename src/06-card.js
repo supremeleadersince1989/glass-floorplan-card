@@ -194,11 +194,6 @@ class GlassFloorplanCard extends HTMLElement {
     const M = this._M = buildModel(this._config, this._hass, { mobile: this._m });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
-    // the editor needs the plan: a card with nothing but departures gets a plain layer to show it
-    if (this._ev?.tab && !M.layers.some((l) => l.id === this._ev.tab) && M.layers.every((l) => VIEW_TYPES.includes(l.type))) {
-      M.layers.unshift({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
-      this._tab = 'light';
-    }
     if (!M.layers.some((l) => l.id === this._tab)) this._tab = M.layers[0].id;
     this._sel = this._sel.filter((k) => M.byRoom[k]);
     const S = M.stage, G = this._G = geo(S), D = M.D;
@@ -1018,8 +1013,13 @@ class GlassFloorplanCard extends HTMLElement {
       el.classList.toggle('tt', tc.t != null);
       if (tc.t != null) el.style.setProperty('--tc', tempRgb(tc.t).join(','));
       let s = '';
+      const temp = tc.t != null ? `${fmt(tc.t, 1)}°` : '';
       if (L.type === 'vacuum') s = this._roomCleanLabel(k);
-      else if (L.type === 'climate') s = [tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
+      else if (L.type === 'home') {
+        // lights and climate together: "21.5° · 2 on"
+        const lit = this._roomEnts(k, L, 'light');
+        s = [temp, lit.length ? (onL.length ? t('nOn', onL.length) : t('off')) : ''].filter(Boolean).join(' · ');
+      } else if (L.type === 'climate') s = [tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
       else if (L.type === 'cover') s = this._roomCoverLabel(k, L);
       else if (L.type === 'light') {
         const lit = this._roomEnts(k, L, 'light');
@@ -1050,7 +1050,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (!this._gcard) return;
     const L = this._layer(), lit = this._M.ents.some((l) => l.kind === 'light' && isOn(this._st(l.entity)));
     const tint = L.type === 'vacuum' || VIEW_TYPES.includes(L.type) ? ['30, 52, 92', '20, 30, 58']
-      : L.type === 'climate' ? this._climTint()
+      : L.type === 'climate' || (L.type === 'home' && !lit) ? this._climTint()
         : L.type === 'cover' ? ['44, 54, 72', '28, 32, 44']
           : lit && L.kinds.has('light') ? ['112, 72, 54', '92, 52, 36'] : ['46, 46, 54', '30, 30, 36'];
     this._gcard.style.setProperty('--g1', tint[0]);
@@ -1066,7 +1066,7 @@ class GlassFloorplanCard extends HTMLElement {
       this._gapUpd = [];
       this._gcard.innerHTML = '';
       const v = L.type === 'vacuum' ? this._cleanGap(this._gapUpd) : L.type === 'climate' ? this._climateGap(L, this._gapUpd)
-        : L.type === 'cover' ? this._coverGap(L, this._gapUpd) : L.type === 'light' ? this._lightGap(L, this._gapUpd)
+        : L.type === 'cover' ? this._coverGap(L, this._gapUpd) : L.type === 'light' || L.type === 'home' ? this._lightGap(L, this._gapUpd)
           : VIEW_TYPES.includes(L.type) ? this._depGap() : this._customGap(L, this._gapUpd);
       this._gcard.append(v);
     }
@@ -1087,9 +1087,9 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   _lightGap(L, upd) {
-    const lights = this._ents(L, 'light');
-    const v = mk('div', 'gv', `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
-      <div class="gt"><b></b><span class="w"></span></div>
+    const lights = this._ents(L, 'light'), clim = L.type === 'home' ? this._ents(L, 'climate') : [];
+    const v = mk('div', `gv${clim.length ? ' sub' : ''}`, `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
+      <div class="gt"><b></b><span class="w"></span></div>${clim.length ? '<div class="gs"></div>' : ''}
       <div class="segs">${lights.map((l) => `<i data-e="${esc(l.entity)}"></i>`).join('')}</div>
       <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button><button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button></div>`);
     const modes = v.querySelector('.modes');
@@ -1106,6 +1106,7 @@ class GlassFloorplanCard extends HTMLElement {
         seg.style.setProperty('--c', lightRgb(l, st).join(','));
       }
       v.querySelector('.off').disabled = !on.length;
+      if (clim.length) v.querySelector('.gs').textContent = this._climSummary(clim);
     });
     return v;
   }
