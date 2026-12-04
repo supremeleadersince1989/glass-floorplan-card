@@ -375,6 +375,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     } else if (lights.length) {
       const n = lights.filter((l) => isOn(this._st(l.entity))).length;
       parts.push(n ? t('nOfLightsOn', n, lights.length) : lights.length === 1 ? t('lightOff') : t('allLightsOff'));
+      if (L.type === 'home' && clim.length) { const c = this._climateOf(clim.map((e) => e.entity)); if (c.t != null) parts.push(`${fmt(c.t, 1)}°`); }
     } else if (others.length) parts.push(this._roomCustomLabel(k, L));
     if (r.m2) parts.push(`${t('approx')} ${fmt(r.m2, 0)} m²`);
     return parts.filter(Boolean).join(' · ');

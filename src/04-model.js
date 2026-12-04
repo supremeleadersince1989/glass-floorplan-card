@@ -39,6 +39,9 @@ const LAYER_TYPES = {
   departures: { icon: 'train', kinds: [] },
   departures_map: { icon: 'map', kinds: [] },
 };
+/* The card shows one layer: lights, the front door, media and climate together (built-in and own layers of older
+ * configurations are folded into it – their extra devices stay on the plan) */
+const HOME_KINDS = ['light', 'door', 'media', 'climate'];
 /* layers that are a view of their own instead of the plan (the departures as a board and on a map) */
 const VIEW_TYPES = ['departures', 'departures_map'];
 const SHOW_KINDS = ['light', 'media', 'door', 'climate', 'cover'];
@@ -296,36 +299,10 @@ function finishModel(M, hass, mobile) {
 }
 
 function buildLayers(M) {
-  let list = M.cfg.layers;
-  if (!Array.isArray(list) || !list.length) {
-    list = [];
-    if (M.ents.some((e) => e.kind === 'light' || e.kind === 'media') || M.door) list.push('light');
-    if (M.ents.some((e) => e.kind === 'climate')) list.push('climate');
-    if (M.ents.some((e) => e.kind === 'cover')) list.push('cover');
-    if (M.vac) list.push('vacuum');
-    // the plan always comes first, the departures after it
-    if (!list.length) list.push('light');
-    if (M.dep) list.push('departures');
-    if (M.dep?.map) list.push('departures_map');
-  }
-  const out = [], used = new Set();
-  list.forEach((l, i) => {
-    let L;
-    const type = builtinType(l);
-    if (type) {
-      L = { id: type, type, name: l.name || null, icon: l.icon || LAYER_TYPES[type].icon, kinds: new Set(LAYER_TYPES[type].kinds), ents: new Set(layerExtras(l, M.ents)) };
-    } else if (l && typeof l === 'object') {
-      L = {
-        id: String(l.id || `layer_${slug(l.name) || i + 1}`), type: 'custom', name: l.name || null, icon: l.icon || 'layers',
-        kinds: new Set([].concat(l.show || []).filter((k) => SHOW_KINDS.includes(k))), ents: new Set([].concat(l.entities || [])),
-      };
-    }
-    if (!L || used.has(L.id) || (L.type === 'vacuum' && !M.vac) || (L.type === 'departures' && !M.dep) || (L.type === 'departures_map' && !M.dep?.map)) return;
-    used.add(L.id);
-    out.push(L);
-  });
-  if (!out.length) out.push({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
-  return out;
+  // older configurations list several layers: their extra devices join the one layer, the rest is ignored
+  const ents = new Set();
+  for (const l of [].concat(M.cfg.layers || [])) if (l && typeof l === 'object') [].concat(l.entities || []).forEach((e) => ents.add(e));
+  return [{ id: 'home', type: 'home', name: null, icon: 'home', kinds: new Set(HOME_KINDS), ents }];
 }
 const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity));
 
