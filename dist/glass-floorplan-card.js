@@ -1099,6 +1099,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .root[data-type="climate"] .bg .g5 { opacity: 1; }
 .root[data-type="climate"] .bg .g1, .root[data-type="climate"] .bg .g2 { opacity: calc(var(--warm) * .35); }
 .bg .dots { background-image: radial-gradient(circle, rgba(255, 255, 255, .08) .8px, rgba(255, 255, 255, 0) 1.25px); background-size: calc(27.6 * var(--u)) calc(27.6 * var(--u)); background-position: var(--dx, 0) var(--dy, 0); }
+/* background: false – no own background, the dashboard shows through (the glass blurs it) */
+.root.nobg { background: transparent; }
+.root.nobg .bg { display: none; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
@@ -2047,7 +2050,7 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
@@ -10349,6 +10352,8 @@ Object.assign(GfcEditor.prototype, {
       c.mobile = m;
     }))));
     I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
+    I.append(this._fieldEl(t('ed_background'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_bg_off')]], c.background === false ? 'off' : 'on', (v) => this._change(() => set('background', v === 'off' ? false : true, true)))));
+    I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
     I.append(this._el(`<p class="small">${esc(t('ed_modes_help'))}</p>`));
   },
@@ -10657,6 +10662,7 @@ Object.assign(STR.en, {
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: phone layout below 700 px card width.', ed_rotate_phone: 'Turn the plan on phones',
+  ed_background: 'Background', ed_bg_on: 'Shown', ed_bg_off: 'None', ed_background_help: 'None: the card has no background of its own – the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
   ed_ha_empty: 'No floor plan yet. Open the editor and draw your home – a photo of your floor plan helps.',
@@ -10733,6 +10739,7 @@ Object.assign(STR.de, {
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: Handy-Ansicht unter 700 px Kartenbreite.', ed_rotate_phone: 'Plan am Handy drehen',
+  ed_background: 'Hintergrund', ed_bg_on: 'Anzeigen', ed_bg_off: 'Keiner', ed_background_help: 'Keiner: Die Karte hat keinen eigenen Hintergrund – das Dashboard scheint durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',
   ed_ha_empty: 'Noch kein Grundriss. Öffne den Editor und zeichne deine Wohnung – ein Foto deines Grundrisses hilft.',

@@ -146,6 +146,7 @@ tiles:                     # own tiles
 modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height) | width
+background: true           # false: no own background – the dashboard shows through
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
   card: { rect: [0, 660, 580, 900], size: small }     # the layer card: normal | small | mini; a bare [x1, y1, x2, y2] is fine too
   bar: { direction: horizontal }                      # the layer bar: vertical (default) | horizontal
