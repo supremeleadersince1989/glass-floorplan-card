@@ -118,6 +118,8 @@ const STYLES_M = `
 @media (hover: none) {
   .m .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); }
   .m .room.lit:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
+  .m .room:hover { --rim: rgba(255, 255, 255, .11); }
+  .m .room.lit:hover { --rim: rgba(var(--lc), .58); }
   .m .card.tap:hover { background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); }
   .m .tabs button:not(.act):hover { background: none; }
   .m .lamp:hover, .m .dev:hover { transform: none; }

@@ -622,6 +622,81 @@ function bboxOf(rects) {
   return rects.reduce((b, r) => [Math.min(b[0], r[0]), Math.min(b[1], r[1]), Math.max(b[2], r[2]), Math.max(b[3], r[3])], [Infinity, Infinity, -Infinity, -Infinity]);
 }
 
+/* ---------------------------------------------------------------- L-shaped rooms
+ * A room is its rectangle `rect`, optionally minus `cut`: a smaller rectangle taken out of one of its corners (an L).
+ * The corner is the one nearest to the cut-out's middle; what lies outside the room is dropped. Every helper takes the
+ * room's rectangle R and its normalised cut-out (null = a plain rectangle). */
+const CORNERS = ['nw', 'ne', 'se', 'sw'];
+function normCut(R, c) {
+  const q = R && normRect(c);
+  if (!q) return null;
+  const [mx, my] = center(q), [cx, cy] = center(R), n = my <= cy, w = mx <= cx;
+  // the inside corner of the cut-out, strictly inside the room
+  const ix = w ? q[2] : q[0], iy = n ? q[3] : q[1];
+  if (!(ix > R[0] && ix < R[2] && iy > R[1] && iy < R[3])) return null;
+  return [w ? R[0] : ix, n ? R[1] : iy, w ? ix : R[2], n ? iy : R[3]];
+}
+const cutCorner = (R, cut) => (cut ? (cut[1] === R[1] ? 'n' : 's') + (cut[0] === R[0] ? 'w' : 'e') : null);
+/* the cut-out's corner inside the room (where the L bends) */
+const cutInner = (R, cut) => { const k = cutCorner(R, cut); return [k[1] === 'w' ? cut[2] : cut[0], k[0] === 'n' ? cut[3] : cut[1]]; };
+/* a cut-out of the same size in another corner (or the same) of a changed rectangle – null when it no longer fits */
+function moveCut(R, cut, corner) {
+  if (!cut || !R) return null;
+  const w = Math.min(cut[2] - cut[0], (R[2] - R[0]) * 0.8), h = Math.min(cut[3] - cut[1], (R[3] - R[1]) * 0.8);
+  const k = corner || cutCorner(R, cut) || 'ne', x = k[1] === 'w' ? R[0] : R[2] - w, y = k[0] === 'n' ? R[1] : R[3] - h;
+  return w > 0 && h > 0 ? [x, y, x + w, y + h] : null;
+}
+/* the corners of the room's outline, clockwise from the top left (y points down) */
+function roomPoly(R, cut) {
+  const P = { nw: [R[0], R[1]], ne: [R[2], R[1]], se: [R[2], R[3]], sw: [R[0], R[3]] };
+  if (!cut) return CORNERS.map((k) => P[k]);
+  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut);
+  const L = { nw: [[R[0], iy], [ix, iy], [ix, R[1]]], ne: [[ix, R[1]], [ix, iy], [R[2], iy]], se: [[R[2], iy], [ix, iy], [ix, R[3]]], sw: [[ix, R[3]], [ix, iy], [R[0], iy]] };
+  return CORNERS.flatMap((c) => (c === k ? L[c] : [P[c]]));
+}
+/* the walls of the outline: [x1, y1, x2, y2] (sorted) and the side of the room they are on (t | b | l | r) */
+function roomWalls(R, cut) {
+  const P = roomPoly(R, cut);
+  return P.map((a, i) => {
+    const b = P[(i + 1) % P.length];
+    const side = a[1] === b[1] ? (b[0] > a[0] ? 't' : 'b') : b[1] > a[1] ? 'r' : 'l';
+    return { s: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], side };
+  });
+}
+/* the corners of the outline with the way into the room (sx, sy = ±1), convex (k = 1) or not (−1) and whether the corner
+ * is reached along an upright wall – for drawing the outline a little inside or with rounded corners */
+function roomCorners(R, cut) {
+  const P = roomPoly(R, cut), walls = roomWalls(R, cut), n = P.length;
+  return P.map((v, i) => {
+    const prev = walls[(i + n - 1) % n], next = walls[i], vertFirst = prev.side === 'l' || prev.side === 'r';
+    const vs = vertFirst ? prev.side : next.side, hs = vertFirst ? next.side : prev.side;
+    const a = P[(i + n - 1) % n], b = P[(i + 1) % n], cross = (v[0] - a[0]) * (b[1] - v[1]) - (v[1] - a[1]) * (b[0] - v[0]);
+    return { v, sx: vs === 'l' ? 1 : -1, sy: hs === 't' ? 1 : -1, k: cross > 0 ? 1 : -1, vertFirst };
+  });
+}
+/* the outline m inside the walls */
+const insetPoly = (R, cut, m) => roomCorners(R, cut).map(({ v, sx, sy }) => [v[0] + sx * m, v[1] + sy * m]);
+/* the room as one or two rectangles (the long arm of the L and the rest) */
+function roomParts(R, cut) {
+  if (!cut) return [R];
+  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut);
+  const band = k[0] === 'n' ? [R[0], iy, R[2], R[3]] : [R[0], R[1], R[2], iy];
+  const y1 = k[0] === 'n' ? R[1] : iy, y2 = k[0] === 'n' ? iy : R[3];
+  return [band, k[1] === 'w' ? [ix, y1, R[2], y2] : [R[0], y1, ix, y2]];
+}
+/* the middle of the room's bigger part (the middle of an L can lie outside of it) */
+const roomMid = (R, cut) => center(roomParts(R, cut).sort((a, b) => rectArea(b) - rectArea(a))[0]);
+const inRoomShape = (R, cut, p, m = 0) => inRect(R, p, m)
+  && !(cut && (cut[0] === R[0] ? p[0] < cut[2] - m : p[0] > cut[0] + m) && (cut[1] === R[1] ? p[1] < cut[3] - m : p[1] > cut[1] + m));
+const roomShapeArea = (R, cut) => rectArea(R) - (cut ? rectArea(cut) : 0);
+const roomShapeDist = (R, cut, p) => Math.min(...roomParts(R, cut).map((q) => rectDist(q, p)));
+/* a room of the configuration ({ rect, cut }) → [R, cut] */
+function cfgShape(r) {
+  const R = normRect(r?.rect);
+  return [R, R ? normCut(R, r.cut) : null];
+}
+const cfgRoomHas = (r, p) => { const [R, cut] = cfgShape(r); return !!R && inRoomShape(R, cut, p); };
+
 /* Rotates every coordinate of the model by ±90° (portrait phones) */
 function rotateModel(M, dir) {
   const B = bboxOf(M.rooms.map((r) => r.r));
@@ -632,7 +707,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); if (r.cut) r.cut = R(r.cut); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -654,7 +729,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     rooms.push({
-      id, name: r.name ?? id, area: r.area || null, r: rect, lb: r.label === 'bottom', m2: +r.m2 || null,
+      id, name: r.name ?? id, area: r.area || null, r: rect, cut: normCut(rect, r.cut), lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -694,16 +769,16 @@ function finishModel(M, hass, mobile) {
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
   for (const r of M.rooms) {
-    r.m2 = r.m2 || (rectArea(r.r) * M.scale * M.scale) / 1e4;
+    r.m2 = r.m2 || (roomShapeArea(r.r, r.cut) * M.scale * M.scale) / 1e4;
   }
   // devices → room (explicit, else the room under the marker, else the nearest one)
   const byId = Object.fromEntries(M.rooms.map((r) => [r.id, r]));
   const roomFor = (pt, explicit) => {
     if (explicit && byId[explicit]) return explicit;
     if (!pt || !M.rooms.length) return null;
-    const hits = M.rooms.filter((r) => inRect(r.r, pt));
-    if (hits.length) return hits.sort((a, b) => rectArea(a.r) - rectArea(b.r))[0].id;
-    return M.rooms.slice().sort((a, b) => rectDist(a.r, pt) - rectDist(b.r, pt))[0].id;
+    const hits = M.rooms.filter((r) => inRoomShape(r.r, r.cut, pt));
+    if (hits.length) return hits.sort((a, b) => roomShapeArea(a.r, a.cut) - roomShapeArea(b.r, b.cut))[0].id;
+    return M.rooms.slice().sort((a, b) => roomShapeDist(a.r, a.cut, pt) - roomShapeDist(b.r, b.cut, pt))[0].id;
   };
   M.roomAt = (pt) => roomFor(pt);
   for (const e of M.ents) {
@@ -713,7 +788,7 @@ function finishModel(M, hass, mobile) {
       e.room = M.rooms.find((r) => r.area && r.area === area)?.id || null;
     }
     const rm = byId[e.room];
-    e.reach = e.reach || (rm ? clamp(0.8 * Math.sqrt(rectArea(rm.r)), 110 * D, 300 * D) : 200 * D);
+    e.reach = e.reach || (rm ? clamp(0.8 * Math.sqrt(roomShapeArea(rm.r, rm.cut)), 110 * D, 300 * D) : 200 * D);
   }
   if (M.door) M.door.room = roomFor(M.door.at, M.door.room);
   M.byRoom = byId;
@@ -801,7 +876,7 @@ function placeWidgets(M, mobile) {
   const occ = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-    if (M.rooms.some((r) => inRect(r.r, p))) occ[j * nx + i] = 1;
+    if (M.rooms.some((r) => inRoomShape(r.r, r.cut, p))) occ[j * nx + i] = 1;
   }
   let P;
   const sums = () => {
@@ -839,7 +914,8 @@ function placeWidgets(M, mobile) {
     return c;
   };
   // snap edges onto nearby walls / plan edges (the grid is coarse)
-  const xs = [B[0], B[2], ...M.rooms.flatMap((r) => [r.r[0], r.r[2]])], ys = [B[1], B[3], ...M.rooms.flatMap((r) => [r.r[1], r.r[3]])];
+  const xs = [B[0], B[2], ...M.rooms.flatMap((r) => [r.r[0], r.r[2], ...(r.cut ? [cutInner(r.r, r.cut)[0]] : [])])];
+  const ys = [B[1], B[3], ...M.rooms.flatMap((r) => [r.r[1], r.r[3], ...(r.cut ? [cutInner(r.r, r.cut)[1]] : [])])];
   const snap = (r) => {
     const s = (v, list, tol) => { let b = v, d = tol; for (const q of list) { const dd = Math.abs(q - v); if (dd < d) { d = dd; b = q; } } return b; };
     return [s(r[0], xs, cw * 1.6), s(r[1], ys, ch * 1.6), s(r[2], xs, cw * 1.6), s(r[3], ys, ch * 1.6)];
@@ -1011,11 +1087,11 @@ function normDepartures(d) {
 function roomGraph(M) {
   if (M._graph) return M._graph;
   const D = M.D, tol = 5 * D, edges = [];
-  const touching = (s) => M.rooms.filter((r) => {
-    const q = r.r;
-    if (segH(s)) return (Math.abs(q[1] - s[1]) < tol || Math.abs(q[3] - s[1]) < tol) && (s[0] + s[2]) / 2 > q[0] && (s[0] + s[2]) / 2 < q[2];
-    return (Math.abs(q[0] - s[0]) < tol || Math.abs(q[2] - s[0]) < tol) && (s[1] + s[3]) / 2 > q[1] && (s[1] + s[3]) / 2 < q[3];
-  });
+  const touching = (s) => M.rooms.filter((r) => roomWalls(r.r, r.cut).some(({ s: q }) => {
+    if (segH(s) !== segH(q)) return false;
+    if (segH(s)) return Math.abs(q[1] - s[1]) < tol && (s[0] + s[2]) / 2 > q[0] && (s[0] + s[2]) / 2 < q[2];
+    return Math.abs(q[0] - s[0]) < tol && (s[1] + s[3]) / 2 > q[1] && (s[1] + s[3]) / 2 < q[3];
+  }));
   const add = (a, b, door, horiz) => {
     const o = 30 * D, ca = center(a.r), cb = center(b.r);
     const off = (r, c) => (horiz ? [door[0], door[1] + Math.sign(c[1] - door[1]) * o] : [door[0] + Math.sign(c[0] - door[0]) * o, door[1]]);
@@ -1029,15 +1105,19 @@ function roomGraph(M) {
   for (let i = 0; i < M.rooms.length; i++) for (let j = i + 1; j < M.rooms.length; j++) {
     const a = M.rooms[i], b = M.rooms[j];
     if (M.passages.length && linked(a.id) && linked(b.id)) continue;
-    const A = a.r, Bq = b.r;
+    // the longest wall the two share (an L-shaped room is two rectangles here)
     const ov = (p1, p2, q1, q2) => [Math.max(p1, q1), Math.min(p2, q2)];
-    if (Math.abs(A[2] - Bq[0]) < tol || Math.abs(Bq[2] - A[0]) < tol) {
-      const [y1, y2] = ov(A[1], A[3], Bq[1], Bq[3]);
-      if (y2 - y1 > 60 * D) add(a, b, [Math.abs(A[2] - Bq[0]) < tol ? A[2] : A[0], (y1 + y2) / 2], false);
-    } else if (Math.abs(A[3] - Bq[1]) < tol || Math.abs(Bq[3] - A[1]) < tol) {
-      const [x1, x2] = ov(A[0], A[2], Bq[0], Bq[2]);
-      if (x2 - x1 > 60 * D) add(a, b, [(x1 + x2) / 2, Math.abs(A[3] - Bq[1]) < tol ? A[3] : A[1]], true);
+    let best = null;
+    for (const A of roomParts(a.r, a.cut)) for (const Bq of roomParts(b.r, b.cut)) {
+      if (Math.abs(A[2] - Bq[0]) < tol || Math.abs(Bq[2] - A[0]) < tol) {
+        const [y1, y2] = ov(A[1], A[3], Bq[1], Bq[3]);
+        if (y2 - y1 > 60 * D && (!best || y2 - y1 > best.l)) best = { l: y2 - y1, at: [Math.abs(A[2] - Bq[0]) < tol ? A[2] : A[0], (y1 + y2) / 2], h: false };
+      } else if (Math.abs(A[3] - Bq[1]) < tol || Math.abs(Bq[3] - A[1]) < tol) {
+        const [x1, x2] = ov(A[0], A[2], Bq[0], Bq[2]);
+        if (x2 - x1 > 60 * D && (!best || x2 - x1 > best.l)) best = { l: x2 - x1, at: [(x1 + x2) / 2, Math.abs(A[3] - Bq[1]) < tol ? A[3] : A[1]], h: true };
+      }
     }
+    if (best) add(a, b, best.at, best.h);
   }
   M._graph = edges;
   return edges;
@@ -1396,6 +1476,20 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 @keyframes curpulse { 0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(30 * var(--u)) rgba(var(--blue), .28); } 50% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .45), inset 0 0 calc(12 * var(--u)) rgba(var(--blue), .1); } }
 .room.cur { background: linear-gradient(165deg, rgba(var(--blue), .22), rgba(var(--blue), .08)), rgba(16, 16, 20, .42); }
 .root[data-type="vacuum"] .room.busy { cursor: default; }
+.room.ls { box-shadow: none; }
+/* L-shaped rooms: the tile is cut to its outline (clip-path), the frame along it is the rim – the same colours as the frame
+ * of a plain room (::after), which keeps only its inner glow here */
+.room.ls::after { clip-path: inset(1.5px round calc(15 * var(--u))); }
+.room .rim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: var(--rim, rgba(255, 255, 255, .11)); transition: background .5s ease; }
+.room.lit { --rim: rgba(var(--lc), .58); }
+.room:hover { --rim: rgba(255, 255, 255, .28); }
+.room.lit:hover { --rim: rgba(var(--lc), .85); }
+.room:focus-visible { --rim: rgba(var(--blue), .9); }
+.room.idle:hover { --rim: rgba(255, 255, 255, .11); }
+.room.lit.idle:hover { --rim: rgba(var(--lc), .58); }
+.root[data-type="climate"] .room.tt { --rim: rgba(var(--tc), .55); }
+.root[data-glow="dim"] .room.lit { --rim: rgba(255, 255, 255, .14); }
+.root .room.sel, .root .room.lit.sel, .root .room.cur, .root .room.lit.cur { --rim: rgba(80, 160, 255, .95); }
 .root:not([data-type="vacuum"]) .trail { opacity: 0; }
 
 .trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: opacity 1.6s ease; }
@@ -1809,24 +1903,56 @@ const RING = '<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="1
 const TOGGLE_DOMAINS = ['switch', 'input_boolean', 'fan', 'light', 'humidifier', 'siren', 'automation', 'remote'];
 const PRESS_DOMAINS = ['button', 'input_button', 'scene', 'script'];
 
-/* Which wall of which room a window / door segment sits on */
+/* Which wall of which room a window / door segment sits on (v: where the wall is – y of a lying one, x of an upright one) */
 function wallOf(M, s) {
   const tol = 6 * M.D;
   for (const r of M.rooms) {
-    const q = r.r;
-    if (segH(s)) {
-      const mx = (s[0] + s[2]) / 2;
-      if (mx < q[0] || mx > q[2]) continue;
-      if (Math.abs(s[1] - q[1]) < tol) return { room: r, side: 't' };
-      if (Math.abs(s[1] - q[3]) < tol) return { room: r, side: 'b' };
-    } else {
-      const my = (s[1] + s[3]) / 2;
-      if (my < q[1] || my > q[3]) continue;
-      if (Math.abs(s[0] - q[0]) < tol) return { room: r, side: 'l' };
-      if (Math.abs(s[0] - q[2]) < tol) return { room: r, side: 'r' };
+    for (const { s: q, side } of roomWalls(r.r, r.cut)) {
+      if (segH(s) !== segH(q)) continue;
+      if (segH(s)) {
+        const mx = (s[0] + s[2]) / 2;
+        if (mx >= q[0] && mx <= q[2] && Math.abs(s[1] - q[1]) < tol) return { room: r, side, v: q[1] };
+      } else {
+        const my = (s[1] + s[3]) / 2;
+        if (my >= q[1] && my <= q[3] && Math.abs(s[0] - q[0]) < tol) return { room: r, side, v: q[0] };
+      }
     }
   }
   return null;
+}
+/* An L-shaped room's glass tile: its outline as a clip-path (corners rounded like the tile's), the same outline as a
+ * thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
+ * Points are in the tile's box: a plan x at fraction f of the room lies at f·(100% + gap) − gap/2, and the tile's edge
+ * half a gap further inside. */
+function lShape(R, cut) {
+  const W = R[2] - R[0], H = R[3] - R[1], RAD = 15, RIM = 1;
+  const num = (v) => +v.toFixed(3);
+  const calc = (pc, g, u, px) => {
+    const t = [pc ? `${num(pc)}%` : '', g ? `${num(g)} * var(--gap)` : '', u ? `${num(u)} * var(--u)` : '', px ? `${num(px)}px` : ''].filter(Boolean);
+    return t.length > 1 || (t[0] && t[0].includes('var(')) ? `calc(${t.join(' + ')})` : t[0] || '0px';
+  };
+  const corners = roomCorners(R, cut).map((c) => ({ ...c, fx: (c.v[0] - R[0]) / W, fy: (c.v[1] - R[1]) / H }));
+  // the outline, `t` px inside the tile's edge: corner + k·r·(sx·(1 − cos), sy·(1 − sin)) with r shrinking (convex) or
+  // growing (concave) by t – in the tile's box: a corner on a wall with the room to its right is at f·100% + f·gap, else (f − 1)·gap
+  const loop = (t) => corners.flatMap(({ fx, fy, sx, sy, k, vertFirst }) => {
+    const out = [];
+    for (let j = 0; j <= 6; j++) {
+      const th = ((vertFirst ? j : 6 - j) / 12) * Math.PI, cs = Math.cos(th), sn = Math.sin(th);
+      out.push(`${calc(fx * 100, sx > 0 ? fx : fx - 1, k * RAD * sx * (1 - cs), t * sx * cs)} ${calc(fy * 100, sy > 0 ? fy : fy - 1, k * RAD * sy * (1 - sn), t * sy * sn)}`);
+    }
+    return out;
+  });
+  const O = loop(0), I = loop(RIM);
+  // the name and the badge stay out of the cut-out
+  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut), fx = (ix - R[0]) / W, fy = (iy - R[1]) / H;
+  const fromRight = (u) => `right:${calc(100 - fx * 100, 1 - fx, u, 0)}`;
+  return {
+    clip: `clip-path:polygon(${O.join(',')})`,
+    rim: `clip-path:polygon(evenodd,${O.join(',')},${O[0]},${I.join(',')},${I[0]})`,
+    // the name: at the top unless it says bottom – only a cut-out on that side is in its way
+    rl: (lb) => (lb ? { sw: `bottom:${calc(100 - fy * 100, 1 - fy, 14, 0)}`, se: fromRight(8) } : { nw: `top:${calc(fy * 100, fy, 13, 0)}`, ne: fromRight(8) })[k] || '',
+    badge: k === 'ne' ? fromRight(11) : '',
+  };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
 
@@ -2006,18 +2132,19 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i data-e="${esc(e.entity)}" data-tvglow style="${inRoomAt(r.r, tv ? center(tv.r) : e.at)};--r:150;--c:120,160,255"></i>`;
       }).join('');
       // daylight through this room's windows
-      const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side } }) => {
+      const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side, v } }) => {
         const q = r.r, len = (segH(w) ? w[2] - w[0] : w[3] - w[1]) * 3.2;
         const cov = this._winCover[i] ? ` data-cover="${esc(this._winCover[i])}"` : '';
         if (side === 't' || side === 'b') {
           const cx = (w[0] + w[2]) / 2, d = Math.min(230 * D, (q[3] - q[1]) * 0.75);
-          return `<i class="dl${side === 'b' ? ' up' : ''}"${cov} style="${inRoom(q, [cx - len / 2, side === 't' ? q[1] : q[3] - d, cx + len / 2, side === 't' ? q[1] + d : q[3]])}"></i>`;
+          return `<i class="dl${side === 'b' ? ' up' : ''}"${cov} style="${inRoom(q, [cx - len / 2, side === 't' ? v : v - d, cx + len / 2, side === 't' ? v + d : v])}"></i>`;
         }
         const cy = (w[1] + w[3]) / 2, d = Math.min(230 * D, (q[2] - q[0]) * 0.75);
-        return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
+        return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
-      return `<div class="room${r.lb ? ' lb' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      const L = r.cut ? lShape(r.r, r.cut) : null;
+      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L?.rl(r.lb) ? ` style="${L.rl(r.lb)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L?.badge ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -4860,7 +4987,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     return V.dock || center(this._M.rooms[this._M.rooms.length - 1]?.r || [0, 0, 0, 0]);
   },
   _dockApproach() {
-    const d = this._dock(), rk = this._M.roomAt(d), c = rk ? center(this._M.byRoom[rk].r) : d, D = this._M.D;
+    const d = this._dock(), rk = this._M.roomAt(d), c = rk ? roomMid(this._M.byRoom[rk].r, this._M.byRoom[rk].cut) : d, D = this._M.D;
     const len = Math.hypot(c[0] - d[0], c[1] - d[1]) || 1, k = Math.min(1, (34 * D) / len);
     return [d[0] + (c[0] - d[0]) * k, d[1] + (c[1] - d[1]) * k];
   },
@@ -4871,12 +4998,15 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   _meander(room, flip) {
-    const [a, b, c, d] = this._M.byRoom[room].r, D = this._M.D;
+    const rm = this._M.byRoom[room], D = this._M.D;
     const m = 26 * D, step = 30 * D, pts = [];
-    let i = 0;
-    if (c - a <= d - b) for (let x = a + m; x <= c - m; x += step, i++) pts.push(...(i % 2 ? [[x, d - m], [x, b + m]] : [[x, b + m], [x, d - m]]));
-    else for (let y = b + m; y <= d - m; y += step, i++) pts.push(...(i % 2 ? [[c - m, y], [a + m, y]] : [[a + m, y], [c - m, y]]));
-    if (!pts.length) pts.push(center([a, b, c, d]));
+    // an L-shaped room: one rectangle after the other
+    for (const [a, b, c, d] of roomParts(rm.r, rm.cut)) {
+      let i = 0;
+      if (c - a <= d - b) for (let x = a + m; x <= c - m; x += step, i++) pts.push(...(i % 2 ? [[x, d - m], [x, b + m]] : [[x, b + m], [x, d - m]]));
+      else for (let y = b + m; y <= d - m; y += step, i++) pts.push(...(i % 2 ? [[c - m, y], [a + m, y]] : [[a + m, y], [c - m, y]]));
+    }
+    if (!pts.length) pts.push(center(rm.r));
     return flip ? pts.reverse() : pts;
   },
 
@@ -4892,7 +5022,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const tgt = this._robotTarget();
     if (!this._robot) {
       const rk = this._vacRoomKey();
-      this._robot = { pos: tgt.type !== 'dock' && rk ? center(this._M.byRoom[rk].r) : [...this._dock()], rot: 0, path: [], mode: 'stay', key: '', flip: false, inRoom: false };
+      this._robot = { pos: tgt.type !== 'dock' && rk ? roomMid(this._M.byRoom[rk].r, this._M.byRoom[rk].cut) : [...this._dock()], rot: 0, path: [], mode: 'stay', key: '', flip: false, inRoom: false };
     }
     const R = this._robot;
     if (R.key !== tgt.key) {
@@ -5101,6 +5231,8 @@ const STYLES_M = `
 @media (hover: none) {
   .m .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); }
   .m .room.lit:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
+  .m .room:hover { --rim: rgba(255, 255, 255, .11); }
+  .m .room.lit:hover { --rim: rgba(var(--lc), .58); }
   .m .card.tap:hover { background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); }
   .m .tabs button:not(.act):hover { background: none; }
   .m .lamp:hover, .m .dev:hover { transform: none; }
@@ -7428,6 +7560,19 @@ dialog.ed[open] { display: block; }
 .esel { position: absolute; pointer-events: none; border-radius: 12px; box-shadow: 0 0 0 2px rgb(var(--blue)), 0 0 0 6px rgba(var(--blue), .18); z-index: 19; }
 .eguide { position: absolute; pointer-events: none; background: rgba(255, 70, 200, .85); z-index: 18; }
 .eguide.v { width: 1px; top: 0; bottom: 0; } .eguide.h { height: 1px; left: 0; right: 0; }
+/* L-shaped rooms: the handle is cut to the room's outline, the frame is drawn along it */
+.eroom.ls { border-radius: 0; box-shadow: none !important; outline: none; }
+.eroom .eshp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.eroom .eshp path { fill: none; stroke: transparent; stroke-width: 3; stroke-linejoin: round; }
+.tool-rooms .eroom.ls:hover .eshp path, .tool-sketch .eroom.ls:hover .eshp path { stroke: rgba(255, 255, 255, .55); }
+.ul-on .eroom.ls .eshp path { stroke: rgba(255, 255, 255, .5); }
+.eroom.ls.hot .eshp path { stroke: rgba(var(--blue), .95); stroke-width: 4; }
+.eroom.ls.ghost .eshp path { stroke: rgba(100, 170, 255, .95); stroke-dasharray: 6 4; }
+svg.esel.ls { border-radius: 0; box-shadow: none; overflow: visible; }
+svg.esel.ls path { fill: none; stroke: rgb(var(--blue)); stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(var(--blue), .5)); }
+.del-sel svg.esel.ls { box-shadow: none !important; background: none !important; }
+.del-sel svg.esel.ls path { stroke: rgb(var(--red)); fill: rgba(var(--red), .24); }
+.ehd.cut { cursor: move; border-radius: 3px; }
 .edraw { position: absolute; pointer-events: none; border-radius: 12px; background: rgba(var(--blue), .16); box-shadow: inset 0 0 0 1.5px rgba(var(--blue), .95); z-index: 17; }
 .edim { position: absolute; z-index: 21; pointer-events: none; padding: 3px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap;
   background: rgba(var(--blue), .92); color: #fff; transform: translate(-50%, -130%); }
@@ -8248,6 +8393,23 @@ class GfcEditor extends HTMLElement {
     return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   }
   _boxPx(R, raw) { return pxBox(this._rectS(R, raw)); }
+  /* an L-shaped room on the canvas, m plan units inside its walls: its box and its outline (points in the box) */
+  _shapePx(R, cut, m = 0) {
+    const pts = insetPoly(R, cut, m).map((p) => this.P(p[0], p[1])), q = bboxOf(pts.map((p) => [...p, ...p]));
+    return { q, pts: pts.map((p) => [p[0] - q[0], p[1] - q[1]]) };
+  }
+  /* a room's handle / outline: a rectangle, or an L cut to its shape with its outline drawn on top */
+  _roomBox(r, m, cls, attrs = '', inner = '') {
+    const [R, cut] = cfgShape(r);
+    if (!cut) return `<div class="${cls}"${attrs} style="${this._boxPx([R[0] + m, R[1] + m, R[2] - m, R[3] - m])}">${inner}</div>`;
+    const { q, pts } = this._shapePx(R, cut, m), d = `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z`;
+    return `<div class="${cls} ls"${attrs} style="${pxBox(q)};clip-path:path('${d}')"><svg class="eshp"><path d="${d}"/></svg>${inner}</div>`;
+  }
+  /* the selection frame of an L-shaped room */
+  _selShape(r, extra = '') {
+    const [R, cut] = cfgShape(r), { q, pts } = this._shapePx(R, cut);
+    return `<svg class="esel ls" style="${pxBox(q)}${extra}"><path d="M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z"/></svg>`;
+  }
   /* a line along a plan wall, drawn as a bar of thickness th */
   _segPx(s, th) {
     const a = this.P(s[0], s[1]), b = this.P(s[2], s[3]), l = Math.min(a[0], b[0]), tp = Math.min(a[1], b[1]);
@@ -8303,10 +8465,10 @@ class GfcEditor extends HTMLElement {
     c.rooms.forEach((r, i) => {
       const on = this._dropRoom === i;
       const noArea = !r.area && hasAreas && tool === 'rooms';
-      html += `<div class="eroom${on ? ' hot' : ''}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
+      html += this._roomBox(r, 6.5, `eroom${on ? ' hot' : ''}${noArea ? ' na' : ''}`, ` data-k="room" data-i="${i}"`, noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : '');
     });
     // a floor plan waiting to be imported: dashed outlines
-    for (const r of this._pending?.rooms || []) html += `<div class="eroom ghost" style="${this._boxPx(r.rect)}"><div class="en"><b>${esc(r.name)}</b></div></div>`;
+    for (const r of this._pending?.rooms || []) html += this._roomBox(r, 0, 'eroom ghost', '', `<div class="en"><b>${esc(r.name)}</b></div>`);
     // furniture
     c.rooms.forEach((r, ri) => (r.furniture || []).forEach((f, fi) => {
       const Fu = normFurn(f);
@@ -8350,7 +8512,7 @@ class GfcEditor extends HTMLElement {
       // a selected device without a button there (plan: false, another layer) is shown where it is
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
-      const out = !c.rooms.some((r) => inRect(r.rect, e.at));
+      const out = !c.rooms.some((r) => cfgRoomHas(r, e.at));
       html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
@@ -8381,7 +8543,16 @@ class GfcEditor extends HTMLElement {
       return `<i class="esel" style="${this._boxPx(R, raw)}"></i>${list.map((k) => hd(Pp[k], k, cx, cy, '', raw)).join('')}`;
     };
     if (so && !sel.quiet) {
-      if (sel.t === 'room') html += sel.fresh ? `<i class="esel" style="${this._boxPx(so.rect)};opacity:.55"></i>` : rectHandles(so.rect);
+      if (sel.t === 'room') {
+        const [R, cut] = cfgShape(so);
+        if (sel.fresh) html += cut ? this._selShape(so, ';opacity:.55') : `<i class="esel" style="${this._boxPx(so.rect)};opacity:.55"></i>`;
+        else if (!cut) html += rectHandles(so.rect);
+        else {
+          // an L: its outline, the handles of its rectangle and one in the inside corner (the size of the cut-out)
+          const q = this._rectS(R), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
+          html += this._selShape(so) + rectHandles(R).replace(/^<i class="esel"[^>]*><\/i>/, '') + hd(cutInner(R, cut), 'cut', cx, cy, ` title="${esc(t('ed_cutHandle'))}"`).replace('class="ehd ', 'class="ehd cut ');
+        }
+      }
       else if (sel.t === 'furn') html += rectHandles(normFurn(so).r);
       // a tile in the plan can be resized; the layer bar has its own size, outside the plan only the place counts
       else if (sel.t === 'wid') html += sel.k !== 'bar' && card?._M?.widgets[sel.k] ? rectHandles(so, undefined, true) : `<i class="esel" style="${pxBox(this._widBox(sel.k))}"></i>`;
@@ -8391,7 +8562,7 @@ class GfcEditor extends HTMLElement {
         html += hd([s[0], s[1]], segH(s) ? 'w' : 'n', cx, cy, ' data-end="0"') + hd([s[2], s[3]], segH(s) ? 'e' : 's', cx, cy, ' data-end="1"');
       }
     } else if (so && sel.quiet && sel.t === 'furn') html += `<i class="esel" style="${this._boxPx(normFurn(so).r)}"></i>`;
-    else if (so && sel.quiet && sel.t === 'room') html += `<i class="esel" style="${this._boxPx(so.rect)};opacity:.55"></i>`;
+    else if (so && sel.quiet && sel.t === 'room') html += cfgShape(so)[1] ? this._selShape(so, ';opacity:.55') : `<i class="esel" style="${this._boxPx(so.rect)};opacity:.55"></i>`;
     if (sel?.t === 'room' && so && !sel.fresh) {
       const q = this._rectS(so.rect);
       html += `<div class="edim" style="left:${(q[0] + q[2]) / 2}px;top:${q[1]}px">${fmt((so.rect[2] - so.rect[0]) / 100, 2)} × ${fmt((so.rect[3] - so.rect[1]) / 100, 2)} m</div>`;
@@ -8454,7 +8625,13 @@ class GfcEditor extends HTMLElement {
   /* ---------------------------------------------------------------- snapping */
   _snapV(v, axis, skip, tol) {
     const c = this._c, cand = [];
-    c.rooms.forEach((r, i) => { if (i !== skip) cand.push(axis === 'x' ? r.rect[0] : r.rect[1], axis === 'x' ? r.rect[2] : r.rect[3]); });
+    c.rooms.forEach((r, i) => {
+      if (i === skip) return;
+      cand.push(axis === 'x' ? r.rect[0] : r.rect[1], axis === 'x' ? r.rect[2] : r.rect[3]);
+      // the inside corner of an L
+      const [R, cut] = cfgShape(r);
+      if (cut) cand.push(cutInner(R, cut)[axis === 'x' ? 0 : 1]);
+    });
     let best = null, bd = tol ?? 9 / this._z();
     for (const q of cand) { const d = Math.abs(q - v); if (d < bd) { bd = d; best = q; } }
     return best != null ? { v: best, guide: true } : { v: Math.round(v / ED_GRID) * ED_GRID, guide: false };
@@ -8465,9 +8642,9 @@ class GfcEditor extends HTMLElement {
     const tol = 16 / this._z();
     let best = null;
     this._c.rooms.forEach((r) => {
-      const [a, b, c, d] = r.rect;
-      const edges = [[a, b, c, b], [a, d, c, d], [a, b, a, d], [c, b, c, d]];
-      for (const s of edges) {
+      const [R, cut] = cfgShape(r);
+      if (!R) return;
+      for (const { s } of roomWalls(R, cut)) {
         const dist = segDist(s, p);
         if (dist < tol && (!best || dist < best.d)) best = { s, d: dist };
       }
@@ -8530,15 +8707,15 @@ class GfcEditor extends HTMLElement {
       const i = +el.dataset.i;
       // quietly while it is dragged around, a tap shows its settings
       this._select({ t: 'room', i, quiet: this._sameSel({ t: 'room', i }) ? !!this._s.quiet : true }, 'rooms');
-      const R = this._c.rooms[i].rect;
+      const room = this._c.rooms[i], has = (pt) => cfgRoomHas(room, pt), walls = roomWalls(...cfgShape(room)).map((w) => w.s);
       // everything inside the room moves along with it
-      const ents = this._c.entities.map((x, j) => (x.at && inRect(R, x.at) ? j : -1)).filter((j) => j >= 0);
-      const onWall = (s) => { const q = normSeg(s); return q && ((segH(q) && (q[1] === R[1] || q[1] === R[3]) && q[0] >= R[0] - 1 && q[2] <= R[2] + 1) || (!segH(q) && (q[0] === R[0] || q[0] === R[2]) && q[1] >= R[1] - 1 && q[3] <= R[3] + 1)); };
+      const ents = this._c.entities.map((x, j) => (x.at && has(x.at) ? j : -1)).filter((j) => j >= 0);
+      const onWall = (s) => { const q = normSeg(s); return q && walls.some((w) => (segH(q) ? w[1] === w[3] && q[1] === w[1] && q[0] >= w[0] - 1 && q[2] <= w[2] + 1 : w[0] === w[2] && q[0] === w[0] && q[1] >= w[1] - 1 && q[3] <= w[3] + 1)); };
       const shared = (s) => this._c.rooms.some((o, j) => j !== i && segDist(o.rect, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
       this._d = { ...base, mode: 'move-room', tap: true, i, orig: deep(this._c.rooms[i]), ents: ents.map((j) => [j, [...this._c.entities[j].at]]),
-        hints: this._hints.filter((x) => inRect(R, x.at)).map((x) => [x, [...x.at]]),
+        hints: this._hints.filter((x) => has(x.at)).map((x) => [x, [...x.at]]),
         wins: this._c.windows.map((s, j) => (onWall(s) && !shared(normSeg(s)) ? [j, deep(s)] : null)).filter(Boolean),
-        door: this._c.door?.at && inRect(R, this._c.door.at) ? [...this._c.door.at] : null, dock: this._c.vacuum?.dock && inRect(R, this._c.vacuum.dock) ? [...this._c.vacuum.dock] : null,
+        door: this._c.door?.at && has(this._c.door.at) ? [...this._c.door.at] : null, dock: this._c.vacuum?.dock && has(this._c.vacuum.dock) ? [...this._c.vacuum.dock] : null,
         ent: this._c.entrance && onWall(this._c.entrance) ? deep(this._c.entrance) : null };
       return;
     }
@@ -8648,6 +8825,7 @@ class GfcEditor extends HTMLElement {
       const ddx = nx - o[0], ddy = ny - o[1];
       const room = c.rooms[d.i];
       room.rect = [nx, ny, nx + w, ny + h];
+      if (d.orig.cut) room.cut = shiftRect(d.orig.cut, ddx, ddy);
       room.furniture = (d.orig.furniture || []).map((f) => shiftFurn(f, ddx, ddy));
       for (const [j, at] of d.ents) c.entities[j].at = [r0(at[0] + ddx), r0(at[1] + ddy)];
       for (const [x, at] of d.hints) x.at = [r0(at[0] + ddx), r0(at[1] + ddy)];
@@ -8694,6 +8872,15 @@ class GfcEditor extends HTMLElement {
       this._setOpening(s, n);
       return;
     }
+    if (s.t === 'room' && h === 'cut') {
+      // the inside corner of an L: the cut-out reaches from its corner of the room to here
+      const [R, oc] = cfgShape(d.orig), k = cutCorner(R, oc), min = 30;
+      const sx = this._snapV(p[0], 'x', s.i), sy = this._snapV(p[1], 'y', s.i);
+      const ix = r0(clamp(sx.v, R[0] + min, R[2] - min)), iy = r0(clamp(sy.v, R[1] + min, R[3] - min));
+      c.rooms[s.i].cut = [k[1] === 'w' ? R[0] : ix, k[0] === 'n' ? R[1] : iy, k[1] === 'w' ? ix : R[2], k[0] === 'n' ? iy : R[3]];
+      this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] };
+      return;
+    }
     const orig = s.t === 'room' ? d.orig.rect : s.t === 'furn' ? normFurn(d.orig).r : s.t === 'ul' ? d.orig.rect : d.orig;
     let [a, b, cc, dd] = orig;
     const min = s.t === 'furn' ? 10 : 40;
@@ -8714,7 +8901,13 @@ class GfcEditor extends HTMLElement {
     if (h.includes('n')) b = Math.min(sy.v, dd - min);
     if (h.includes('s')) dd = Math.max(sy.v, b + min);
     const R = [a, b, cc, dd].map(r0);
-    if (s.t === 'room') { c.rooms[s.i].rect = R; this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] }; }
+    if (s.t === 'room') {
+      const room = c.rooms[s.i], oc = cfgShape(d.orig)[1];
+      room.rect = R;
+      // an L keeps its cut-out in its corner
+      if (oc) { const k = moveCut(R, oc, cutCorner(orig, oc)); if (k) room.cut = k.map(r0); else delete room.cut; }
+      this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] };
+    }
     else if (s.t === 'furn') setFurnRect(this._selObj(), R);
     else if (s.t === 'wid') this._widSet(s.k, { rect: R });
   }
@@ -8751,7 +8944,7 @@ class GfcEditor extends HTMLElement {
     const s = this._s;
     if (s?.t !== 'furn') return;
     const f = this._selObj(), F = normFurn(f), cpt = center(F.r);
-    const ri = this._c.rooms.findIndex((r) => inRect(r.rect, cpt));
+    const ri = this._c.rooms.findIndex((r) => cfgRoomHas(r, cpt));
     if (ri < 0 || ri === s.r) return;
     this._c.rooms[s.r].furniture.splice(s.i, 1);
     (this._c.rooms[ri].furniture = this._c.rooms[ri].furniture || []).push(f);
@@ -8783,8 +8976,8 @@ class GfcEditor extends HTMLElement {
     if (!o) return;
     this._change(() => {
       if (s.t === 'room') {
-        for (const x of this._hints) if (inRect(o.rect, x.at)) x.at = [x.at[0] + dx, x.at[1] + dy];
-        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
+        for (const x of this._hints) if (cfgRoomHas(o, x.at)) x.at = [x.at[0] + dx, x.at[1] + dy];
+        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; if (o.cut) o.cut = shiftRect(o.cut, dx, dy); o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
       }
       else if (s.t === 'furn') setFurnRect(o, normFurn(o).r.map((v, i) => v + (i % 2 ? dy : dx)));
       else if (s.t === 'open') this._setOpening(s, shiftSeg(normSeg(o), dx, dy));
@@ -8822,7 +9015,7 @@ class GfcEditor extends HTMLElement {
   _addFurniture(kind, at) {
     const def = FURN_KINDS[kind];
     const c = this._c;
-    let ri = at ? c.rooms.findIndex((r) => inRect(r.rect, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
+    let ri = at ? c.rooms.findIndex((r) => cfgRoomHas(r, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
     if (ri < 0 && at) ri = c.rooms.map((r, i) => [rectDist(r.rect, at), i]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? -1;
     if (ri < 0) ri = 0;
     const room = c.rooms[ri];
@@ -8867,7 +9060,7 @@ class GfcEditor extends HTMLElement {
       if (s.t === 'furn') { const f = deep(o); setFurnRect(f, normFurn(f).r.map((v) => v + 20)); c.rooms[s.r].furniture.push(f); this._s = { t: 'furn', r: s.r, i: c.rooms[s.r].furniture.length - 1 }; }
       else if (s.t === 'room') {
         const R = o.rect, w = R[2] - R[0];
-        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[2], R[1], R[2] + w, R[3]], furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
+        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[2], R[1], R[2] + w, R[3]], ...(o.cut ? { cut: shiftRect(o.cut, w, 0) } : {}), furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
         this._s = { t: 'room', i: c.rooms.length - 1 };
       }
     });
@@ -8895,9 +9088,9 @@ class GfcEditor extends HTMLElement {
     const c = this._c, taken = c.entities.filter((e) => e.at).map((e) => e.at);
     for (const e of c.entities) {
       const a = e.at && this._areaOf(e.entity), own = a && areas.includes(a) ? c.rooms.filter((r) => r.area === a) : [];
-      const cur = own.length && c.rooms.find((r) => inRect(r.rect, e.at));
+      const cur = own.length && c.rooms.find((r) => cfgRoomHas(r, e.at));
       if (!cur?.area || cur.area === a) continue;
-      e.at = freeSpot(own[0].rect, taken);
+      e.at = freeSpot(own[0], taken);
       taken.push(e.at);
     }
   }
@@ -8971,7 +9164,7 @@ class GfcEditor extends HTMLElement {
       // the spots a file names are taken first, free spots go around them
       for (const x of hints.values()) taken.push(x.at);
       for (const id of ids) {
-        const hint = hints.get(id), at = hint?.at || freeSpot(rooms[0].rect, taken), st = h.states[id], kind = kindOf(id, st);
+        const hint = hints.get(id), at = hint?.at || freeSpot(rooms[0], taken), st = h.states[id], kind = kindOf(id, st);
         if (!hint) taken.push(at);
         if (domainOf(id) === 'vacuum') {
           if (c.vacuum?.entity) continue;
@@ -9021,7 +9214,7 @@ class GfcEditor extends HTMLElement {
    * are several, fitting names and lamp shapes decide. Used hints are gone. */
   _matchHints(rooms, ids) {
     const out = new Map(), h = this._hs() || {};
-    const hs = this._hints.filter((x) => rooms.some((r) => inRect(r.rect, x.at)));
+    const hs = this._hints.filter((x) => rooms.some((r) => cfgRoomHas(r, x.at)));
     if (!hs.length) return out;
     const pairs = [];
     for (const id of ids) {
@@ -9081,7 +9274,7 @@ class GfcEditor extends HTMLElement {
       const r = this._cv.getBoundingClientRect();
       return this._unP(r.width / 2, r.height / 2).map(r0);
     }
-    return freeSpot(R, c.entities.filter((x) => x.at).map((x) => x.at));
+    return freeSpot(room, c.entities.filter((x) => x.at).map((x) => x.at));
   }
 
   _placeEntity(eid, at) {
@@ -9260,7 +9453,12 @@ class GfcEditor extends HTMLElement {
 
 /* ---------------------------------------------------------------- helpers shared by editor and auto setup */
 function normEditorConfig(c) {
-  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => ({ ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: normRect(r.rect).map(r0), furniture: Array.isArray(r.furniture) ? r.furniture : [] }));
+  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => {
+    const R = normRect(r.rect).map(r0), cut = normCut(R, r.cut), o = { ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: R, furniture: Array.isArray(r.furniture) ? r.furniture : [] };
+    // an L-shaped room keeps its cut-out (normalised), a plain one has none
+    if (cut) o.cut = cut.map(r0); else delete o.cut;
+    return o;
+  });
   c.windows = (c.windows || []).map(normSeg).filter(Boolean);
   c.doors = (c.doors || []).map(normSeg).filter(Boolean);
   if (c.entrance) c.entrance = normSeg(c.entrance);
@@ -9281,7 +9479,9 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of c.rooms || []) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (!r.cut) delete r.cut; }
+  // an L's cut-out right after its rectangle
+  if (Array.isArray(c.rooms)) c.rooms = c.rooms.map((r) => (r.cut ? Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === 'cut' ? [] : k === 'rect' ? [[k, v], ['cut', r.cut]] : [[k, v]]))) : r));
   if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
@@ -9312,6 +9512,7 @@ function setFurnRect(f, R) {
   if (!f) return;
   if (Array.isArray(f)) { f[0] = r0(R[0]); f[1] = r0(R[1]); f[2] = r0(R[2]); f[3] = r0(R[3]); } else f.rect = R.map(r0);
 }
+const shiftRect = (q, dx, dy) => [r0(q[0] + dx), r0(q[1] + dy), r0(q[2] + dx), r0(q[3] + dy)];
 const shiftSeg = (s, dx, dy) => [r0(s[0] + dx), r0(s[1] + dy), r0(s[2] + dx), r0(s[3] + dy)];
 /* a new plan: the phone's own places of the tiles go too */
 function dropPhoneWidgets(c) {
@@ -9351,7 +9552,9 @@ function typicalFurniture(room, kinds) {
   const R = room.rect, W = R[2] - R[0], H = R[3] - R[1], m = 12, snap = (v) => Math.round(v / 5) * 5;
   const lw = Math.min(170, W * 0.6), lh = Math.min(90, H * 0.35);
   const busy = [room.label === 'bottom' ? [R[0], R[3] - lh, R[0] + lw, R[3]] : [R[0], R[1], R[0] + lw, R[1] + lh]];
+  const cut = cfgShape(room)[1];
   const free = (q) => q[0] >= R[0] + 5 && q[1] >= R[1] + 5 && q[2] <= R[2] - 5 && q[3] <= R[3] - 5
+    && !(cut && q[0] < cut[2] + 5 && q[2] > cut[0] - 5 && q[1] < cut[3] + 5 && q[3] > cut[1] - 5)
     && !busy.some((b) => q[0] < b[2] + 5 && q[2] > b[0] - 5 && q[1] < b[3] + 5 && q[3] > b[1] - 5);
   const spots = (where, w, h) => {
     const cx = (R[0] + R[2] - w) / 2, cy = (R[1] + R[3] - h) / 2;
@@ -9376,17 +9579,20 @@ function typicalFurniture(room, kinds) {
 const nameWords = (s) => slug(s).split('_').filter((w) => w.length > 2);
 
 /* a free spot in a room: grid positions away from the room name and from other markers */
-function freeSpot(R, taken) {
+/* a free spot in a room ({ rect, cut } – or a rectangle) for a new device: away from the others and the room's name */
+function freeSpot(room, taken) {
+  const [R, cut] = Array.isArray(room) ? [room, null] : cfgShape(room);
   const [a, b, c, d] = R, w = c - a, h = d - b, m = Math.min(70, w / 4, h / 4);
   let best = null;
   for (let iy = 0; iy < 6; iy++) for (let ix = 0; ix < 6; ix++) {
     const p = [a + m + ((w - 2 * m) * (ix + 0.5)) / 6, b + m + ((h - 2 * m) * (iy + 0.5)) / 6];
     if (p[0] < a + Math.min(170, w * 0.6) && p[1] < b + Math.min(90, h * 0.35)) continue;
+    if (cut && !inRoomShape(R, cut, p, -30)) continue;
     const dist = Math.min(...taken.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9);
     const score = Math.min(dist, 140) - Math.hypot(p[0] - (a + c) / 2, p[1] - (b + d) / 2) * 0.15;
     if (!best || score > best.s) best = { p, s: score };
   }
-  return (best?.p || center(R)).map(r0);
+  return (best?.p || roomMid(R, cut)).map(r0);
 }
 
 function guessLampIcon(eid, st) {
@@ -9480,7 +9686,7 @@ Object.assign(GfcEditor.prototype, {
   /* ---------------------------------------------------------------- small UI builders */
   _el(html, cls = '') { return mk('div', cls, html); },
   /* while something is dragged from a list: the room under the pointer lights up */
-  _hoverRoom(pt) { const i = pt ? this._c.rooms.findIndex((r) => inRect(r.rect, pt)) : -1; const v = i >= 0 ? i : null; if (v !== this._dropRoom) { this._dropRoom = v; this._draw(); } },
+  _hoverRoom(pt) { const i = pt ? this._c.rooms.findIndex((r) => cfgRoomHas(r, pt)) : -1; const v = i >= 0 ? i : null; if (v !== this._dropRoom) { this._dropRoom = v; this._draw(); } },
   _fieldEl(label, ctl, row) {
     const f = mk('div', `efield${row ? ' row' : ''}`, label ? `<label>${esc(label)}</label>` : '');
     f.append(ctl);
@@ -9679,7 +9885,7 @@ Object.assign(GfcEditor.prototype, {
       const b = mk('button', `echip area${done ? ' done' : ''}${!a.n && !done ? ' empty' : ''}`, `${icon(done ? 'check' : 'grip')}<span>${esc(a.name)}</span>${a.n ? `<small>${a.n}</small>` : ''}`);
       b.title = done ? t('ed_areaIn', a.rooms.join(', ')) : t('ed_areaDrag');
       this._dragFrom(b, (at) => {
-        const i = this._c.rooms.findIndex((r) => inRect(r.rect, at));
+        const i = this._c.rooms.findIndex((r) => cfgRoomHas(r, at));
         if (i >= 0) this._assignArea(i, a.area_id); else this._toast(t('ed_areaDropRoom'));
       }, 'plan', false, {
         label: a.name,
@@ -9729,11 +9935,22 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
-    const R = r.rect;
-    const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r0(R[0] + v * 100), R[3]]; }, { num: true, type: 'number', step: '0.05' });
-    const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r.rect[2], r0(R[1] + v * 100)]; }, { num: true, type: 'number', step: '0.05' });
+    // L-shaped: a rectangle without one of its corners (the cut-out keeps its size, the handle in the inside corner sizes it)
+    const [R, cut] = cfgShape(r), k = cutCorner(R, cut);
+    I.append(this._fieldEl(t('ed_shape'), this._segEl([['rect', t('ed_shapeRect')], ['l', t('ed_shapeL')]], cut ? 'l' : 'rect', (v) => this._change(() => {
+      if (v === 'rect') delete r.cut;
+      else if (!cut) { const c = moveCut(R, [0, 0, (R[2] - R[0]) / 2, (R[3] - R[1]) / 2], 'ne'); if (c) r.cut = c.map(r0); }
+    }, { keepSel: true }))));
+    if (cut) {
+      I.append(this._fieldEl(t('ed_cutCorner'), this._segEl([['nw', '↖'], ['ne', '↗'], ['sw', '↙'], ['se', '↘']], k, (v) => this._change(() => { const c = moveCut(R, cut, v); if (c) r.cut = c.map(r0); }, { keepSel: true }))));
+      I.append(this._el(`<p class="small">${esc(t('ed_cutHelp'))}</p>`));
+    }
+    // a new size keeps an L's cut-out in its corner
+    const reshape = (n) => { r.rect = n; if (cut) { const c = moveCut(n, cut, k); if (c) r.cut = c.map(r0); else delete r.cut; } };
+    const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) reshape([R[0], R[1], r0(R[0] + v * 100), r.rect[3]]); }, { num: true, type: 'number', step: '0.05' });
+    const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) reshape([R[0], R[1], r.rect[2], r0(R[1] + v * 100)]); }, { num: true, type: 'number', step: '0.05' });
     I.append(this._fieldEl(t('ed_width'), wI, true), this._fieldEl(t('ed_depth'), hI, true));
-    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt(((R[2] - R[0]) * (R[3] - R[1])) / 1e4, 1)))}</p>`));
+    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt(roomShapeArea(R, cut) / 1e4, 1)))}</p>`));
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
@@ -10086,7 +10303,7 @@ Object.assign(GfcEditor.prototype, {
     if (c.door && !c.door.at) {
       const b = this._btn(`${icon('door')}<span>${esc(t('ed_doorPlace'))}</span>`, 'wide', () => this._change(() => {
         const hall = c.rooms.find((r) => /flur|hall|diele|entr|eingang/i.test(`${r.name} ${r.area || ''}`)) || c.rooms[0];
-        c.door.at = c.entrance ? (() => { const s = normSeg(c.entrance), m = center([s[0], s[1], s[2], s[3]]); const R = hall?.rect; return R ? [r0(clamp(m[0], R[0] + 40, R[2] - 40)), r0(clamp(m[1], R[1] + 40, R[3] - 40))] : m; })() : hall ? freeSpot(hall.rect, []) : [0, 0];
+        c.door.at = c.entrance ? (() => { const s = normSeg(c.entrance), m = center([s[0], s[1], s[2], s[3]]); const R = hall?.rect; return R ? [r0(clamp(m[0], R[0] + 40, R[2] - 40)), r0(clamp(m[1], R[1] + 40, R[3] - 40))] : m; })() : hall ? freeSpot(hall, []) : [0, 0];
         this._s = { t: 'door' };
       }));
       b.style.marginTop = '12px';
@@ -10112,7 +10329,7 @@ Object.assign(GfcEditor.prototype, {
       c.vacuum = { ...v, entity: val };
       if (!c.vacuum.dock) {
         const area = this._areaOf(val), room = c.rooms.find((r) => r.area && r.area === area) || c.rooms[c.rooms.length - 1];
-        if (room) c.vacuum.dock = freeSpot(room.rect, []);
+        if (room) c.vacuum.dock = freeSpot(room, []);
       }
       if (c.layers?.length && !c.layers.includes('vacuum')) c.layers.push('vacuum');
     })));
@@ -10501,7 +10718,7 @@ function autoConfig(hass, { lang } = {}) {
   const vac = Object.keys(h.states || {}).find((id) => domainOf(id) === 'vacuum' && h.entities?.[id]?.platform === 'roborock');
   if (vac && rooms.length) {
     const room = rooms.find((r) => r.area === areaOf(vac)) || rooms[rooms.length - 1];
-    cfg.vacuum = { entity: vac, dock: freeSpot(room.rect, entities.filter((e) => inRect(room.rect, e.at)).map((e) => e.at)) };
+    cfg.vacuum = { entity: vac, dock: freeSpot(room, entities.filter((e) => inRect(room.rect, e.at)).map((e) => e.at)) };
   }
   return cfg;
 }
@@ -10625,6 +10842,8 @@ Object.assign(STR.en, {
   ed_noAreas: 'No areas with devices found', ed_areasDone: 'All areas already have a room', ed_areasAdded: (n) => `${n} ${pl(n, 'room', 'rooms')} added – now arrange them`,
   ed_rooms_lead: 'Drag a rectangle on the plan for each room. Rooms snap to each other, so walls line up by themselves.', ed_rooms_empty: 'No rooms yet.',
   ed_name: 'Name', ed_area: 'Home Assistant area', ed_noArea: '— none —', ed_area_help: 'Named like its area – rename it as you like. The area’s devices come into this room by themselves.', ed_area_help0: 'Pick the room’s area: it names the room and brings its devices along. Or type a name – one that fits an area links it.',
+  ed_shape: 'Shape', ed_shapeRect: 'Rectangle', ed_shapeL: 'L-shaped', ed_cutCorner: 'Cut-out corner',
+  ed_cutHelp: 'Drag the square handle in the inside corner to size the cut-out.', ed_cutHandle: 'Size of the cut-out',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
@@ -10702,6 +10921,8 @@ Object.assign(STR.de, {
   ed_noAreas: 'Keine Bereiche mit Geräten gefunden', ed_areasDone: 'Alle Bereiche haben schon einen Raum', ed_areasAdded: (n) => `${n} ${pl(n, 'Raum', 'Räume')} angelegt – jetzt anordnen`,
   ed_rooms_lead: 'Ziehe für jeden Raum ein Rechteck auf. Räume rasten aneinander ein, so passen die Wände von selbst.', ed_rooms_empty: 'Noch keine Räume.',
   ed_name: 'Name', ed_area: 'Bereich in Home Assistant', ed_noArea: '— keiner —', ed_area_help: 'Heißt wie der Bereich – umbenennen geht jederzeit. Die Geräte des Bereichs kommen von selbst in diesen Raum.', ed_area_help0: 'Wähle den Bereich des Raums: Er gibt den Namen und bringt die Geräte mit. Oder tippe einen Namen – passt er zu einem Bereich, wird verknüpft.',
+  ed_shape: 'Form', ed_shapeRect: 'Rechteck', ed_shapeL: 'L-Form', ed_cutCorner: 'Ausgesparte Ecke',
+  ed_cutHelp: 'Den eckigen Griff in der Innenecke ziehen, um die Aussparung zu verändern.', ed_cutHandle: 'Größe der Aussparung',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',
@@ -10967,6 +11188,8 @@ function readPlanData(o) {
     const rect = normRect(r?.rect);
     if (!rect) return null;
     const room = { id: String(r.id || slug(r.name) || `room_${i + 1}`), name: String(r.name || `Room ${i + 1}`), rect: rect.map(r0) };
+    const cut = normCut(rect, r.cut);
+    if (cut) room.cut = cut.map(r0);
     if (r.area) room.area = String(r.area);
     if (r.label === 'bottom') room.label = 'bottom';
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
@@ -11072,7 +11295,7 @@ Object.assign(GfcEditor.prototype, {
     if (!(k > 0) || Math.abs(k - 1) < 0.001) return;
     const c = this._c, P = (p) => p && p.map((v) => r0(v * k)), R = (r) => r.map((v) => r0(v * k));
     this._change(() => {
-      for (const r of c.rooms) { r.rect = R(r.rect); r.furniture = (r.furniture || []).map((f) => { const F = deep(f); setFurnRect(F, normFurn(f).r.map((v) => v * k)); return F; }); }
+      for (const r of c.rooms) { r.rect = R(r.rect); if (r.cut) r.cut = R(r.cut); r.furniture = (r.furniture || []).map((f) => { const F = deep(f); setFurnRect(F, normFurn(f).r.map((v) => v * k)); return F; }); }
       c.windows = c.windows.map(R); c.doors = c.doors.map(R);
       if (c.entrance) c.entrance = R(c.entrance);
       for (const e of c.entities) if (e.at) e.at = P(e.at);

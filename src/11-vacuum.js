@@ -245,7 +245,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     return V.dock || center(this._M.rooms[this._M.rooms.length - 1]?.r || [0, 0, 0, 0]);
   },
   _dockApproach() {
-    const d = this._dock(), rk = this._M.roomAt(d), c = rk ? center(this._M.byRoom[rk].r) : d, D = this._M.D;
+    const d = this._dock(), rk = this._M.roomAt(d), c = rk ? roomMid(this._M.byRoom[rk].r, this._M.byRoom[rk].cut) : d, D = this._M.D;
     const len = Math.hypot(c[0] - d[0], c[1] - d[1]) || 1, k = Math.min(1, (34 * D) / len);
     return [d[0] + (c[0] - d[0]) * k, d[1] + (c[1] - d[1]) * k];
   },
@@ -256,12 +256,15 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   _meander(room, flip) {
-    const [a, b, c, d] = this._M.byRoom[room].r, D = this._M.D;
+    const rm = this._M.byRoom[room], D = this._M.D;
     const m = 26 * D, step = 30 * D, pts = [];
-    let i = 0;
-    if (c - a <= d - b) for (let x = a + m; x <= c - m; x += step, i++) pts.push(...(i % 2 ? [[x, d - m], [x, b + m]] : [[x, b + m], [x, d - m]]));
-    else for (let y = b + m; y <= d - m; y += step, i++) pts.push(...(i % 2 ? [[c - m, y], [a + m, y]] : [[a + m, y], [c - m, y]]));
-    if (!pts.length) pts.push(center([a, b, c, d]));
+    // an L-shaped room: one rectangle after the other
+    for (const [a, b, c, d] of roomParts(rm.r, rm.cut)) {
+      let i = 0;
+      if (c - a <= d - b) for (let x = a + m; x <= c - m; x += step, i++) pts.push(...(i % 2 ? [[x, d - m], [x, b + m]] : [[x, b + m], [x, d - m]]));
+      else for (let y = b + m; y <= d - m; y += step, i++) pts.push(...(i % 2 ? [[c - m, y], [a + m, y]] : [[a + m, y], [c - m, y]]));
+    }
+    if (!pts.length) pts.push(center(rm.r));
     return flip ? pts.reverse() : pts;
   },
 
@@ -277,7 +280,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const tgt = this._robotTarget();
     if (!this._robot) {
       const rk = this._vacRoomKey();
-      this._robot = { pos: tgt.type !== 'dock' && rk ? center(this._M.byRoom[rk].r) : [...this._dock()], rot: 0, path: [], mode: 'stay', key: '', flip: false, inRoom: false };
+      this._robot = { pos: tgt.type !== 'dock' && rk ? roomMid(this._M.byRoom[rk].r, this._M.byRoom[rk].cut) : [...this._dock()], rot: 0, path: [], mode: 'stay', key: '', flip: false, inRoom: false };
     }
     const R = this._robot;
     if (R.key !== tgt.key) {

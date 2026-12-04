@@ -82,6 +82,8 @@ departures:
 
 The editor writes everything for you. For reference, all coordinates are **centimetres**, with x to the right and y downwards. Rooms are stored edge to edge, and the card draws the wall gaps itself.
 
+An **L-shaped room** is its rectangle `rect` minus `cut`, a smaller rectangle in one of its corners (in the editor: select the room, *Shape* → *L-shaped*, then drag the square handle in the inside corner). Windows and doors can sit on the walls of the cut-out, and tiles may use the free corner.
+
 ```yaml
 type: custom:glass-floorplan-card
 language: auto            # auto (Home Assistant's language, otherwise English) | en | de
@@ -99,6 +101,10 @@ rooms:
     area: hallway
     rect: [580, 420, 1180, 560]
     helpers: [input_number.hallway_night_brightness]   # sliders in the pop-up
+  - id: kitchen
+    name: Kitchen
+    rect: [0, 0, 400, 320]
+    cut: [250, 0, 400, 120]   # L-shaped: this corner of rect is not part of the room
 windows: [[100, 660, 480, 660], [0, 400, 0, 600]]     # segments on walls
 doors: [[580, 460, 580, 540]]                         # passages between rooms
 entrance: [1180, 450, 1180, 530]                      # front door on an outer wall
