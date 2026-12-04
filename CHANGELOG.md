@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+Everything from v0.5.0 keeps working – nothing to change in your configuration.
 
 **New**
 - **Floors in the floor plan editor**: add, rename, reorder and delete floors under *Settings*, pick the floor to draw above the plan, and draw each floor's rooms, windows, doors and devices with the usual steps. The plan you have becomes the ground floor; *Start over* only empties the floor shown
