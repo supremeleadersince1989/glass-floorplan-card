@@ -15,7 +15,8 @@ Everything can be set in the floor plan editor. This page walks through it and i
    In a device's settings, **Actions** sets what tapping, holding and double tapping do – the same choices as everywhere in Home Assistant (toggle, more info, open a dashboard page or website, perform any action …). Inside Home Assistant this is Home Assistant's own action editor. *Default* keeps the card's own behaviour.
 7. **Tiles**: weather, inside climate, front door – and **your own tiles**: a few values of your choice (the first one large, e.g. power now + energy today), **buttons** like the ones on the plan (each switches a device of your choice or runs its own action, e.g. *open a dashboard page*; a larger tile holds more buttons) or **any Home Assistant card** (camera, graph, thermostat, a card from HACS …) in a glass frame. They find a free corner of the plan like the others; drag them to place them yourself.
    The **layer card** (the overview with *Mode* and *All off*) comes in three sizes – *normal*, *small* (round buttons beside the state), *smaller* (without the strip as well) – and leaves out what does not fit; the **layer bar** is *vertical* or *horizontal*. Laptop and phone are arranged separately (*Arranging for* at the top of the list): on a phone the layer card sits below the plan and the layer bar at the bottom of the screen until you put them into the plan.
-8. Click **Done**, then **Save**.
+8. **Floors** (several storeys): under **Settings** add a floor – the plan you have becomes the ground floor. The floors show above the plan (the top floor first): pick one and draw its rooms, windows, doors and devices with the same steps. **Start over** then only empties the floor shown. In **Settings** rename a floor, set its short label on the slider, move it up or down, delete it and choose which floor is shown first.
+9. Click **Done**, then **Save**.
 
 ## Window and door contacts
 
@@ -28,7 +29,7 @@ A window or door contact shows **on its window**, not as a button: when the wind
 
 ## Floors
 
-A house with several storeys gets one card with a **floor slider**: a glass bar with one stop per floor, the top floor on top (lying near the top of the plan on a phone). Tap a floor, drag the knob up or down, or use the arrow keys. Each viewer's choice is remembered like the layer. One floor is shown at a time.
+A house with several storeys gets one card with a **floor slider** (set up in the floor plan editor, or in YAML): a glass bar with one stop per floor, the top floor on top (lying near the top of the plan on a phone). Tap a floor, drag the knob up or down, or use the arrow keys. Each viewer's choice is remembered like the layer. One floor is shown at a time.
 
 ```yaml
 rooms: [...]               # the card's own plan – here the ground floor, drawn in the floor plan editor
@@ -58,7 +59,7 @@ floors:                    # from the bottom up
 | any card key | Replaces that key of the card on this floor – usually `rooms`, `windows`, `doors`, `entrance`, `entities`; also `door`, `vacuum`, `tiles`, `widgets` … (`null` removes it) |
 
 - What a floor does not set comes from the card: weather, own tiles, departures and modes are the same on every floor.
-- The floor plan editor draws the card's own plan (the floor without its own `rooms`); the other floors are set in YAML for now.
+- The floor plan editor draws every floor (see [step 8](#the-editor-step-by-step)). What a floor shares with the card's own plan, like the front door, it keeps sharing; a floor added in the editor starts with nothing of its own.
 - Where the slider goes is found like the other tiles. Place it yourself with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
 
 ## Modes

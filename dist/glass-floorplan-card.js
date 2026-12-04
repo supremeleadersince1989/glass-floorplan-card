@@ -8068,7 +8068,9 @@ class GfcEditor extends HTMLElement {
     this._c = normEditorConfig(deep(config) || {});
     this._orig = JSON.stringify(this._c);
     this._origId = planId(cleanConfig(this._c));
-    this._ulOrig = this._c.underlay?.browser_image || null;
+    this._ulOrig = ulKeys(this._c);
+    // several floors: one is drawn at a time
+    this._floorsInit();
     this._ulMem = new Map();
     this._ulNew = new Set();
     // pictures of version 0.1.0 were shared by all cards (and showed up under plans nobody had traced from them)
@@ -8118,7 +8120,7 @@ class GfcEditor extends HTMLElement {
   _close(save) {
     // "Done" right after linking the areas: their devices come along anyway
     if (save) this._autoDevices(true);
-    const out = save ? cleanConfig(this._c) : null;
+    const out = save ? cleanConfig(floorsCanon(deep(this._c))) : null;
     if (save) this._onSave?.(out);
     // next time the editor opens as it was left – unless the changes were thrown away
     if (save || !this._dirty()) this._remember(save ? planId(out) : this._origId);
@@ -8130,7 +8132,7 @@ class GfcEditor extends HTMLElement {
     this.remove();
   }
 
-  _dirty() { return JSON.stringify(this._c) !== this._orig; }
+  _dirty() { return planId(cleanConfig(floorsCanon(deep(this._c)))) !== this._origId; }
 
   /* what the editor looked like when it was closed, stored under the plan it closed with (a plan changed somewhere
    * else, e.g. in YAML, simply starts fresh); the last few plans are kept */
@@ -8178,7 +8180,7 @@ class GfcEditor extends HTMLElement {
 
   /* ---------------------------------------------------------------- shell */
   _shell() {
-    this.shadowRoot.innerHTML = `<style>${STYLES}${EDITOR_STYLES}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${EDITOR_STYLES}${EDITOR_FLOOR_STYLES}</style>
 <dialog class="ed"><div class="root ew" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs><linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient></defs></svg>
   <div class="etop">
@@ -8198,7 +8200,7 @@ class GfcEditor extends HTMLElement {
   <div class="ecv" tabindex="-1" autofocus><div class="estage"><div class="eframe"><small></small></div><div class="elive"></div><img class="ul" alt="" hidden><div class="world"></div></div>
     <div class="elight eseg" title="${esc(t('ed_lightPreview'))}"><span class="lbl">${icon('bulb')}</span>${['on', 'off', 'real'].map((m) => `<button data-l="${m}">${esc(t(`ed_light_${m}`))}</button>`).join('')}</div>
     <div class="ezoom"><button class="zo" title="−">${icon('minus')}</button><button class="zf" title="${esc(t('ed_fit'))}">${icon('fit')}</button><button class="zi" title="+">${icon('plus')}</button></div>
-    <div class="ehint"></div></div>
+    <div class="ehint"></div><div class="efloors"></div></div>
   <div class="esheet"><div class="egrab" title="${esc(t('ed_hidePanel'))}"><i></i></div><aside class="eins"></aside></div>
   <div class="econfirm" hidden></div>
   <div class="etoast"></div>
@@ -8289,6 +8291,8 @@ class GfcEditor extends HTMLElement {
   _askReset() {
     this._confirm({ title: t('ed_resetTitle'), text: t('ed_resetText'), ok: t('ed_reset'), danger: true }, () => {
       this._change(() => {
+        // with floors: only the floor shown starts over
+        if (this._c.floors) { for (const k of FLOOR_PLAN) delete this._c[k]; normEditorConfig(this._c); return; }
         const keep = { type: this._c.type, language: this._c.language };
         for (const k of Object.keys(this._c)) delete this._c[k];
         Object.assign(this._c, normEditorConfig(keep));
@@ -8395,6 +8399,7 @@ class GfcEditor extends HTMLElement {
   }
 
   _syncTop() {
+    this._floorStrip();
     this.shadowRoot.querySelectorAll('.erail button[data-tool]').forEach((b) => b.classList.toggle('act', b.dataset.tool === this._tool));
     this.shadowRoot.querySelectorAll('.eview button').forEach((b) => b.classList.toggle('act', b.dataset.m === this._mode));
     this.shadowRoot.querySelectorAll('.elight button').forEach((b) => b.classList.toggle('act', b.dataset.l === this._light));
@@ -8415,16 +8420,20 @@ class GfcEditor extends HTMLElement {
   _doUndo() {
     if (!this._undo.length) return;
     this._redo.push(JSON.stringify(this._c));
+    const fl = this._c.__fl;
     this._c = JSON.parse(this._undo.pop());
     this._s = null;
+    if (fl !== this._c.__fl) { this._viewTouched = false; this._fix = null; this._fit(true); }
     this._loadUnderlay();
     this._draw(); this._panel();
   }
   _doRedo() {
     if (!this._redo.length) return;
     this._undo.push(JSON.stringify(this._c));
+    const fl = this._c.__fl;
     this._c = JSON.parse(this._redo.pop());
     this._s = null;
+    if (fl !== this._c.__fl) { this._viewTouched = false; this._fix = null; this._fit(true); }
     this._loadUnderlay();
     this._draw(); this._panel();
   }
@@ -8872,7 +8881,7 @@ class GfcEditor extends HTMLElement {
 
   _down(e) {
     // the floating controls on the canvas (zoom, light preview, furniture toolbar) are buttons, not the plan
-    if (e.button === 2 || e.target.closest('.efloat, .ezoom, .elight')) return;
+    if (e.button === 2 || e.target.closest('.efloat, .ezoom, .elight, .efloors')) return;
     this._cv.setPointerCapture(e.pointerId);
     this._touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (this._touches.size === 2) {
@@ -9572,17 +9581,18 @@ class GfcEditor extends HTMLElement {
   /* a new picture under its own key; only the newest one of this visit takes space (undo keeps the others in memory) */
   _storeUnderlay(src) {
     const key = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    for (const k of this._ulNew) lsDel(UL_STORE + k);
+    const used = ulKeys(this._c);
+    for (const k of this._ulNew) if (!used.has(k)) lsDel(UL_STORE + k);
     this._ulMem.set(key, src);
     this._ulNew.add(key);
     return { key, kept: lsSet(UL_STORE + key, src) };
   }
   /* on closing: the picture of the plan that stays is kept, pictures no plan names any more are removed */
   _tidyUnderlays(cfg, saved) {
-    const key = cfg?.underlay?.browser_image || null;
-    if (key && this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
-    for (const k of this._ulNew) if (k !== key) lsDel(UL_STORE + k);
-    if (saved && this._ulOrig && this._ulOrig !== key) lsDel(UL_STORE + this._ulOrig);
+    const keys = ulKeys(cfg);
+    for (const key of keys) if (this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
+    for (const k of this._ulNew) if (!keys.has(k)) lsDel(UL_STORE + k);
+    if (saved) for (const k of this._ulOrig || []) if (!keys.has(k)) lsDel(UL_STORE + k);
   }
   _readImage(file) {
     if (!file || !file.type.startsWith('image/')) return;
@@ -9660,6 +9670,8 @@ function normEditorConfig(c) {
 function cleanConfig(c0) {
   const c = deep(c0);
   if (!c.type) c.type = `custom:${CARD_TAG}`;
+  delete c.__fl;
+  delete c.__base;
   for (const k of ['windows', 'doors', 'entities']) if (Array.isArray(c[k]) && !c[k].length) delete c[k];
   if (c.door && !c.door.open && !c.door.doorbell) delete c.door;
   if (c.vacuum && !c.vacuum.entity) delete c.vacuum;
@@ -9668,16 +9680,22 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (!r.cut) delete r.cut; }
+  const floors = Array.isArray(c.floors) ? c.floors.filter((f) => f && typeof f === 'object') : [];
+  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (!r.cut) delete r.cut; }
   // an L's cut-out right after its rectangle
   if (Array.isArray(c.rooms)) c.rooms = c.rooms.map((r) => (r.cut ? Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === 'cut' ? [] : k === 'rect' ? [[k, v], ['cut', r.cut]] : [[k, v]]))) : r));
-  if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
+  for (const o of [c, ...floors]) if (o.underlay) { o.underlay = { ...o.underlay }; if (String(o.underlay.image || '').startsWith('data:')) delete o.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
   const out = {};
   for (const k of order) if (c[k] !== undefined) out[k] = c[k];
   for (const k of Object.keys(c)) if (!(k in out)) out[k] = c[k];
   return out;
+}
+
+/* the template pictures a configuration names (the card's own and every floor's) */
+function ulKeys(c) {
+  return new Set([c, ...(Array.isArray(c?.floors) ? c.floors : []), c?.__base].map((o) => o?.underlay?.browser_image).filter(Boolean));
 }
 
 /* a short fingerprint of a configuration: the same plan gives the same id, whatever the key order
@@ -10744,6 +10762,7 @@ Object.assign(GfcEditor.prototype, {
   _p_settings(I) {
     const c = this._c;
     I.append(this._el(`<h2>${esc(t('ed_tool_settings'))}</h2>`));
+    this._floorsPanel(I);
     const set = (k, v, dflt) => { if (v === dflt || v === '' || v == null) delete c[k]; else c[k] = v; };
     I.append(this._fieldEl(t('ed_language'), this._segEl([['auto', t('ed_auto')], ['en', 'English'], ['de', 'Deutsch']], c.language || 'auto', (v) => this._change(() => { set('language', v, 'auto'); this._useLang(); this._shell(); this._dlg.showModal(); requestAnimationFrame(() => { this._draw(); this._panel(); }); }))));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
@@ -12202,6 +12221,235 @@ Object.assign(STR.de, {
   ed_btnActDefault: (x) => `Standard: Antippen ${x}, Halten öffnet die Geräteseite, Doppeltippen tut nichts.`,
   ed_btnActNone: 'Ohne Gerät tut der Button nur, was du für Antippen, Halten und Doppeltippen einstellst.',
   ed_deleteButton: 'Button entfernen', ed_moveUp: 'Nach vorn',
+});
+
+/* ================================================================== Floor plan editor: floors
+ * The editor always draws one floor at a time, in the card's own keys (rooms, windows, entities …), so every tool works
+ * as it is. A floor with its own plan is put there while it is shown – the card's own plan waits in `__base` – and goes
+ * back into its entry of `floors` on switching or saving (floorsCanon). What a floor shares with the card's own plan
+ * (e.g. the front door) is not written into the floor. `__fl` is the floor shown; both keys are part of undo. */
+const FLOOR_PLAN = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'door', 'vacuum', 'underlay'];
+/* a floor never borrows the template picture of another */
+const FLOOR_OWN = ['underlay'];
+const floorIsBase = (f) => !!f && !Object.prototype.hasOwnProperty.call(f, 'rooms');
+const sameVal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/* back to the configuration as it is stored: the floor shown takes its plan back, the card's own plan returns (in place) */
+function floorsCanon(c) {
+  const i = c.__fl, b = c.__base, f = c.floors?.[i];
+  if (b && f) {
+    for (const k of FLOOR_PLAN) {
+      const v = c[k], bv = b[k];
+      if (k === 'rooms') f.rooms = v || [];
+      else if (FLOOR_OWN.includes(k)) { if (v != null) f[k] = v; else delete f[k]; }
+      else if (sameVal(v, bv)) delete f[k];
+      else f[k] = v ?? null;
+      if (bv === undefined) delete c[k]; else c[k] = bv;
+    }
+  }
+  delete c.__base;
+  delete c.__fl;
+  return c;
+}
+/* show floor i (c stored-like, see floorsCanon) */
+function floorsShow(c, i) {
+  const f = c.floors?.[i];
+  if (!f) return c;
+  c.__fl = i;
+  if (floorIsBase(f)) return c;
+  const base = deep(Object.fromEntries(FLOOR_PLAN.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])));
+  c.__base = base;
+  for (const k of FLOOR_PLAN) {
+    const v = k in f ? f[k] : FLOOR_OWN.includes(k) ? undefined : base[k];
+    if (v === undefined) delete c[k]; else c[k] = deep(v);
+    delete f[k];
+  }
+  normEditorConfig(c);
+  return c;
+}
+/* the floor to start with: the one marked default, else the first that is the card's own plan, else the first */
+function floorsStart(c) {
+  const F = Array.isArray(c.floors) ? c.floors : [];
+  if (F.length < 2) return null;
+  const d = F.findIndex((f) => f?.default), b = F.findIndex(floorIsBase);
+  return d >= 0 ? d : b >= 0 ? b : 0;
+}
+
+Object.assign(STR.en, {
+  ed_floors: 'Floors', ed_floorAdd: 'Add floor', ed_floorsLead: 'One card for several storeys: the card shows a slider to switch between them. The editor draws one floor at a time – pick it above the plan.',
+  ed_floorsNone: 'Only one floor so far. Add one and draw its rooms – the plan you have now becomes the ground floor.',
+  ed_floorBase: 'Ground floor', ed_floorBaseShort: 'GF', ed_floorNew: (n) => `Floor ${n}`, ed_floorShort: 'Label', ed_floorFirst: 'Shown first',
+  ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
+  ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
+  ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
+});
+Object.assign(STR.de, {
+  ed_floors: 'Etagen', ed_floorAdd: 'Etage hinzufügen', ed_floorsLead: 'Eine Karte für mehrere Stockwerke: die Karte zeigt einen Regler zum Wechseln. Der Editor zeichnet immer eine Etage – wähle sie über dem Plan.',
+  ed_floorsNone: 'Bisher nur eine Etage. Füge eine hinzu und zeichne ihre Räume – der jetzige Plan wird zum Erdgeschoss.',
+  ed_floorBase: 'Erdgeschoss', ed_floorBaseShort: 'EG', ed_floorNew: (n) => `${n}. Etage`, ed_floorShort: 'Kürzel', ed_floorFirst: 'Zuerst gezeigt',
+  ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
+  ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
+  ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
+});
+
+const EDITOR_FLOOR_STYLES = `
+.efloors { position: absolute; left: 14px; top: 14px; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 14px;
+  background: rgba(22, 22, 28, .78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 30px rgba(0, 0, 0, .35);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none; }
+.efloors:empty { display: none; }
+.efloors button { flex: none; height: 32px; min-width: 34px; padding: 0 10px; border-radius: 10px; font-size: 12.5px; font-weight: 650; color: var(--t2); display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; transition: color .2s, background .2s; }
+.efloors button:hover { background: rgba(255, 255, 255, .1); }
+.efloors button.act { color: #0c0c0e; background: linear-gradient(180deg, #fff, #ebebef); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.efloors button .ic { font-size: 15px; }
+.efloors button.add, .efloors button.cfg { padding: 0; width: 32px; }
+.efloors .lbl { padding: 0 6px 0 4px; font-size: 12px; font-weight: 600; color: var(--t3); }
+.efrow { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 12px; background: rgba(255, 255, 255, .04); margin-top: 6px; }
+.efrow.act { background: rgba(255, 255, 255, .09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.efrow .einp { min-width: 0; }
+.efrow .einp.nm { flex: 1; }
+.efrow .einp.sh { flex: none; width: 54px; text-align: center; }
+.efrow .ebtn.icon { flex: none; width: 32px; height: 32px; }
+.efirst { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 8px; font-size: 12px; color: var(--t3); }
+@media (max-width: 699px), (max-height: 499px) { .efloors { left: 10px; top: 10px; } }
+`;
+
+Object.assign(GfcEditor.prototype, {
+  /* opening: the floor that is drawn first */
+  _floorsInit() {
+    const i = floorsStart(this._c);
+    if (i != null) floorsShow(this._c, i);
+  },
+  _floorList() { return Array.isArray(this._c.floors) && this._c.floors.length > 1 ? this._c.floors : null; },
+  _floorName(f, i) { return String(f?.name ?? f?.short ?? t('ed_floorNew', i + 1)); },
+  _floorShortOf(f, i) { return String(f?.short ?? floorShort(this._floorName(f, i))); },
+
+  /* the floors above the plan: the top floor first (like the card's slider), + adds one, ⚙ opens their settings */
+  _floorStrip() {
+    const el = this.$('.efloors');
+    if (!el) return;
+    const F = this._floorList();
+    if (!F) {
+      el.innerHTML = this._tool === 'settings' ? '' : `<button class="add" title="${esc(t('ed_floorAdd'))}" aria-label="${esc(t('ed_floorAdd'))}">${icon('layers')}</button>`;
+      el.querySelector('.add')?.addEventListener('click', () => this._setTool('settings'));
+      return;
+    }
+    const cur = this._c.__fl;
+    el.innerHTML = `<span class="lbl">${icon('layers')}</span>${F.map((f, i) => [f, i]).reverse().map(([f, i]) => `<button data-f="${i}" class="${i === cur ? 'act' : ''}" title="${esc(this._floorName(f, i))}">${esc(this._floorShortOf(f, i))}</button>`).join('')}
+      <button class="add" title="${esc(t('ed_floorAdd'))}" aria-label="${esc(t('ed_floorAdd'))}">${icon('plus')}</button><button class="cfg" title="${esc(t('ed_floorSettings'))}" aria-label="${esc(t('ed_floorSettings'))}">${icon('pencil')}</button>`;
+    el.querySelectorAll('button[data-f]').forEach((b) => b.addEventListener('click', () => this._goFloor(+b.dataset.f)));
+    el.querySelector('.add').addEventListener('click', () => this._addFloor());
+    el.querySelector('.cfg').addEventListener('click', () => this._setTool('settings'));
+  },
+
+  /* change the floors in their stored form, then show the floor `show` (an index after fn, or a function of the floors) */
+  _floorsEdit(fn, show) {
+    this._snap();
+    floorsCanon(this._c);
+    const i = fn();
+    if (this._floorList()) floorsShow(this._c, Math.max(0, Math.min(this._c.floors.length - 1, i ?? 0)));
+    else delete this._c.floors;
+    this._floorView();
+  },
+  /* a new floor on the screen: its own picture, its own selection, the view fits it */
+  _floorView() {
+    this._s = null; this._measure = null; this._picker = null; this._choose = null; this._tilePick = null; this._tb = null;
+    this._pending = null; this._scaleCheck = null; this._fix = null; this._pin = null;
+    this._loadUnderlay();
+    this._markDone();
+    this._viewTouched = false;
+    if (!this._c.rooms.length && this._tool !== 'settings') this._tool = 'sketch';
+    this._fit(true); this._draw(); this._panel();
+  },
+  _goFloor(i) {
+    const F = this._floorList();
+    if (!F || i === this._c.__fl || !F[i]) return;
+    const f = F[i];
+    this._snap();
+    floorsCanon(this._c);
+    floorsShow(this._c, i);
+    this._floorView();
+    this._toast(t('ed_floorShown', this._floorName(f, i)));
+  },
+  _addFloor() {
+    const c = this._c;
+    this._floorsEdit(() => {
+      if (!Array.isArray(c.floors) || c.floors.length < 2) {
+        // the plan drawn so far becomes the ground floor
+        c.floors = [{ id: 'ground', name: t('ed_floorBase'), short: t('ed_floorBaseShort') }];
+      }
+      const n = c.floors.length, ids = new Set(c.floors.map((f) => f.id).filter(Boolean));
+      let id = `floor_${n + 1}`;
+      while (ids.has(id)) id += '_';
+      c.floors.push({ id, name: t('ed_floorNew', n), short: String(n), rooms: [], windows: [], doors: [], entities: [], entrance: null, door: null, vacuum: null });
+      return c.floors.length - 1;
+    });
+    this._toast(t('ed_floorAdded'));
+  },
+  _moveFloor(i, d) {
+    const c = this._c, cur = c.__fl;
+    this._floorsEdit(() => {
+      const F = c.floors, j = i + d;
+      if (j < 0 || j >= F.length) return cur;
+      [F[i], F[j]] = [F[j], F[i]];
+      return cur === i ? j : cur === j ? i : cur;
+    });
+  },
+  _delFloor(i) {
+    const F = this._floorList(), f = F?.[i];
+    if (!f) return;
+    this._confirm({ title: t('ed_floorDelTitle', this._floorName(f, i)), text: t('ed_floorDelText'), ok: t('ed_delete'), danger: true }, () => {
+      const c = this._c, cur = c.__fl;
+      this._floorsEdit(() => {
+        const L = c.floors;
+        // the card's own plan goes with its floor: another floor's plan takes its place
+        if (floorIsBase(L[i]) && L.filter(floorIsBase).length === 1) {
+          const j = i > 0 ? i - 1 : i + 1, g = L[j];
+          for (const k of FLOOR_PLAN) {
+            if (k in g) { if (g[k] == null) delete c[k]; else c[k] = g[k]; delete g[k]; }
+            else if (FLOOR_OWN.includes(k)) delete c[k];
+          }
+          normEditorConfig(c);
+        }
+        L.splice(i, 1);
+        // a single floor left: a plain card again
+        if (L.length < 2) { for (const k of ['name', 'short', 'id', 'default']) delete L[0]?.[k]; delete c.floors; return 0; }
+        return cur === i ? Math.min(i, L.length - 1) : cur > i ? cur - 1 : cur;
+      });
+      this._toast(t('ed_floorDeleted'));
+    });
+  },
+
+  /* settings: the floors – name, label on the slider, order, which one is shown first, delete */
+  _floorsPanel(I) {
+    I.append(this._el(`<h3>${esc(t('ed_floors'))}</h3>`));
+    const F = this._floorList(), c = this._c;
+    if (!F) {
+      I.append(this._el(`<p class="small">${esc(t('ed_floorsNone'))}</p>`));
+      I.append(this._btn(`${icon('plus')}<span>${esc(t('ed_floorAdd'))}</span>`, 'wide sm', () => this._addFloor()));
+      return;
+    }
+    I.append(this._el(`<p class="small">${esc(t('ed_floorsLead'))}</p>`));
+    // the top floor on top, like on the card
+    for (let i = F.length - 1; i >= 0; i--) {
+      const f = F[i], row = mk('div', `efrow${i === c.__fl ? ' act' : ''}`);
+      const nm = this._inp(this._floorName(f, i), (v) => { f.name = v; this._floorStrip(); });
+      nm.classList.add('nm');
+      const sh = this._inp(f.short ?? '', (v) => { if (v.trim()) f.short = v.trim(); else delete f.short; this._floorStrip(); }, { placeholder: floorShort(this._floorName(f, i)) });
+      sh.classList.add('sh');
+      sh.title = t('ed_floorShort');
+      row.append(nm, sh,
+        Object.assign(this._btn(icon('up'), 'icon', () => this._moveFloor(i, 1)), { title: t('ed_floorUp'), disabled: i === F.length - 1 }),
+        Object.assign(this._btn(icon('down'), 'icon', () => this._moveFloor(i, -1)), { title: t('ed_floorDown'), disabled: i === 0 }),
+        Object.assign(this._btn(icon('trash'), 'icon', () => this._delFloor(i)), { title: t('ed_floorDel') }));
+      row.addEventListener('click', (e) => { if (e.target === row) this._goFloor(i); });
+      I.append(row);
+    }
+    const first = F.findIndex((f) => f.default);
+    I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
+      F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
+    })));
+    I.append(this._btn(`${icon('plus')}<span>${esc(t('ed_floorAdd'))}</span>`, 'wide sm', () => this._addFloor()));
+  },
 });
 
 /* ================================================================== Registration */

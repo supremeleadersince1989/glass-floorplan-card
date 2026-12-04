@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Floors in the floor plan editor**: add, rename, reorder and delete floors under *Settings*, pick the floor to draw above the plan, and draw each floor's rooms, windows, doors and devices with the usual steps. The plan you have becomes the ground floor; *Start over* only empties the floor shown
+
 ## 0.5.0
 
 Existing configurations keep loading – nothing to change. The layer bar is gone: lights and climate now show together on one plan, and a `layers:` list is ignored except for its extra `entities`.

@@ -67,7 +67,9 @@ class GfcEditor extends HTMLElement {
     this._c = normEditorConfig(deep(config) || {});
     this._orig = JSON.stringify(this._c);
     this._origId = planId(cleanConfig(this._c));
-    this._ulOrig = this._c.underlay?.browser_image || null;
+    this._ulOrig = ulKeys(this._c);
+    // several floors: one is drawn at a time
+    this._floorsInit();
     this._ulMem = new Map();
     this._ulNew = new Set();
     // pictures of version 0.1.0 were shared by all cards (and showed up under plans nobody had traced from them)
@@ -117,7 +119,7 @@ class GfcEditor extends HTMLElement {
   _close(save) {
     // "Done" right after linking the areas: their devices come along anyway
     if (save) this._autoDevices(true);
-    const out = save ? cleanConfig(this._c) : null;
+    const out = save ? cleanConfig(floorsCanon(deep(this._c))) : null;
     if (save) this._onSave?.(out);
     // next time the editor opens as it was left – unless the changes were thrown away
     if (save || !this._dirty()) this._remember(save ? planId(out) : this._origId);
@@ -129,7 +131,7 @@ class GfcEditor extends HTMLElement {
     this.remove();
   }
 
-  _dirty() { return JSON.stringify(this._c) !== this._orig; }
+  _dirty() { return planId(cleanConfig(floorsCanon(deep(this._c)))) !== this._origId; }
 
   /* what the editor looked like when it was closed, stored under the plan it closed with (a plan changed somewhere
    * else, e.g. in YAML, simply starts fresh); the last few plans are kept */
@@ -177,7 +179,7 @@ class GfcEditor extends HTMLElement {
 
   /* ---------------------------------------------------------------- shell */
   _shell() {
-    this.shadowRoot.innerHTML = `<style>${STYLES}${EDITOR_STYLES}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${EDITOR_STYLES}${EDITOR_FLOOR_STYLES}</style>
 <dialog class="ed"><div class="root ew" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs><linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient></defs></svg>
   <div class="etop">
@@ -197,7 +199,7 @@ class GfcEditor extends HTMLElement {
   <div class="ecv" tabindex="-1" autofocus><div class="estage"><div class="eframe"><small></small></div><div class="elive"></div><img class="ul" alt="" hidden><div class="world"></div></div>
     <div class="elight eseg" title="${esc(t('ed_lightPreview'))}"><span class="lbl">${icon('bulb')}</span>${['on', 'off', 'real'].map((m) => `<button data-l="${m}">${esc(t(`ed_light_${m}`))}</button>`).join('')}</div>
     <div class="ezoom"><button class="zo" title="−">${icon('minus')}</button><button class="zf" title="${esc(t('ed_fit'))}">${icon('fit')}</button><button class="zi" title="+">${icon('plus')}</button></div>
-    <div class="ehint"></div></div>
+    <div class="ehint"></div><div class="efloors"></div></div>
   <div class="esheet"><div class="egrab" title="${esc(t('ed_hidePanel'))}"><i></i></div><aside class="eins"></aside></div>
   <div class="econfirm" hidden></div>
   <div class="etoast"></div>
@@ -288,6 +290,8 @@ class GfcEditor extends HTMLElement {
   _askReset() {
     this._confirm({ title: t('ed_resetTitle'), text: t('ed_resetText'), ok: t('ed_reset'), danger: true }, () => {
       this._change(() => {
+        // with floors: only the floor shown starts over
+        if (this._c.floors) { for (const k of FLOOR_PLAN) delete this._c[k]; normEditorConfig(this._c); return; }
         const keep = { type: this._c.type, language: this._c.language };
         for (const k of Object.keys(this._c)) delete this._c[k];
         Object.assign(this._c, normEditorConfig(keep));
@@ -394,6 +398,7 @@ class GfcEditor extends HTMLElement {
   }
 
   _syncTop() {
+    this._floorStrip();
     this.shadowRoot.querySelectorAll('.erail button[data-tool]').forEach((b) => b.classList.toggle('act', b.dataset.tool === this._tool));
     this.shadowRoot.querySelectorAll('.eview button').forEach((b) => b.classList.toggle('act', b.dataset.m === this._mode));
     this.shadowRoot.querySelectorAll('.elight button').forEach((b) => b.classList.toggle('act', b.dataset.l === this._light));
@@ -414,16 +419,20 @@ class GfcEditor extends HTMLElement {
   _doUndo() {
     if (!this._undo.length) return;
     this._redo.push(JSON.stringify(this._c));
+    const fl = this._c.__fl;
     this._c = JSON.parse(this._undo.pop());
     this._s = null;
+    if (fl !== this._c.__fl) { this._viewTouched = false; this._fix = null; this._fit(true); }
     this._loadUnderlay();
     this._draw(); this._panel();
   }
   _doRedo() {
     if (!this._redo.length) return;
     this._undo.push(JSON.stringify(this._c));
+    const fl = this._c.__fl;
     this._c = JSON.parse(this._redo.pop());
     this._s = null;
+    if (fl !== this._c.__fl) { this._viewTouched = false; this._fix = null; this._fit(true); }
     this._loadUnderlay();
     this._draw(); this._panel();
   }
@@ -871,7 +880,7 @@ class GfcEditor extends HTMLElement {
 
   _down(e) {
     // the floating controls on the canvas (zoom, light preview, furniture toolbar) are buttons, not the plan
-    if (e.button === 2 || e.target.closest('.efloat, .ezoom, .elight')) return;
+    if (e.button === 2 || e.target.closest('.efloat, .ezoom, .elight, .efloors')) return;
     this._cv.setPointerCapture(e.pointerId);
     this._touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (this._touches.size === 2) {
@@ -1571,17 +1580,18 @@ class GfcEditor extends HTMLElement {
   /* a new picture under its own key; only the newest one of this visit takes space (undo keeps the others in memory) */
   _storeUnderlay(src) {
     const key = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    for (const k of this._ulNew) lsDel(UL_STORE + k);
+    const used = ulKeys(this._c);
+    for (const k of this._ulNew) if (!used.has(k)) lsDel(UL_STORE + k);
     this._ulMem.set(key, src);
     this._ulNew.add(key);
     return { key, kept: lsSet(UL_STORE + key, src) };
   }
   /* on closing: the picture of the plan that stays is kept, pictures no plan names any more are removed */
   _tidyUnderlays(cfg, saved) {
-    const key = cfg?.underlay?.browser_image || null;
-    if (key && this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
-    for (const k of this._ulNew) if (k !== key) lsDel(UL_STORE + k);
-    if (saved && this._ulOrig && this._ulOrig !== key) lsDel(UL_STORE + this._ulOrig);
+    const keys = ulKeys(cfg);
+    for (const key of keys) if (this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
+    for (const k of this._ulNew) if (!keys.has(k)) lsDel(UL_STORE + k);
+    if (saved) for (const k of this._ulOrig || []) if (!keys.has(k)) lsDel(UL_STORE + k);
   }
   _readImage(file) {
     if (!file || !file.type.startsWith('image/')) return;
@@ -1659,6 +1669,8 @@ function normEditorConfig(c) {
 function cleanConfig(c0) {
   const c = deep(c0);
   if (!c.type) c.type = `custom:${CARD_TAG}`;
+  delete c.__fl;
+  delete c.__base;
   for (const k of ['windows', 'doors', 'entities']) if (Array.isArray(c[k]) && !c[k].length) delete c[k];
   if (c.door && !c.door.open && !c.door.doorbell) delete c.door;
   if (c.vacuum && !c.vacuum.entity) delete c.vacuum;
@@ -1667,16 +1679,22 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (!r.cut) delete r.cut; }
+  const floors = Array.isArray(c.floors) ? c.floors.filter((f) => f && typeof f === 'object') : [];
+  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (!r.cut) delete r.cut; }
   // an L's cut-out right after its rectangle
   if (Array.isArray(c.rooms)) c.rooms = c.rooms.map((r) => (r.cut ? Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === 'cut' ? [] : k === 'rect' ? [[k, v], ['cut', r.cut]] : [[k, v]]))) : r));
-  if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
+  for (const o of [c, ...floors]) if (o.underlay) { o.underlay = { ...o.underlay }; if (String(o.underlay.image || '').startsWith('data:')) delete o.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
   const out = {};
   for (const k of order) if (c[k] !== undefined) out[k] = c[k];
   for (const k of Object.keys(c)) if (!(k in out)) out[k] = c[k];
   return out;
+}
+
+/* the template pictures a configuration names (the card's own and every floor's) */
+function ulKeys(c) {
+  return new Set([c, ...(Array.isArray(c?.floors) ? c.floors : []), c?.__base].map((o) => o?.underlay?.browser_image).filter(Boolean));
 }
 
 /* a short fingerprint of a configuration: the same plan gives the same id, whatever the key order
