@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **L-shaped rooms**: a room can leave out one of its corners (`cut: [x1, y1, x2, y2]` next to its `rect`). In the editor: select the room, choose *Shape → L-shaped* and the corner, then size the cut-out with the square handle in the inside corner. The glass tile, its frame, the room name, windows and doors on the inner walls, devices, the robot's routes and the tiles in the free corner all follow the L. Plans with rectangles only stay exactly as they are
+
 ## 0.4.0
 
 Everything from v0.3.1 keeps working – nothing to change in your configuration.

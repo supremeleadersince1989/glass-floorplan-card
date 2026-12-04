@@ -188,6 +188,81 @@ function bboxOf(rects) {
   return rects.reduce((b, r) => [Math.min(b[0], r[0]), Math.min(b[1], r[1]), Math.max(b[2], r[2]), Math.max(b[3], r[3])], [Infinity, Infinity, -Infinity, -Infinity]);
 }
 
+/* ---------------------------------------------------------------- L-shaped rooms
+ * A room is its rectangle `rect`, optionally minus `cut`: a smaller rectangle taken out of one of its corners (an L).
+ * The corner is the one nearest to the cut-out's middle; what lies outside the room is dropped. Every helper takes the
+ * room's rectangle R and its normalised cut-out (null = a plain rectangle). */
+const CORNERS = ['nw', 'ne', 'se', 'sw'];
+function normCut(R, c) {
+  const q = R && normRect(c);
+  if (!q) return null;
+  const [mx, my] = center(q), [cx, cy] = center(R), n = my <= cy, w = mx <= cx;
+  // the inside corner of the cut-out, strictly inside the room
+  const ix = w ? q[2] : q[0], iy = n ? q[3] : q[1];
+  if (!(ix > R[0] && ix < R[2] && iy > R[1] && iy < R[3])) return null;
+  return [w ? R[0] : ix, n ? R[1] : iy, w ? ix : R[2], n ? iy : R[3]];
+}
+const cutCorner = (R, cut) => (cut ? (cut[1] === R[1] ? 'n' : 's') + (cut[0] === R[0] ? 'w' : 'e') : null);
+/* the cut-out's corner inside the room (where the L bends) */
+const cutInner = (R, cut) => { const k = cutCorner(R, cut); return [k[1] === 'w' ? cut[2] : cut[0], k[0] === 'n' ? cut[3] : cut[1]]; };
+/* a cut-out of the same size in another corner (or the same) of a changed rectangle – null when it no longer fits */
+function moveCut(R, cut, corner) {
+  if (!cut || !R) return null;
+  const w = Math.min(cut[2] - cut[0], (R[2] - R[0]) * 0.8), h = Math.min(cut[3] - cut[1], (R[3] - R[1]) * 0.8);
+  const k = corner || cutCorner(R, cut) || 'ne', x = k[1] === 'w' ? R[0] : R[2] - w, y = k[0] === 'n' ? R[1] : R[3] - h;
+  return w > 0 && h > 0 ? [x, y, x + w, y + h] : null;
+}
+/* the corners of the room's outline, clockwise from the top left (y points down) */
+function roomPoly(R, cut) {
+  const P = { nw: [R[0], R[1]], ne: [R[2], R[1]], se: [R[2], R[3]], sw: [R[0], R[3]] };
+  if (!cut) return CORNERS.map((k) => P[k]);
+  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut);
+  const L = { nw: [[R[0], iy], [ix, iy], [ix, R[1]]], ne: [[ix, R[1]], [ix, iy], [R[2], iy]], se: [[R[2], iy], [ix, iy], [ix, R[3]]], sw: [[ix, R[3]], [ix, iy], [R[0], iy]] };
+  return CORNERS.flatMap((c) => (c === k ? L[c] : [P[c]]));
+}
+/* the walls of the outline: [x1, y1, x2, y2] (sorted) and the side of the room they are on (t | b | l | r) */
+function roomWalls(R, cut) {
+  const P = roomPoly(R, cut);
+  return P.map((a, i) => {
+    const b = P[(i + 1) % P.length];
+    const side = a[1] === b[1] ? (b[0] > a[0] ? 't' : 'b') : b[1] > a[1] ? 'r' : 'l';
+    return { s: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], side };
+  });
+}
+/* the corners of the outline with the way into the room (sx, sy = ±1), convex (k = 1) or not (−1) and whether the corner
+ * is reached along an upright wall – for drawing the outline a little inside or with rounded corners */
+function roomCorners(R, cut) {
+  const P = roomPoly(R, cut), walls = roomWalls(R, cut), n = P.length;
+  return P.map((v, i) => {
+    const prev = walls[(i + n - 1) % n], next = walls[i], vertFirst = prev.side === 'l' || prev.side === 'r';
+    const vs = vertFirst ? prev.side : next.side, hs = vertFirst ? next.side : prev.side;
+    const a = P[(i + n - 1) % n], b = P[(i + 1) % n], cross = (v[0] - a[0]) * (b[1] - v[1]) - (v[1] - a[1]) * (b[0] - v[0]);
+    return { v, sx: vs === 'l' ? 1 : -1, sy: hs === 't' ? 1 : -1, k: cross > 0 ? 1 : -1, vertFirst };
+  });
+}
+/* the outline m inside the walls */
+const insetPoly = (R, cut, m) => roomCorners(R, cut).map(({ v, sx, sy }) => [v[0] + sx * m, v[1] + sy * m]);
+/* the room as one or two rectangles (the long arm of the L and the rest) */
+function roomParts(R, cut) {
+  if (!cut) return [R];
+  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut);
+  const band = k[0] === 'n' ? [R[0], iy, R[2], R[3]] : [R[0], R[1], R[2], iy];
+  const y1 = k[0] === 'n' ? R[1] : iy, y2 = k[0] === 'n' ? iy : R[3];
+  return [band, k[1] === 'w' ? [ix, y1, R[2], y2] : [R[0], y1, ix, y2]];
+}
+/* the middle of the room's bigger part (the middle of an L can lie outside of it) */
+const roomMid = (R, cut) => center(roomParts(R, cut).sort((a, b) => rectArea(b) - rectArea(a))[0]);
+const inRoomShape = (R, cut, p, m = 0) => inRect(R, p, m)
+  && !(cut && (cut[0] === R[0] ? p[0] < cut[2] - m : p[0] > cut[0] + m) && (cut[1] === R[1] ? p[1] < cut[3] - m : p[1] > cut[1] + m));
+const roomShapeArea = (R, cut) => rectArea(R) - (cut ? rectArea(cut) : 0);
+const roomShapeDist = (R, cut, p) => Math.min(...roomParts(R, cut).map((q) => rectDist(q, p)));
+/* a room of the configuration ({ rect, cut }) → [R, cut] */
+function cfgShape(r) {
+  const R = normRect(r?.rect);
+  return [R, R ? normCut(R, r.cut) : null];
+}
+const cfgRoomHas = (r, p) => { const [R, cut] = cfgShape(r); return !!R && inRoomShape(R, cut, p); };
+
 /* Rotates every coordinate of the model by ±90° (portrait phones) */
 function rotateModel(M, dir) {
   const B = bboxOf(M.rooms.map((r) => r.r));
@@ -198,7 +273,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); if (r.cut) r.cut = R(r.cut); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -220,7 +295,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     rooms.push({
-      id, name: r.name ?? id, area: r.area || null, r: rect, lb: r.label === 'bottom', m2: +r.m2 || null,
+      id, name: r.name ?? id, area: r.area || null, r: rect, cut: normCut(rect, r.cut), lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -260,16 +335,16 @@ function finishModel(M, hass, mobile) {
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
   for (const r of M.rooms) {
-    r.m2 = r.m2 || (rectArea(r.r) * M.scale * M.scale) / 1e4;
+    r.m2 = r.m2 || (roomShapeArea(r.r, r.cut) * M.scale * M.scale) / 1e4;
   }
   // devices → room (explicit, else the room under the marker, else the nearest one)
   const byId = Object.fromEntries(M.rooms.map((r) => [r.id, r]));
   const roomFor = (pt, explicit) => {
     if (explicit && byId[explicit]) return explicit;
     if (!pt || !M.rooms.length) return null;
-    const hits = M.rooms.filter((r) => inRect(r.r, pt));
-    if (hits.length) return hits.sort((a, b) => rectArea(a.r) - rectArea(b.r))[0].id;
-    return M.rooms.slice().sort((a, b) => rectDist(a.r, pt) - rectDist(b.r, pt))[0].id;
+    const hits = M.rooms.filter((r) => inRoomShape(r.r, r.cut, pt));
+    if (hits.length) return hits.sort((a, b) => roomShapeArea(a.r, a.cut) - roomShapeArea(b.r, b.cut))[0].id;
+    return M.rooms.slice().sort((a, b) => roomShapeDist(a.r, a.cut, pt) - roomShapeDist(b.r, b.cut, pt))[0].id;
   };
   M.roomAt = (pt) => roomFor(pt);
   for (const e of M.ents) {
@@ -279,7 +354,7 @@ function finishModel(M, hass, mobile) {
       e.room = M.rooms.find((r) => r.area && r.area === area)?.id || null;
     }
     const rm = byId[e.room];
-    e.reach = e.reach || (rm ? clamp(0.8 * Math.sqrt(rectArea(rm.r)), 110 * D, 300 * D) : 200 * D);
+    e.reach = e.reach || (rm ? clamp(0.8 * Math.sqrt(roomShapeArea(rm.r, rm.cut)), 110 * D, 300 * D) : 200 * D);
   }
   if (M.door) M.door.room = roomFor(M.door.at, M.door.room);
   M.byRoom = byId;
@@ -393,7 +468,7 @@ function placeWidgets(M, mobile) {
   const occ = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-    if (M.rooms.some((r) => inRect(r.r, p))) occ[j * nx + i] = 1;
+    if (M.rooms.some((r) => inRoomShape(r.r, r.cut, p))) occ[j * nx + i] = 1;
   }
   let P;
   const sums = () => {
@@ -431,7 +506,8 @@ function placeWidgets(M, mobile) {
     return c;
   };
   // snap edges onto nearby walls / plan edges (the grid is coarse)
-  const xs = [B[0], B[2], ...M.rooms.flatMap((r) => [r.r[0], r.r[2]])], ys = [B[1], B[3], ...M.rooms.flatMap((r) => [r.r[1], r.r[3]])];
+  const xs = [B[0], B[2], ...M.rooms.flatMap((r) => [r.r[0], r.r[2], ...(r.cut ? [cutInner(r.r, r.cut)[0]] : [])])];
+  const ys = [B[1], B[3], ...M.rooms.flatMap((r) => [r.r[1], r.r[3], ...(r.cut ? [cutInner(r.r, r.cut)[1]] : [])])];
   const snap = (r) => {
     const s = (v, list, tol) => { let b = v, d = tol; for (const q of list) { const dd = Math.abs(q - v); if (dd < d) { d = dd; b = q; } } return b; };
     return [s(r[0], xs, cw * 1.6), s(r[1], ys, ch * 1.6), s(r[2], xs, cw * 1.6), s(r[3], ys, ch * 1.6)];
@@ -603,11 +679,11 @@ function normDepartures(d) {
 function roomGraph(M) {
   if (M._graph) return M._graph;
   const D = M.D, tol = 5 * D, edges = [];
-  const touching = (s) => M.rooms.filter((r) => {
-    const q = r.r;
-    if (segH(s)) return (Math.abs(q[1] - s[1]) < tol || Math.abs(q[3] - s[1]) < tol) && (s[0] + s[2]) / 2 > q[0] && (s[0] + s[2]) / 2 < q[2];
-    return (Math.abs(q[0] - s[0]) < tol || Math.abs(q[2] - s[0]) < tol) && (s[1] + s[3]) / 2 > q[1] && (s[1] + s[3]) / 2 < q[3];
-  });
+  const touching = (s) => M.rooms.filter((r) => roomWalls(r.r, r.cut).some(({ s: q }) => {
+    if (segH(s) !== segH(q)) return false;
+    if (segH(s)) return Math.abs(q[1] - s[1]) < tol && (s[0] + s[2]) / 2 > q[0] && (s[0] + s[2]) / 2 < q[2];
+    return Math.abs(q[0] - s[0]) < tol && (s[1] + s[3]) / 2 > q[1] && (s[1] + s[3]) / 2 < q[3];
+  }));
   const add = (a, b, door, horiz) => {
     const o = 30 * D, ca = center(a.r), cb = center(b.r);
     const off = (r, c) => (horiz ? [door[0], door[1] + Math.sign(c[1] - door[1]) * o] : [door[0] + Math.sign(c[0] - door[0]) * o, door[1]]);
@@ -621,15 +697,19 @@ function roomGraph(M) {
   for (let i = 0; i < M.rooms.length; i++) for (let j = i + 1; j < M.rooms.length; j++) {
     const a = M.rooms[i], b = M.rooms[j];
     if (M.passages.length && linked(a.id) && linked(b.id)) continue;
-    const A = a.r, Bq = b.r;
+    // the longest wall the two share (an L-shaped room is two rectangles here)
     const ov = (p1, p2, q1, q2) => [Math.max(p1, q1), Math.min(p2, q2)];
-    if (Math.abs(A[2] - Bq[0]) < tol || Math.abs(Bq[2] - A[0]) < tol) {
-      const [y1, y2] = ov(A[1], A[3], Bq[1], Bq[3]);
-      if (y2 - y1 > 60 * D) add(a, b, [Math.abs(A[2] - Bq[0]) < tol ? A[2] : A[0], (y1 + y2) / 2], false);
-    } else if (Math.abs(A[3] - Bq[1]) < tol || Math.abs(Bq[3] - A[1]) < tol) {
-      const [x1, x2] = ov(A[0], A[2], Bq[0], Bq[2]);
-      if (x2 - x1 > 60 * D) add(a, b, [(x1 + x2) / 2, Math.abs(A[3] - Bq[1]) < tol ? A[3] : A[1]], true);
+    let best = null;
+    for (const A of roomParts(a.r, a.cut)) for (const Bq of roomParts(b.r, b.cut)) {
+      if (Math.abs(A[2] - Bq[0]) < tol || Math.abs(Bq[2] - A[0]) < tol) {
+        const [y1, y2] = ov(A[1], A[3], Bq[1], Bq[3]);
+        if (y2 - y1 > 60 * D && (!best || y2 - y1 > best.l)) best = { l: y2 - y1, at: [Math.abs(A[2] - Bq[0]) < tol ? A[2] : A[0], (y1 + y2) / 2], h: false };
+      } else if (Math.abs(A[3] - Bq[1]) < tol || Math.abs(Bq[3] - A[1]) < tol) {
+        const [x1, x2] = ov(A[0], A[2], Bq[0], Bq[2]);
+        if (x2 - x1 > 60 * D && (!best || x2 - x1 > best.l)) best = { l: x2 - x1, at: [(x1 + x2) / 2, Math.abs(A[3] - Bq[1]) < tol ? A[3] : A[1]], h: true };
+      }
     }
+    if (best) add(a, b, best.at, best.h);
   }
   M._graph = edges;
   return edges;
