@@ -27,6 +27,41 @@ A window or door contact shows **on its window**, not as a button: when the wind
 - A contact in a room without a drawn window stays a button. Draw the window under **Windows & doors** and it moves there.
 - **Devices that open something** can show there too (*On*): a door opener (button) swings the door open in green for a minute after it was pressed, a lock while it reports *open*, a switch (e.g. a window drive) while it is on. Like contacts they show only there, without a round button.
 
+## Floors
+
+A house with several storeys gets one card with a **floor slider**: a glass bar with one stop per floor, the top floor on top (lying near the top of the plan on a phone). Tap a floor, drag the knob up or down, or use the arrow keys. Each viewer's choice is remembered like the layer. One floor is shown at a time.
+
+```yaml
+rooms: [...]               # the card's own plan – here the ground floor, drawn in the floor plan editor
+entities: [...]
+floors:                    # from the bottom up
+  - name: Basement
+    short: B               # label on the slider (default: the name's initials, e.g. "Upper floor" → UF)
+    rooms: [...]
+    windows: [...]
+    doors: [...]
+    entities: [...]
+    entrance: null         # no front door down here
+    door: null
+  - name: Ground floor     # nothing but a name: the card's own plan
+    short: GF
+    default: true          # shown first (otherwise the first floor)
+  - name: Upper floor
+    short: UF
+    rooms: [...]
+    entities: [...]
+```
+
+| Floor option | Meaning |
+|---|---|
+| `name`, `short`, `id` | Name (tooltip), label on the slider, id for the remembered choice (default: from the name) |
+| `default` | `true`: the floor a new viewer sees first |
+| any card key | Replaces that key of the card on this floor – usually `rooms`, `windows`, `doors`, `entrance`, `entities`; also `door`, `vacuum`, `layers`, `tiles`, `widgets` … (`null` removes it) |
+
+- What a floor does not set comes from the card: weather, own tiles, departures and modes are the same on every floor.
+- The floor plan editor draws the card's own plan (the floor without its own `rooms`); the other floors are set in YAML for now.
+- Where the slider goes is found like the other tiles. Place it yourself with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
+
 ## Modes
 
 Give scenes or scripts the label **Dashboard mode** (or `Dashboard-Modus`) in Home Assistant. They appear under *Mode* with their name and icon. A leading number (`1 Evening`) only sets the order.

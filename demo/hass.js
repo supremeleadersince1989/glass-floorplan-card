@@ -38,6 +38,19 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
   light('light.bathroom_mirror', N('Mirror light', 'Spiegellicht'), ['color_temp'], false, {}, 'bathroom');
   light('light.guest_room_lamp', N('Reading lamp', 'Leselampe'), ['brightness'], false, {}, 'guest_room');
   // a few labels (the editor can sort devices by label)
+  // ?floors=1: a basement and an upper floor (demo/index.html adds them to the plan)
+  if (new URLSearchParams(location.search).get('floors') === '1') {
+    for (const [id, en, d] of [['workshop', 'Workshop', 'Werkstatt'], ['laundry', 'Laundry', 'Waschküche'], ['storage', 'Storage', 'Lager'], ['kids_room', 'Kids room', 'Kinderzimmer'],
+      ['studio', 'Studio', 'Atelier'], ['upstairs_bath', 'Bath upstairs', 'Bad oben'], ['landing', 'Landing', 'Galerie']]) AREAS[id] = { area_id: id, name: N(en, d) };
+    light('light.workshop_ceiling', N('Ceiling', 'Deckenlicht'), ['brightness'], ev, { brightness: 220 }, 'workshop');
+    light('light.laundry_ceiling', N('Ceiling', 'Deckenlicht'), ['onoff'], false, {}, 'laundry');
+    light('light.storage_ceiling', N('Ceiling', 'Deckenlicht'), ['onoff'], false, {}, 'storage');
+    light('light.kids_room_ceiling', N('Ceiling', 'Deckenlicht'), ['brightness'], false, {}, 'kids_room');
+    light('light.kids_room_night', N('Night light', 'Nachtlicht'), ['brightness'], ev, { brightness: 60 }, 'kids_room');
+    light('light.studio_lamp', N('Floor lamp', 'Stehlampe'), ['color_temp'], ev, { brightness: 180, color_mode: 'color_temp', color_temp_kelvin: 3000 }, 'studio');
+    light('light.upstairs_bath_mirror', N('Mirror light', 'Spiegellicht'), ['brightness'], false, {}, 'upstairs_bath');
+    light('light.landing_spot', 'Spot', ['brightness'], ev, { brightness: 120 }, 'landing');
+  }
   for (const id of ['light.living_room_tv_strip', 'light.kitchen_counter', 'light.living_room_floor_lamp']) reg(id, { labels: ['ambient'] });
   for (const id of ['light.bedroom_bedside', 'light.hallway_spot_1', 'light.bathroom_mirror']) reg(id, { labels: ['night_light'] });
   set('input_number.hallway_night_brightness', 20, { friendly_name: N('Night brightness', 'Nachthelligkeit'), min: 5, max: 100, step: 5, unit_of_measurement: '%', mode: 'slider' });

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Floors**: one card for a house with several storeys. A glass slider (top floor on top, lying on a phone) switches between them – tap, drag the knob or use the arrow keys; the choice is remembered per viewer. Each floor brings its own rooms, windows, doors and devices (`floors:` in YAML, see [Floors](docs/configuration.md#floors)). Try it in the demo with `?floors=1`
+
 ## 0.4.0
 
 Everything from v0.3.1 keeps working – nothing to change in your configuration.

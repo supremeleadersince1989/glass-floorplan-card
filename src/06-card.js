@@ -139,10 +139,11 @@ class GlassFloorplanCard extends HTMLElement {
     this._tab = this._tab || s.tab || null;
     this._mode = this._mode || s.mode || null;
     this._fan = this._fan || s.fan || null;
+    this._floor = this._floor || s.floor || null;
     this._water = this._water || s.water || null;
   }
   _save() {
-    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, mode: this._mode, fan: this._fan, water: this._water })); } catch (e) { /* never mind */ }
+    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, mode: this._mode, fan: this._fan, water: this._water, floor: this._floor })); } catch (e) { /* never mind */ }
   }
 
   /* the preview in Home Assistant's card dialog / card picker (HA also sets .preview on every card in edit mode –
@@ -191,7 +192,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._useLang();
     const W = this._ev?.w || this.getBoundingClientRect().width || this.parentElement?.getBoundingClientRect().width || window.innerWidth;
     this._m = this._wantMobile(W);
-    const M = this._M = buildModel(this._config, this._hass, { mobile: this._m });
+    const M = this._M = buildModel(this._config, this._hass, { mobile: this._m, floor: this._ev ? null : this._floorIx() });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
     // the editor needs the plan: a card with nothing but departures gets a plain layer to show it
@@ -267,7 +268,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -277,7 +278,7 @@ class GlassFloorplanCard extends HTMLElement {
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>
-      ${pas}${rooms}${wins}${this._openingsHtml(G)}${vac}${markers}${dock ? '' : bar}
+      ${pas}${rooms}${wins}${this._openingsHtml(G)}${vac}${markers}${dock ? '' : bar}${Wd.floors ? this._floorHtml(G) : ''}
       ${Wd.card ? `<div class="gcard${cmp}" style="${G.tile(Wd.card)}"></div>` : ''}
       <div class="tip"></div>
     </div>
@@ -447,6 +448,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._pu = pu;
     this._lv = { S, pu, sx, sy, H };
     this._placeKnob(true);
+    this._placeFloorKnob(true);
     this._fitLabels();
     this._fitBtnTiles();
     this._fitGcard();
@@ -578,6 +580,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.addEventListener('pointerleave', () => this._hideTip());
     }
     this._wireOpenings();
+    this._wireFloors();
     for (const [k, el] of Object.entries(this._roomEls)) {
       el.addEventListener('click', () => this._roomTap(k));
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this._roomTap(k); } });
