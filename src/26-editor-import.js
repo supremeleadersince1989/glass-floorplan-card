@@ -27,6 +27,8 @@ function readPlanData(o) {
     const rect = normRect(r?.rect);
     if (!rect) return null;
     const room = { id: String(r.id || slug(r.name) || `room_${i + 1}`), name: String(r.name || `Room ${i + 1}`), rect: rect.map(r0) };
+    const cut = normCut(rect, r.cut);
+    if (cut) room.cut = cut.map(r0);
     if (r.area) room.area = String(r.area);
     if (r.label === 'bottom') room.label = 'bottom';
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
@@ -132,7 +134,7 @@ Object.assign(GfcEditor.prototype, {
     if (!(k > 0) || Math.abs(k - 1) < 0.001) return;
     const c = this._c, P = (p) => p && p.map((v) => r0(v * k)), R = (r) => r.map((v) => r0(v * k));
     this._change(() => {
-      for (const r of c.rooms) { r.rect = R(r.rect); r.furniture = (r.furniture || []).map((f) => { const F = deep(f); setFurnRect(F, normFurn(f).r.map((v) => v * k)); return F; }); }
+      for (const r of c.rooms) { r.rect = R(r.rect); if (r.cut) r.cut = R(r.cut); r.furniture = (r.furniture || []).map((f) => { const F = deep(f); setFurnRect(F, normFurn(f).r.map((v) => v * k)); return F; }); }
       c.windows = c.windows.map(R); c.doors = c.doors.map(R);
       if (c.entrance) c.entrance = R(c.entrance);
       for (const e of c.entities) if (e.at) e.at = P(e.at);

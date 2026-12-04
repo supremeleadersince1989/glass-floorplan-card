@@ -42,7 +42,8 @@ Answer in the user's language. Keep the chat answers short.
 5. **Write a draft** (`draft.json`, all coordinates in **picture pixels**). The format is in `reference/format.md`:
    rooms (name, rect, furniture), windows on outer walls, doors between rooms, entrance (front door), devices, `image`
    size, `cm_per_px` and `scale`.
-   - Rooms are axis-aligned rectangles. Split L-shaped rooms into two rectangles: `Living` + `Living 2`.
+   - Rooms are axis-aligned rectangles. An L-shaped room is its bounding rectangle plus `cut`: the rectangle of the
+     missing corner (see `reference/format.md`).
    - **Furniture** (only for the looks, kinds in `reference/format.md`): what the plan shows, plus what the user told you.
      With typical furniture wanted, add typical pieces to every room you know nothing about – or to all rooms if the user
      gave no furniture at all (bed + wardrobe in bedrooms, sofa + TV + small table in living rooms, counter + fridge in

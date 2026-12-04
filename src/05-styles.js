@@ -331,6 +331,20 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 @keyframes curpulse { 0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(30 * var(--u)) rgba(var(--blue), .28); } 50% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .45), inset 0 0 calc(12 * var(--u)) rgba(var(--blue), .1); } }
 .room.cur { background: linear-gradient(165deg, rgba(var(--blue), .22), rgba(var(--blue), .08)), rgba(16, 16, 20, .42); }
 .root[data-type="vacuum"] .room.busy { cursor: default; }
+.room.ls { box-shadow: none; }
+/* L-shaped rooms: the tile is cut to its outline (clip-path), the frame along it is the rim – the same colours as the frame
+ * of a plain room (::after), which keeps only its inner glow here */
+.room.ls::after { clip-path: inset(1.5px round calc(15 * var(--u))); }
+.room .rim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: var(--rim, rgba(255, 255, 255, .11)); transition: background .5s ease; }
+.room.lit { --rim: rgba(var(--lc), .58); }
+.room:hover { --rim: rgba(255, 255, 255, .28); }
+.room.lit:hover { --rim: rgba(var(--lc), .85); }
+.room:focus-visible { --rim: rgba(var(--blue), .9); }
+.room.idle:hover { --rim: rgba(255, 255, 255, .11); }
+.room.lit.idle:hover { --rim: rgba(var(--lc), .58); }
+.root[data-type="climate"] .room.tt { --rim: rgba(var(--tc), .55); }
+.root[data-glow="dim"] .room.lit { --rim: rgba(255, 255, 255, .14); }
+.root .room.sel, .root .room.lit.sel, .root .room.cur, .root .room.lit.cur { --rim: rgba(80, 160, 255, .95); }
 .root:not([data-type="vacuum"]) .trail { opacity: 0; }
 
 .trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: opacity 1.6s ease; }

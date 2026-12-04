@@ -8,7 +8,7 @@ Draft (all coordinates in pixels of the picture):
   "image": [1080, 780],            # picture size
   "cm_per_px": 1.0,                # scale (from a printed dimension; otherwise estimated)
   "scale": "measured",             # "measured" | "estimated"
-  "rooms": [ {"name": "Living", "rect": [x1, y1, x2, y2],
+  "rooms": [ {"name": "Living", "rect": [x1, y1, x2, y2], "cut": [x1, y1, x2, y2],   # cut: optional, L-shaped
               "furniture": [[x1, y1, x2, y2, "sofa"], ...]}, ... ],
   "windows": [[x1, y1, x2, y2], ...],   # on outer walls
   "doors": [[x1, y1, x2, y2], ...],     # passages between two rooms
@@ -39,6 +39,43 @@ def snap5(v):
     return int(round(v / 5.0) * 5)
 
 
+def corner_cut(q, c):
+    """an L-shaped room: the missing corner c of the room q, put onto the corner nearest to it (None if it does not fit)"""
+    if not c:
+        return None
+    west, north = (c[0] + c[2]) / 2 <= (q[0] + q[2]) / 2, (c[1] + c[3]) / 2 <= (q[1] + q[3]) / 2
+    ix, iy = c[2] if west else c[0], c[3] if north else c[1]
+    if not (q[0] < ix < q[2] and q[1] < iy < q[3]):
+        return None
+    return [q[0] if west else ix, q[1] if north else iy, ix if west else q[2], iy if north else q[3]]
+
+
+def parts(q, c):
+    """the room as one or two rectangles"""
+    if not c:
+        return [q]
+    north, west = c[1] == q[1], c[0] == q[0]
+    ix, iy = (c[2] if west else c[0]), (c[3] if north else c[1])
+    band = [q[0], iy, q[2], q[3]] if north else [q[0], q[1], q[2], iy]
+    y1, y2 = (q[1], iy) if north else (iy, q[3])
+    return [band, [ix, y1, q[2], y2] if west else [q[0], y1, ix, y2]]
+
+
+def walls(q, c):
+    """(axis, line, lo, hi) of the room's outline"""
+    if not c:
+        return [("h", q[1], q[0], q[2]), ("h", q[3], q[0], q[2]), ("v", q[0], q[1], q[3]), ("v", q[2], q[1], q[3])]
+    north, west = c[1] == q[1], c[0] == q[0]
+    ix, iy = (c[2] if west else c[0]), (c[3] if north else c[1])
+    out = [("h", iy, *sorted((ix, q[0] if west else q[2]))), ("v", ix, *sorted((iy, q[1] if north else q[3])))]
+    # the two outer walls the cut-out shortens, and the two it does not touch
+    out.append(("h", q[1], *(sorted((ix, q[2] if west else q[0])))) if north else ("h", q[1], q[0], q[2]))
+    out.append(("h", q[3], q[0], q[2]) if north else ("h", q[3], *sorted((ix, q[2] if west else q[0]))))
+    out.append(("v", q[0], *sorted((iy, q[3] if north else q[1]))) if west else ("v", q[0], q[1], q[3]))
+    out.append(("v", q[2], q[1], q[3]) if west else ("v", q[2], *sorted((iy, q[3] if north else q[1]))))
+    return out
+
+
 def main(src, dst):
     d = json.load(open(src, encoding="utf-8"))
     s = float(d.get("cm_per_px") or 1.0)
@@ -50,6 +87,11 @@ def main(src, dst):
     cm = lambda x, y: ((x - ox) * s, (y - oy) * s)
     rect_cm = lambda q: [*cm(q[0], q[1]), *cm(q[2], q[3])]
     R = [rect_cm(q) for q in R]
+    C = [corner_cut(q, rect_cm(norm_rect(r["cut"]))) if r.get("cut") else None for q, r in zip(R, rooms)]
+    for i, r in enumerate(rooms):
+        if r.get("cut") and not C[i]:
+            warn(f"cut of {r.get('name')!r} does not fit inside the room – skipped")
+    inner = lambda c, q: ((c[2] if c[0] == q[0] else c[0]), (c[3] if c[1] == q[1] else c[1]))
 
     # one line per wall: cluster nearly equal x / y values (tolerance ~ a wall thickness)
     tol = 25.0
@@ -64,22 +106,31 @@ def main(src, dst):
                 cur = [v]
         groups.append(cur)
         return {v: snap5(sum(g) / len(g)) for g in groups for v in g}
-    cx = cluster([v for q in R for v in (q[0], q[2])])
-    cy = cluster([v for q in R for v in (q[1], q[3])])
-    R = [[cx[q[0]], cy[q[1]], cx[q[2]], cy[q[3]]] for q in R]
+    cx = cluster([v for q in R for v in (q[0], q[2])] + [inner(c, q)[0] for q, c in zip(R, C) if c])
+    cy = cluster([v for q in R for v in (q[1], q[3])] + [inner(c, q)[1] for q, c in zip(R, C) if c])
+    R2 = [[cx[q[0]], cy[q[1]], cx[q[2]], cy[q[3]]] for q in R]
+    for i, (q, c) in enumerate(zip(R, C)):
+        if not c:
+            continue
+        # the same corner, its inside corner on the cleaned-up wall lines
+        n, ix, iy = R2[i], cx[inner(c, q)[0]], cy[inner(c, q)[1]]
+        west, north = c[0] == q[0], c[1] == q[1]
+        C[i] = [n[0] if west else ix, n[1] if north else iy, ix if west else n[2], iy if north else n[3]] if n[0] < ix < n[2] and n[1] < iy < n[3] else None
+    R = R2
     for i, q in enumerate(R):
         if q[2] - q[0] < 40 or q[3] - q[1] < 40:
             warn(f"room {rooms[i].get('name')!r} is very small: {q}")
     for i in range(len(R)):
         for j in range(i + 1, len(R)):
-            a, b = R[i], R[j]
-            ix, iy = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
-            if ix > 10 and iy > 10:
-                warn(f"rooms {rooms[i].get('name')!r} and {rooms[j].get('name')!r} overlap ({ix:.0f} × {iy:.0f} cm)")
+            for a in parts(R[i], C[i]):
+                for b in parts(R[j], C[j]):
+                    ix, iy = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+                    if ix > 10 and iy > 10:
+                        warn(f"rooms {rooms[i].get('name')!r} and {rooms[j].get('name')!r} overlap ({ix:.0f} × {iy:.0f} cm)")
 
     edges = []  # (axis, line, lo, hi, room index)
     for i, q in enumerate(R):
-        edges += [("h", q[1], q[0], q[2], i), ("h", q[3], q[0], q[2], i), ("v", q[0], q[1], q[3], i), ("v", q[2], q[1], q[3], i)]
+        edges += [(*w, i) for w in walls(q, C[i])]
 
     def on_wall(seg, want_shared):
         """put a segment onto the nearest wall; shared = between two rooms (doors), else an outer wall"""
@@ -112,6 +163,8 @@ def main(src, dst):
     for i, r in enumerate(rooms):
         q = R[i]
         room = {"name": str(r.get("name") or f"Room {i + 1}").strip(), "rect": q}
+        if C[i]:
+            room["cut"] = C[i]  # L-shaped: the corner of rect that is not part of the room
         if r.get("label") == "bottom":
             room["label"] = "bottom"
         furn = []
@@ -159,7 +212,7 @@ def main(src, dst):
     txt = json.dumps(out, indent=1, ensure_ascii=False)
     txt = re.sub(r"\[\s+([^\[\]{}]*?)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m.group(1)) + "]", txt)  # number lists on one line
     open(dst, "w", encoding="utf-8").write(txt + "\n")
-    total = sum((q[2] - q[0]) * (q[3] - q[1]) for q in R) / 1e4
+    total = sum((p[2] - p[0]) * (p[3] - p[1]) for q, c in zip(R, C) for p in parts(q, c)) / 1e4
     print(f"{dst}: {len(out_rooms)} rooms ({total:.1f} m²), {len(out['doors'])} doors, {len(out['windows'])} windows, "
           f"{sum(len(r.get('furniture', [])) for r in out_rooms)} furniture, {len(devices)} device spots, scale {out['scale']}")
 

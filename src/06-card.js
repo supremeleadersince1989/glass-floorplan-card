@@ -22,24 +22,56 @@ const RING = '<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="1
 const TOGGLE_DOMAINS = ['switch', 'input_boolean', 'fan', 'light', 'humidifier', 'siren', 'automation', 'remote'];
 const PRESS_DOMAINS = ['button', 'input_button', 'scene', 'script'];
 
-/* Which wall of which room a window / door segment sits on */
+/* Which wall of which room a window / door segment sits on (v: where the wall is – y of a lying one, x of an upright one) */
 function wallOf(M, s) {
   const tol = 6 * M.D;
   for (const r of M.rooms) {
-    const q = r.r;
-    if (segH(s)) {
-      const mx = (s[0] + s[2]) / 2;
-      if (mx < q[0] || mx > q[2]) continue;
-      if (Math.abs(s[1] - q[1]) < tol) return { room: r, side: 't' };
-      if (Math.abs(s[1] - q[3]) < tol) return { room: r, side: 'b' };
-    } else {
-      const my = (s[1] + s[3]) / 2;
-      if (my < q[1] || my > q[3]) continue;
-      if (Math.abs(s[0] - q[0]) < tol) return { room: r, side: 'l' };
-      if (Math.abs(s[0] - q[2]) < tol) return { room: r, side: 'r' };
+    for (const { s: q, side } of roomWalls(r.r, r.cut)) {
+      if (segH(s) !== segH(q)) continue;
+      if (segH(s)) {
+        const mx = (s[0] + s[2]) / 2;
+        if (mx >= q[0] && mx <= q[2] && Math.abs(s[1] - q[1]) < tol) return { room: r, side, v: q[1] };
+      } else {
+        const my = (s[1] + s[3]) / 2;
+        if (my >= q[1] && my <= q[3] && Math.abs(s[0] - q[0]) < tol) return { room: r, side, v: q[0] };
+      }
     }
   }
   return null;
+}
+/* An L-shaped room's glass tile: its outline as a clip-path (corners rounded like the tile's), the same outline as a
+ * thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
+ * Points are in the tile's box: a plan x at fraction f of the room lies at f·(100% + gap) − gap/2, and the tile's edge
+ * half a gap further inside. */
+function lShape(R, cut) {
+  const W = R[2] - R[0], H = R[3] - R[1], RAD = 15, RIM = 1;
+  const num = (v) => +v.toFixed(3);
+  const calc = (pc, g, u, px) => {
+    const t = [pc ? `${num(pc)}%` : '', g ? `${num(g)} * var(--gap)` : '', u ? `${num(u)} * var(--u)` : '', px ? `${num(px)}px` : ''].filter(Boolean);
+    return t.length > 1 || (t[0] && t[0].includes('var(')) ? `calc(${t.join(' + ')})` : t[0] || '0px';
+  };
+  const corners = roomCorners(R, cut).map((c) => ({ ...c, fx: (c.v[0] - R[0]) / W, fy: (c.v[1] - R[1]) / H }));
+  // the outline, `t` px inside the tile's edge: corner + k·r·(sx·(1 − cos), sy·(1 − sin)) with r shrinking (convex) or
+  // growing (concave) by t – in the tile's box: a corner on a wall with the room to its right is at f·100% + f·gap, else (f − 1)·gap
+  const loop = (t) => corners.flatMap(({ fx, fy, sx, sy, k, vertFirst }) => {
+    const out = [];
+    for (let j = 0; j <= 6; j++) {
+      const th = ((vertFirst ? j : 6 - j) / 12) * Math.PI, cs = Math.cos(th), sn = Math.sin(th);
+      out.push(`${calc(fx * 100, sx > 0 ? fx : fx - 1, k * RAD * sx * (1 - cs), t * sx * cs)} ${calc(fy * 100, sy > 0 ? fy : fy - 1, k * RAD * sy * (1 - sn), t * sy * sn)}`);
+    }
+    return out;
+  });
+  const O = loop(0), I = loop(RIM);
+  // the name and the badge stay out of the cut-out
+  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut), fx = (ix - R[0]) / W, fy = (iy - R[1]) / H;
+  const fromRight = (u) => `right:${calc(100 - fx * 100, 1 - fx, u, 0)}`;
+  return {
+    clip: `clip-path:polygon(${O.join(',')})`,
+    rim: `clip-path:polygon(evenodd,${O.join(',')},${O[0]},${I.join(',')},${I[0]})`,
+    // the name: at the top unless it says bottom – only a cut-out on that side is in its way
+    rl: (lb) => (lb ? { sw: `bottom:${calc(100 - fy * 100, 1 - fy, 14, 0)}`, se: fromRight(8) } : { nw: `top:${calc(fy * 100, fy, 13, 0)}`, ne: fromRight(8) })[k] || '',
+    badge: k === 'ne' ? fromRight(11) : '',
+  };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
 
@@ -220,18 +252,19 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i data-e="${esc(e.entity)}" data-tvglow style="${inRoomAt(r.r, tv ? center(tv.r) : e.at)};--r:150;--c:120,160,255"></i>`;
       }).join('');
       // daylight through this room's windows
-      const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side } }) => {
+      const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side, v } }) => {
         const q = r.r, len = (segH(w) ? w[2] - w[0] : w[3] - w[1]) * 3.2;
         const cov = this._winCover[i] ? ` data-cover="${esc(this._winCover[i])}"` : '';
         if (side === 't' || side === 'b') {
           const cx = (w[0] + w[2]) / 2, d = Math.min(230 * D, (q[3] - q[1]) * 0.75);
-          return `<i class="dl${side === 'b' ? ' up' : ''}"${cov} style="${inRoom(q, [cx - len / 2, side === 't' ? q[1] : q[3] - d, cx + len / 2, side === 't' ? q[1] + d : q[3]])}"></i>`;
+          return `<i class="dl${side === 'b' ? ' up' : ''}"${cov} style="${inRoom(q, [cx - len / 2, side === 't' ? v : v - d, cx + len / 2, side === 't' ? v + d : v])}"></i>`;
         }
         const cy = (w[1] + w[3]) / 2, d = Math.min(230 * D, (q[2] - q[0]) * 0.75);
-        return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
+        return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
-      return `<div class="room${r.lb ? ' lb' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      const L = r.cut ? lShape(r.r, r.cut) : null;
+      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L?.rl(r.lb) ? ` style="${L.rl(r.lb)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L?.badge ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')

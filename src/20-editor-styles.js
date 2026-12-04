@@ -104,6 +104,19 @@ dialog.ed[open] { display: block; }
 .esel { position: absolute; pointer-events: none; border-radius: 12px; box-shadow: 0 0 0 2px rgb(var(--blue)), 0 0 0 6px rgba(var(--blue), .18); z-index: 19; }
 .eguide { position: absolute; pointer-events: none; background: rgba(255, 70, 200, .85); z-index: 18; }
 .eguide.v { width: 1px; top: 0; bottom: 0; } .eguide.h { height: 1px; left: 0; right: 0; }
+/* L-shaped rooms: the handle is cut to the room's outline, the frame is drawn along it */
+.eroom.ls { border-radius: 0; box-shadow: none !important; outline: none; }
+.eroom .eshp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.eroom .eshp path { fill: none; stroke: transparent; stroke-width: 3; stroke-linejoin: round; }
+.tool-rooms .eroom.ls:hover .eshp path, .tool-sketch .eroom.ls:hover .eshp path { stroke: rgba(255, 255, 255, .55); }
+.ul-on .eroom.ls .eshp path { stroke: rgba(255, 255, 255, .5); }
+.eroom.ls.hot .eshp path { stroke: rgba(var(--blue), .95); stroke-width: 4; }
+.eroom.ls.ghost .eshp path { stroke: rgba(100, 170, 255, .95); stroke-dasharray: 6 4; }
+svg.esel.ls { border-radius: 0; box-shadow: none; overflow: visible; }
+svg.esel.ls path { fill: none; stroke: rgb(var(--blue)); stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(var(--blue), .5)); }
+.del-sel svg.esel.ls { box-shadow: none !important; background: none !important; }
+.del-sel svg.esel.ls path { stroke: rgb(var(--red)); fill: rgba(var(--red), .24); }
+.ehd.cut { cursor: move; border-radius: 3px; }
 .edraw { position: absolute; pointer-events: none; border-radius: 12px; background: rgba(var(--blue), .16); box-shadow: inset 0 0 0 1.5px rgba(var(--blue), .95); z-index: 17; }
 .edim { position: absolute; z-index: 21; pointer-events: none; padding: 3px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap;
   background: rgba(var(--blue), .92); color: #fff; transform: translate(-50%, -130%); }

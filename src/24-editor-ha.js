@@ -63,7 +63,7 @@ function autoConfig(hass, { lang } = {}) {
   const vac = Object.keys(h.states || {}).find((id) => domainOf(id) === 'vacuum' && h.entities?.[id]?.platform === 'roborock');
   if (vac && rooms.length) {
     const room = rooms.find((r) => r.area === areaOf(vac)) || rooms[rooms.length - 1];
-    cfg.vacuum = { entity: vac, dock: freeSpot(room.rect, entities.filter((e) => inRect(room.rect, e.at)).map((e) => e.at)) };
+    cfg.vacuum = { entity: vac, dock: freeSpot(room, entities.filter((e) => inRect(room.rect, e.at)).map((e) => e.at)) };
   }
   return cfg;
 }
@@ -187,6 +187,8 @@ Object.assign(STR.en, {
   ed_noAreas: 'No areas with devices found', ed_areasDone: 'All areas already have a room', ed_areasAdded: (n) => `${n} ${pl(n, 'room', 'rooms')} added – now arrange them`,
   ed_rooms_lead: 'Drag a rectangle on the plan for each room. Rooms snap to each other, so walls line up by themselves.', ed_rooms_empty: 'No rooms yet.',
   ed_name: 'Name', ed_area: 'Home Assistant area', ed_noArea: '— none —', ed_area_help: 'Named like its area – rename it as you like. The area’s devices come into this room by themselves.', ed_area_help0: 'Pick the room’s area: it names the room and brings its devices along. Or type a name – one that fits an area links it.',
+  ed_shape: 'Shape', ed_shapeRect: 'Rectangle', ed_shapeL: 'L-shaped', ed_cutCorner: 'Cut-out corner',
+  ed_cutHelp: 'Drag the square handle in the inside corner to size the cut-out.', ed_cutHandle: 'Size of the cut-out',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
@@ -264,6 +266,8 @@ Object.assign(STR.de, {
   ed_noAreas: 'Keine Bereiche mit Geräten gefunden', ed_areasDone: 'Alle Bereiche haben schon einen Raum', ed_areasAdded: (n) => `${n} ${pl(n, 'Raum', 'Räume')} angelegt – jetzt anordnen`,
   ed_rooms_lead: 'Ziehe für jeden Raum ein Rechteck auf. Räume rasten aneinander ein, so passen die Wände von selbst.', ed_rooms_empty: 'Noch keine Räume.',
   ed_name: 'Name', ed_area: 'Bereich in Home Assistant', ed_noArea: '— keiner —', ed_area_help: 'Heißt wie der Bereich – umbenennen geht jederzeit. Die Geräte des Bereichs kommen von selbst in diesen Raum.', ed_area_help0: 'Wähle den Bereich des Raums: Er gibt den Namen und bringt die Geräte mit. Oder tippe einen Namen – passt er zu einem Bereich, wird verknüpft.',
+  ed_shape: 'Form', ed_shapeRect: 'Rechteck', ed_shapeL: 'L-Form', ed_cutCorner: 'Ausgesparte Ecke',
+  ed_cutHelp: 'Den eckigen Griff in der Innenecke ziehen, um die Aussparung zu verändern.', ed_cutHandle: 'Größe der Aussparung',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',

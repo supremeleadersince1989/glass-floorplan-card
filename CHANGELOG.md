@@ -5,6 +5,7 @@
 **New**
 - **Floors**: one card for a house with several storeys. A glass slider (top floor on top, lying on a phone) switches between them – tap, drag the knob or use the arrow keys; the choice is remembered per viewer. Each floor brings its own rooms, windows, doors and devices (`floors:` in YAML, see [Floors](docs/configuration.md#floors)). Try it in the demo with `?floors=1`
 
+- **L-shaped rooms**: a room can leave out one of its corners (`cut: [x1, y1, x2, y2]` next to its `rect`). In the editor: select the room, choose *Shape → L-shaped* and the corner, then size the cut-out with the square handle in the inside corner. The glass tile, its frame, the room name, windows and doors on the inner walls, devices, the robot's routes and the tiles in the free corner all follow the L. Plans with rectangles only stay exactly as they are
 **Changed**
 - **One layer: lights and climate together.** The plan shows lamps, the front door, media and thermostats / temperature sensors at once: lit rooms glow in their lamps' colour, unlit rooms are tinted by their temperature, room names read e.g. *21.5° · 2 on*, and the card below the plan adds the inside average and what is heating. The layer bar and the editor's *Layers* step are gone
 - Existing configurations keep loading: a `layers:` list is ignored except for the extra `entities` in it, which still show on the plan. Covers, the vacuum and the departures no longer have a layer of their own
