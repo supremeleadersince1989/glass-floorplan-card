@@ -5,7 +5,7 @@
  * lamp opens its settings instead of switching it. Everything is stored in the card configuration. */
 const ED_GRID = 5;
 const ED_TOOLS = [
-  ['sketch', 'image'], ['rooms', 'plan'], ['furniture', 'sofa'], ['openings', 'window'], ['devices', 'bulb'], null, ['layers', 'layers'], ['tiles', 'widget'], ['settings', 'sliders'],
+  ['sketch', 'image'], ['rooms', 'plan'], ['furniture', 'sofa'], ['openings', 'window'], ['devices', 'bulb'], null, ['tiles', 'widget'], ['settings', 'sliders'],
 ];
 const OPEN_KINDS = { window: { key: 'windows', len: 100 }, door: { key: 'doors', len: 80 }, entrance: { key: 'entrance', len: 90 } };
 const NO_DEVICE_DOMAINS = ['sun', 'zone', 'person', 'update', 'tts', 'stt', 'conversation', 'todo', 'weather', 'tag', 'device_tracker', 'image', 'notify', 'ai_task', 'wake_word', 'assist_satellite', 'calendar', 'event', 'persistent_notification', 'group', 'counter', 'timer', 'schedule', 'input_text', 'input_datetime', 'date', 'time', 'datetime', 'text'];
@@ -1379,7 +1379,9 @@ class GfcEditor extends HTMLElement {
   _entKinds() { const h = this._hs() || {}; return this._c.entities.map((e) => ({ entity: e.entity, kind: kindOf(e.entity, h.states?.[e.entity]) })); }
   _layerIdOf(l, i) { return builtinType(l) || String(l.id || `layer_${slug(l.name) || i + 1}`); }
   _layerDefs() {
-    const list = this._c.layers?.length ? this._c.layers : (this._model()?.layers || []).map((L) => L.id), ek = this._entKinds();
+    // the card has one layer now: the built-in layers remain as the categories devices are picked from (with the
+    // extra devices an older configuration gave them); own layers and the departures are no longer offered
+    const list = [].concat(this._c.layers || []).filter((l) => { const ty = builtinType(l); return ty && !VIEW_TYPES.includes(ty); }), ek = this._entKinds();
     const out = list.map((l, i) => {
       const type = builtinType(l);
       // departures come from YAML and hold no devices

@@ -13,10 +13,9 @@ Everything can be set in the floor plan editor. This page walks through it and i
 5. **Furniture**, **Windows & doors**: optional, purely for the looks. *Add typical furniture* fills empty rooms by their kind (bed, sofa and TV, kitchen, bath …). Tap a window or the front door to pick its **contact** – see [Window and door contacts](#window-and-door-contacts).
 6. **Devices**: every linked area's devices are in their room already (once – what you remove stays away; lamps and the TV where a floor plan file says). Drag to move, tap for settings, drag more from the list. Under *More entities* any other entity can join a built-in layer (search, by area or label). The front door opener and doorbell are set under **Tiles**.
    In a device's settings, **Actions** sets what tapping, holding and double tapping do – the same choices as everywhere in Home Assistant (toggle, more info, open a dashboard page or website, perform any action …). Inside Home Assistant this is Home Assistant's own action editor. *Default* keeps the card's own behaviour.
-7. **Layers**: switch built-in layers on or off, or create your own, e.g. *Night = Light + Covers + front door lock + window contacts*.
-8. **Tiles**: weather, inside climate, front door – and **your own tiles**: a few values of your choice (the first one large, e.g. power now + energy today), **buttons** like the ones on the plan (each switches a device of your choice or runs its own action, e.g. *open a dashboard page*; a larger tile holds more buttons) or **any Home Assistant card** (camera, graph, thermostat, a card from HACS …) in a glass frame. They find a free corner of the plan like the others; drag them to place them yourself.
+7. **Tiles**: weather, inside climate, front door – and **your own tiles**: a few values of your choice (the first one large, e.g. power now + energy today), **buttons** like the ones on the plan (each switches a device of your choice or runs its own action, e.g. *open a dashboard page*; a larger tile holds more buttons) or **any Home Assistant card** (camera, graph, thermostat, a card from HACS …) in a glass frame. They find a free corner of the plan like the others; drag them to place them yourself.
    The **layer card** (the overview with *Mode* and *All off*) comes in three sizes – *normal*, *small* (round buttons beside the state), *smaller* (without the strip as well) – and leaves out what does not fit; the **layer bar** is *vertical* or *horizontal*. Laptop and phone are arranged separately (*Arranging for* at the top of the list): on a phone the layer card sits below the plan and the layer bar at the bottom of the screen until you put them into the plan.
-9. Click **Done**, then **Save**.
+8. Click **Done**, then **Save**.
 
 ## Window and door contacts
 
@@ -56,7 +55,7 @@ floors:                    # from the bottom up
 |---|---|
 | `name`, `short`, `id` | Name (tooltip), label on the slider, id for the remembered choice (default: from the name) |
 | `default` | `true`: the floor a new viewer sees first |
-| any card key | Replaces that key of the card on this floor – usually `rooms`, `windows`, `doors`, `entrance`, `entities`; also `door`, `vacuum`, `layers`, `tiles`, `widgets` … (`null` removes it) |
+| any card key | Replaces that key of the card on this floor – usually `rooms`, `windows`, `doors`, `entrance`, `entities`; also `door`, `vacuum`, `tiles`, `widgets` … (`null` removes it) |
 
 - What a floor does not set comes from the card: weather, own tiles, departures and modes are the same on every floor.
 - The floor plan editor draws the card's own plan (the floor without its own `rooms`); the other floors are set in YAML for now.
@@ -153,16 +152,9 @@ entities:
     at: [1140, 490]
     tap_action: { action: toggle, confirmation: true }   # Home Assistant's action schema
     hold_action: { action: more-info }
-layers:
-  - type: light                          # a built-in layer …
-    entities: [media_player.living_room_tv]   # … plus any extra entities (TV, switch, sensor …)
-  - climate
-  - cover
-  - vacuum
-  - name: Night
-    icon: moon
-    show: [light, cover]                 # whole categories: light, media, door, climate, cover
-    entities: [lock.front_door, binary_sensor.living_room_window]
+layers:                                  # optional: the card has one layer (lights + climate); extra devices for it
+  - type: light
+    entities: [lock.front_door, fan.bedroom_fan]   # any entities listed under layers show on the plan as well
 door: { open: button.front_door_open, doorbell: event.front_door_doorbell, at: [1140, 490] }
 vacuum:
   entity: vacuum.roborock_s8

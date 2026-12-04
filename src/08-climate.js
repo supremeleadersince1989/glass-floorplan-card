@@ -67,6 +67,19 @@ Object.assign(GlassFloorplanCard.prototype, {
     return [mix(0.32), mix(0.16)];
   },
 
+  /* one line for the layer card of the combined layer: "Ø 21.4° · 48 % · 1 heating" */
+  _climSummary(ents) {
+    const c = this._climateOf(ents.map((e) => e.entity)), parts = [];
+    if (c.t != null) parts.push(`${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°`);
+    if (c.h != null) parts.push(`${Math.round(c.h)} %`);
+    const sts = ents.filter((e) => domainOf(e.entity) === 'climate').map((e) => this._hass.states[e.entity]);
+    const heating = sts.filter((st) => ['heating', 'preheating'].includes(this._climAction(st))).length;
+    const cooling = sts.filter((st) => this._climAction(st) === 'cooling').length;
+    if (heating) parts.push(t('nHeating', heating));
+    if (cooling) parts.push(t('nCooling', cooling));
+    return parts.join(' · ');
+  },
+
   /* ---------------------------------------------------------------- Layer card: average inside, rooms as a heat strip */
   _climateGap(L, upd) {
     const ents = this._ents(L, 'climate'), therms = ents.filter((e) => domainOf(e.entity) === 'climate');

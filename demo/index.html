@@ -130,7 +130,7 @@ function start() {
 // ?floors=1: a basement below and an upper floor above the example flat (the flat itself is the card's own plan)
 function demoFloors() {
   const N = (en, d) => (LANG === 'de' ? d : en);
-  const other = { door: null, vacuum: null, entrance: null, layers: ['light', 'departures', 'departures_map'] };
+  const other = { door: null, vacuum: null, entrance: null };
   return [
     { id: 'basement', name: N('Basement', 'Keller'), short: N('B', 'KG'), ...other,
       rooms: [
