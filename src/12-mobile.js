@@ -182,6 +182,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     // a long layer name in the tab bar gets a little smaller before it is cut off
     fitText(this.shadowRoot.querySelectorAll('.tabs.dock button span'), 0.82);
     this._placeKnob(true);
+    this._placeFloorKnob(true);
     this._fitLabels();
     this._fitBtnTiles();
     this._fitGcard();

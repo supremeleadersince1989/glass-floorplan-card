@@ -286,8 +286,11 @@ function rotateModel(M, dir) {
   M.rot = dir;
 }
 
-function buildModel(cfg, hass, { mobile = false } = {}) {
+function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
   cfg = cfg || {};
+  // several floors: the one shown (the floor plan editor passes none and draws the card's own plan)
+  const floors = floor == null ? [] : floorList(cfg);
+  if (floors.length) cfg = floorConfig(cfg, floor);
   const st = (id) => hass?.states?.[id];
   const ids = new Set();
   const rooms = [];
@@ -317,6 +320,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     passages: (cfg.doors || []).map(normSeg).filter(Boolean),
     entrance: normSeg(cfg.entrance),
     scale: +cfg.scale > 0 ? +cfg.scale : 1,
+    floors, floor: floors.length ? floor : null,
   };
   for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
   // weather + indoor sensors (auto-detected unless switched off)
@@ -368,7 +372,7 @@ function finishModel(M, hass, mobile) {
   M.indoor = ic === false ? [] : Array.isArray(ic) && ic.length ? ic : M.ents.filter((e) => e.kind === 'climate').map((e) => e.entity);
   M.layers = buildLayers(M);
   M.widgets = placeWidgets(M, mobile);
-  const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
+  const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', 'floors', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
   const U = bboxOf(all), m = 6 * D;
   M.stage = { x: U[0] - m, y: U[1] - m, w: U[2] - U[0] + 2 * m, h: U[3] - U[1] + 2 * m };
 }
@@ -431,7 +435,9 @@ function placeWidgets(M, mobile) {
   // the layer card and the layer bar of this view: on a phone they sit below the plan / at the bottom of the screen
   // unless they are put into the plan; the bar stands upright on a laptop and lies on a phone unless told otherwise
   M.wopt = { size: CARD_SIZES.includes(oc.size) ? oc.size : 'normal', barH: mobile ? ob.direction !== 'vertical' : ob.direction === 'horizontal' };
-  const out = { card: null, weather: null, indoor: null, door: null, bar: null, side: null };
+  const of = opt('floors');
+  M.fopt = { h: mobile ? of.direction !== 'vertical' : of.direction === 'horizontal' };
+  const out = { card: null, weather: null, indoor: null, door: null, bar: null, floors: null, side: null };
   const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
     .concat(M.tiles.map((x) => x.id));
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
@@ -508,6 +514,8 @@ function placeWidgets(M, mobile) {
 
   for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect) out[k] = opt(k).rect;
   if (ob.rect && M.layers.length > 1) out.bar = ob.rect;
+  const needFloors = M.floors.length > 1 && !of.off;
+  if (of.rect && needFloors) out.floors = of.rect;
   // what was placed by hand is taken: the automatic ones go around it
   for (const R of Object.values(out)) {
     if (!R) continue;
@@ -602,6 +610,20 @@ function placeWidgets(M, mobile) {
       const R = toRect({ i: i1, j: c.j, w: i2 - i1, h: c.h }), x1 = (R[0] + R[2] - BAR.w) / 2, y1 = (R[1] + R[3] - BAR.h) / 2;
       out.bar = [x1, y1, x1 + BAR.w, y1 + BAR.h];
     }
+  }
+
+  // floor slider: upright in a free strip near the top left (lying near the top on a phone), else beside / above the plan
+  const nF = M.floors.length, fu = mobile ? 64 : 56;
+  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
+  if (needFloors && !out.floors) {
+    const c = find(FL.w, FL.h, M.fopt.h ? (i, j, w, h) => -(j / ny) * 3 - Math.abs((i + w / 2) / nx - 0.5) + (j === 0 ? 1 : 0)
+      : (i, j, w, h) => -(i / nx) * 3 + (i === 0 ? 2 : 0) - (j / ny) * 2);
+    if (c) {
+      const R = toRect(c), x1 = (R[0] + R[2] - FL.w) / 2, y1 = (R[1] + R[3] - FL.h) / 2;
+      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
+      mark(c);
+    } else if (M.fopt.h) { const cx = (B[0] + B[2]) / 2; out.floors = [cx - FL.w / 2, B[1] - FL.h, cx + FL.w / 2, B[1]]; }
+    else out.floors = [B[2], B[1], B[2] + FL.w, B[1] + FL.h];
   }
 
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;

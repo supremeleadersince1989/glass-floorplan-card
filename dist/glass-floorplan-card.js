@@ -717,8 +717,11 @@ function rotateModel(M, dir) {
   M.rot = dir;
 }
 
-function buildModel(cfg, hass, { mobile = false } = {}) {
+function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
   cfg = cfg || {};
+  // several floors: the one shown (the floor plan editor passes none and draws the card's own plan)
+  const floors = floor == null ? [] : floorList(cfg);
+  if (floors.length) cfg = floorConfig(cfg, floor);
   const st = (id) => hass?.states?.[id];
   const ids = new Set();
   const rooms = [];
@@ -748,6 +751,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     passages: (cfg.doors || []).map(normSeg).filter(Boolean),
     entrance: normSeg(cfg.entrance),
     scale: +cfg.scale > 0 ? +cfg.scale : 1,
+    floors, floor: floors.length ? floor : null,
   };
   for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
   // weather + indoor sensors (auto-detected unless switched off)
@@ -799,7 +803,7 @@ function finishModel(M, hass, mobile) {
   M.indoor = ic === false ? [] : Array.isArray(ic) && ic.length ? ic : M.ents.filter((e) => e.kind === 'climate').map((e) => e.entity);
   M.layers = buildLayers(M);
   M.widgets = placeWidgets(M, mobile);
-  const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
+  const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', 'floors', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
   const U = bboxOf(all), m = 6 * D;
   M.stage = { x: U[0] - m, y: U[1] - m, w: U[2] - U[0] + 2 * m, h: U[3] - U[1] + 2 * m };
 }
@@ -862,7 +866,9 @@ function placeWidgets(M, mobile) {
   // the layer card and the layer bar of this view: on a phone they sit below the plan / at the bottom of the screen
   // unless they are put into the plan; the bar stands upright on a laptop and lies on a phone unless told otherwise
   M.wopt = { size: CARD_SIZES.includes(oc.size) ? oc.size : 'normal', barH: mobile ? ob.direction !== 'vertical' : ob.direction === 'horizontal' };
-  const out = { card: null, weather: null, indoor: null, door: null, bar: null, side: null };
+  const of = opt('floors');
+  M.fopt = { h: mobile ? of.direction !== 'vertical' : of.direction === 'horizontal' };
+  const out = { card: null, weather: null, indoor: null, door: null, bar: null, floors: null, side: null };
   const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
     .concat(M.tiles.map((x) => x.id));
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
@@ -939,6 +945,8 @@ function placeWidgets(M, mobile) {
 
   for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect) out[k] = opt(k).rect;
   if (ob.rect && M.layers.length > 1) out.bar = ob.rect;
+  const needFloors = M.floors.length > 1 && !of.off;
+  if (of.rect && needFloors) out.floors = of.rect;
   // what was placed by hand is taken: the automatic ones go around it
   for (const R of Object.values(out)) {
     if (!R) continue;
@@ -1033,6 +1041,20 @@ function placeWidgets(M, mobile) {
       const R = toRect({ i: i1, j: c.j, w: i2 - i1, h: c.h }), x1 = (R[0] + R[2] - BAR.w) / 2, y1 = (R[1] + R[3] - BAR.h) / 2;
       out.bar = [x1, y1, x1 + BAR.w, y1 + BAR.h];
     }
+  }
+
+  // floor slider: upright in a free strip near the top left (lying near the top on a phone), else beside / above the plan
+  const nF = M.floors.length, fu = mobile ? 64 : 56;
+  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
+  if (needFloors && !out.floors) {
+    const c = find(FL.w, FL.h, M.fopt.h ? (i, j, w, h) => -(j / ny) * 3 - Math.abs((i + w / 2) / nx - 0.5) + (j === 0 ? 1 : 0)
+      : (i, j, w, h) => -(i / nx) * 3 + (i === 0 ? 2 : 0) - (j / ny) * 2);
+    if (c) {
+      const R = toRect(c), x1 = (R[0] + R[2] - FL.w) / 2, y1 = (R[1] + R[3] - FL.h) / 2;
+      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
+      mark(c);
+    } else if (M.fopt.h) { const cx = (B[0] + B[2]) / 2; out.floors = [cx - FL.w / 2, B[1] - FL.h, cx + FL.w / 2, B[1]]; }
+    else out.floors = [B[2], B[1], B[2] + FL.w, B[1] + FL.h];
   }
 
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;
@@ -2052,10 +2074,11 @@ class GlassFloorplanCard extends HTMLElement {
     this._tab = this._tab || s.tab || null;
     this._mode = this._mode || s.mode || null;
     this._fan = this._fan || s.fan || null;
+    this._floor = this._floor || s.floor || null;
     this._water = this._water || s.water || null;
   }
   _save() {
-    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, mode: this._mode, fan: this._fan, water: this._water })); } catch (e) { /* never mind */ }
+    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, mode: this._mode, fan: this._fan, water: this._water, floor: this._floor })); } catch (e) { /* never mind */ }
   }
 
   /* the preview in Home Assistant's card dialog / card picker (HA also sets .preview on every card in edit mode –
@@ -2104,7 +2127,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._useLang();
     const W = this._ev?.w || this.getBoundingClientRect().width || this.parentElement?.getBoundingClientRect().width || window.innerWidth;
     this._m = this._wantMobile(W);
-    const M = this._M = buildModel(this._config, this._hass, { mobile: this._m });
+    const M = this._M = buildModel(this._config, this._hass, { mobile: this._m, floor: this._ev ? null : this._floorIx() });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
     if (!M.layers.some((l) => l.id === this._tab)) this._tab = M.layers[0].id;
@@ -2176,7 +2199,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -2186,7 +2209,7 @@ class GlassFloorplanCard extends HTMLElement {
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>
-      ${pas}${rooms}${wins}${this._openingsHtml(G)}${vac}${markers}${dock ? '' : bar}
+      ${pas}${rooms}${wins}${this._openingsHtml(G)}${vac}${markers}${dock ? '' : bar}${Wd.floors ? this._floorHtml(G) : ''}
       ${Wd.card ? `<div class="gcard${cmp}" style="${G.tile(Wd.card)}"></div>` : ''}
       <div class="tip"></div>
     </div>
@@ -2356,6 +2379,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._pu = pu;
     this._lv = { S, pu, sx, sy, H };
     this._placeKnob(true);
+    this._placeFloorKnob(true);
     this._fitLabels();
     this._fitBtnTiles();
     this._fitGcard();
@@ -2487,6 +2511,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.addEventListener('pointerleave', () => this._hideTip());
     }
     this._wireOpenings();
+    this._wireFloors();
     for (const [k, el] of Object.entries(this._roomEls)) {
       el.addEventListener('click', () => this._roomTap(k));
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this._roomTap(k); } });
@@ -5295,6 +5320,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     // a long layer name in the tab bar gets a little smaller before it is cut off
     fitText(this.shadowRoot.querySelectorAll('.tabs.dock button span'), 0.82);
     this._placeKnob(true);
+    this._placeFloorKnob(true);
     this._fitLabels();
     this._fitBtnTiles();
     this._fitGcard();
@@ -7451,6 +7477,169 @@ Object.assign(GlassFloorplanCard.prototype, {
       el.style.setProperty('--a', s === 'open' ? (el.classList.contains('dr') ? SASH_DEG.door : SASH_DEG.open) : 0);
     }
     if (next < Infinity) this._wsnT = setTimeout(() => this._update(true), Math.max(0, next) + 250);
+  },
+});
+
+/* ================================================================== Floors: one card, several storeys, a glass slider to switch
+ * floors: [{ id, name, short, default, …any card key }] – listed from the bottom up (basement or ground floor first).
+ * A floor shows the card's own configuration with its keys put over it: a floor with its own `rooms`, `entities`, `windows` …
+ * replaces them, a floor without `rooms` is the card's own plan (the one the floor plan editor draws). One floor at a time. */
+
+/* the floors of a configuration (only with two or more): id, name and the short label on the slider */
+function floorList(cfg) {
+  const list = Array.isArray(cfg?.floors) ? cfg.floors.filter((f) => f && typeof f === 'object') : [];
+  if (list.length < 2) return [];
+  const ids = new Set();
+  return list.map((f, i) => {
+    let id = String(f.id || slug(f.name) || `floor_${i + 1}`);
+    while (ids.has(id)) id += '_';
+    ids.add(id);
+    const name = String(f.name ?? f.short ?? i);
+    return { id, i, name, short: String(f.short ?? floorShort(name)), def: !!f.default };
+  });
+}
+/* "Ground floor" → GF, "Basement" → B, "2" → 2 */
+function floorShort(name) {
+  if (name.length <= 3) return name;
+  const w = name.split(/[\s_-]+/).filter(Boolean);
+  return w.slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+}
+/* the card's configuration as one floor shows it */
+function floorConfig(cfg, i) {
+  const f = cfg.floors[i] || {};
+  const out = { ...cfg };
+  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'default'].includes(k)) out[k] = v;
+  delete out.floors;
+  return out;
+}
+
+const STYLES_F = `
+/* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
+.floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
+  border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;
+  background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
+.floors.drag { cursor: grabbing; }
+.floors button { position: relative; z-index: 1; display: grid; place-items: center; width: max(38px, calc(60 * var(--u))); height: max(34px, calc(52 * var(--u)));
+  border-radius: 999px; cursor: inherit; color: rgba(235, 235, 245, .8); font-weight: 700; font-size: max(13px, calc(18 * var(--u))); letter-spacing: .02em; font-variant-numeric: tabular-nums;
+  transition: color .35s ease, background .25s ease, transform .3s var(--snap); }
+.floors button b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.floors button:not(.act):hover { background: rgba(255, 255, 255, .07); }
+.floors button.act { color: #0c0c0e; }
+.floors .fknob { position: absolute; z-index: 0; top: 0; left: max(4px, calc(6 * var(--u))); right: max(4px, calc(6 * var(--u))); height: 0; border-radius: 999px;
+  background: linear-gradient(180deg, #fff, #ececf0); box-shadow: 0 2px 10px rgba(0, 0, 0, .25), inset 0 -1px 0 rgba(0, 0, 0, .06);
+  transition: transform var(--sp-ms) var(--sp), height var(--sp-ms) var(--sp); }
+.floors.drag .fknob { transition-duration: .16s; transition-timing-function: ease-out; }
+/* lying (on a phone): the lowest floor on the left */
+.floors.h { flex-direction: row; }
+.floors.h .fknob { top: max(4px, calc(6 * var(--u))); bottom: max(4px, calc(6 * var(--u))); left: 0; right: auto; height: auto; width: 0;
+  transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
+.m .floors button { min-width: 44px; height: 40px; font-size: 14px; }
+.root.bare .floors { visibility: hidden !important; }
+`;
+
+Object.assign(STR.en, { floors: 'Floors' });
+Object.assign(STR.de, { floors: 'Etagen' });
+
+Object.assign(GlassFloorplanCard.prototype, {
+  /* the floor shown (index), from the viewer's last choice, else the floor marked `default`, else the first */
+  _floorIx() {
+    const F = floorList(this._config);
+    if (!F.length) return null;
+    const f = F.find((x) => x.id === this._floor) || F.find((x) => x.def) || F[0];
+    this._floor = f.id;
+    return f.i;
+  },
+
+  _floorHtml(G) {
+    const M = this._M, F = M.floors, R = M.widgets.floors, h = M.fopt.h, cur = F[M.floor];
+    return `<div class="floors${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+      aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}" style="${G.at(center(R))}"><i class="fknob"></i>
+      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}"><b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+
+  _wireFloors() {
+    const el = this.$('.floors');
+    if (!el) return;
+    const btns = [...el.querySelectorAll('button')], h = el.classList.contains('h');
+    // the floor under the pointer: the nearest button along the slider
+    const near = (ev) => {
+      let best = null, bd = Infinity;
+      for (const b of btns) {
+        const r = b.getBoundingClientRect(), d = h ? Math.abs(ev.clientX - (r.left + r.width / 2)) : Math.abs(ev.clientY - (r.top + r.height / 2));
+        if (d < bd) { bd = d; best = +b.dataset.floor; }
+      }
+      return best;
+    };
+    let drag = null;
+    el.addEventListener('pointerdown', (ev) => {
+      if (ev.button > 0) return;
+      drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, at: this._M.floor, moved: false };
+      el.setPointerCapture?.(ev.pointerId);
+      this._hideTip();
+    });
+    el.addEventListener('pointermove', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return;
+      drag.moved = true;
+      el.classList.add('drag');
+      const i = near(ev);
+      if (i !== drag.at) { drag.at = i; this._placeFloorKnob(false, i); }
+    });
+    const end = (ev, ok) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const i = drag.moved ? drag.at : near(ev);
+      drag = null;
+      el.classList.remove('drag');
+      if (ok) this._setFloor(i); else this._placeFloorKnob(false);
+    };
+    el.addEventListener('pointerup', (ev) => end(ev, true));
+    el.addEventListener('pointercancel', (ev) => end(ev, false));
+    el.addEventListener('click', (ev) => ev.stopPropagation());
+    el.addEventListener('keydown', (ev) => {
+      const n = this._M.floors.length, cur = this._M.floor;
+      const to = { ArrowUp: cur + 1, ArrowRight: cur + 1, PageUp: cur + 1, ArrowDown: cur - 1, ArrowLeft: cur - 1, PageDown: cur - 1, Home: 0, End: n - 1 }[ev.key];
+      if (to == null) return;
+      ev.preventDefault();
+      this._setFloor(clamp(to, 0, n - 1));
+    });
+    for (const b of btns) {
+      const f = this._M.floors[+b.dataset.floor];
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && f.name !== f.short) this._showTip(b, f.name, null, !h); });
+      b.addEventListener('pointerleave', () => this._hideTip());
+    }
+    // switched floors: the knob comes from the floor shown before
+    const from = this._floorFrom;
+    this._floorFrom = null;
+    // (layouts before the next frames keep it there)
+    if (from != null && from !== this._M.floor) {
+      this._floorKnobAt = from;
+      requestAnimationFrame(() => requestAnimationFrame(() => { this._floorKnobAt = null; this._placeFloorKnob(false); }));
+    }
+    this._placeFloorKnob(true);
+    if (this._floorFocus) { this._floorFocus = false; el.focus({ preventScroll: true }); }
+  },
+
+  _placeFloorKnob(instant, i = this._floorKnobAt ?? this._M?.floor) {
+    const el = this.$('.floors'), k = el?.querySelector('.fknob'), b = el?.querySelector(`button[data-floor="${i}"]`);
+    if (!k || !b) return;
+    if (instant) k.style.transition = 'none';
+    if (el.classList.contains('h')) { k.style.height = ''; k.style.width = `${b.offsetWidth}px`; k.style.transform = `translateX(${b.offsetLeft}px)`; }
+    else { k.style.width = ''; k.style.height = `${b.offsetHeight}px`; k.style.transform = `translateY(${b.offsetTop}px)`; }
+    if (instant) { void k.offsetWidth; k.style.transition = ''; }
+  },
+
+  /* show another floor: the card is built again for it, the viewer's choice is kept like the layer */
+  _setFloor(i) {
+    const M = this._M, f = M?.floors?.[i];
+    if (!f) return;
+    if (i === M.floor) { this._placeFloorKnob(false); return; }
+    this._floorFrom = M.floor;
+    this._floorFocus = this.shadowRoot.activeElement?.classList?.contains('floors');
+    this._floor = f.id;
+    this._save();
+    this._rebuild();
   },
 });
 
