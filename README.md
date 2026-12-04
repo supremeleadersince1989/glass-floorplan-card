@@ -25,11 +25,11 @@ A lamp switches with one tap and its glow fills the room – warm white, cool wh
 
 <img src="docs/images/popup.webp" alt="A room opens as a pop-up: drag the brightness, pick a colour, close" width="100%">
 
-## Layers
+## Lights and climate together
 
-Layers switch the plan between light, climate, covers, a Roborock vacuum or your own mix, such as *Night = lights + covers + front door lock*.
+The plan shows lights and climate at once: lit rooms glow in their lamps' colour, the others are tinted by their temperature, and every room name carries its temperature and how many lights are on. There is no layer bar to switch.
 
-Window and door contacts sit on their window: an open window glows orange and its sash swings into the room, a tilted one shows its sash slightly inside, in every layer.
+Window and door contacts sit on their window: an open window glows orange and its sash swings into the room, a tilted one shows its sash slightly inside.
 
 <img src="docs/images/vacuum-2x.jpg" alt="The Roborock layer: three rooms picked in order, the menu open with vacuum, vacuum and mop, mop and the suction level, next to Start" width="100%">
 

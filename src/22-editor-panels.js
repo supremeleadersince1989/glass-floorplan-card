@@ -464,9 +464,6 @@ Object.assign(GfcEditor.prototype, {
       b.addEventListener('click', () => { this._layerSel = L.id; this._s = null; this._draw(); this._panel(); });
       chips.append(b);
     }
-    const add = mk('button', 'echip', `${icon('plus')}<span>${esc(t('ed_ownLayer'))}</span>`);
-    add.addEventListener('click', () => this._newLayer());
-    chips.append(add);
     I.append(chips);
   },
   _iconHtml(n) { return GlassFloorplanCard.prototype._iconHtml(n); },
@@ -801,23 +798,6 @@ Object.assign(GfcEditor.prototype, {
       const pw = this._entityOptions((id) => domainOf(id) === 'sensor' && h.states[id]?.attributes?.device_class === 'power', t('ed_estimate'));
       if (pw.length > 1) I.append(this._fieldEl(t('ed_powerSensor'), this._drop(pw, e.power, (v) => { if (v) e.power = v; else delete e.power; })));
     }
-    // own layers
-    const custom = this._layerDefs().filter((L) => L.type === 'custom');
-    if (custom.length) {
-      I.append(this._el(`<h3>${esc(t('ed_inLayers'))}</h3>`));
-      const chips = mk('div', 'echips');
-      for (const L of custom) {
-        const viaKind = L.kinds.includes(kind), on = viaKind || L.ents.includes(e.entity);
-        const b = mk('button', `echip chk${on ? ' act' : ''}`, `${this._iconHtml(L.icon)}<span>${esc(L.name)}</span>`);
-        if (viaKind) { b.disabled = true; b.title = t('ed_viaKind'); }
-        b.addEventListener('click', () => this._change(() => {
-          const raw = L.raw;
-          raw.entities = on ? (raw.entities || []).filter((x) => x !== e.entity) : [...(raw.entities || []), e.entity];
-        }, { keepSel: true }));
-        chips.append(b);
-      }
-      I.append(chips);
-    }
     this._actionsSection(I, e, e.entity, this._actDefault(e.entity));
     const row = mk('div', 'ebtns');
     row.append(this._delBtn(t('ed_removeFromLayers'), () => this._deleteSel()));
@@ -983,6 +963,8 @@ Object.assign(GfcEditor.prototype, {
       c.mobile = m;
     }))));
     I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
+    I.append(this._fieldEl(t('ed_background'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_bg_off')]], c.background === false ? 'off' : 'on', (v) => this._change(() => set('background', v === 'off' ? false : true, true)))));
+    I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
     I.append(this._el(`<p class="small">${esc(t('ed_modes_help'))}</p>`));
   },

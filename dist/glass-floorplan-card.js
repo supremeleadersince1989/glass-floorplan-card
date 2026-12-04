@@ -117,7 +117,7 @@ const pl = (n, one, many) => (n === 1 ? one : many);
 
 const STR = {
   en: {
-    layer: 'Layer', layer_light: 'Light', layer_climate: 'Climate', layer_cover: 'Covers', layer_vacuum: 'Vacuum',
+    layer: 'Layer', layer_home: 'Home', layer_light: 'Light', layer_climate: 'Climate', layer_cover: 'Covers', layer_vacuum: 'Vacuum',
     on: 'On', off: 'Off', open: 'Open', close: 'Close', offline: 'Offline', tilted: 'Tilted', running: 'Running', ready: 'Ready', standby: 'Standby',
     playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', never: 'Never', last: 'Last',
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
@@ -180,7 +180,7 @@ const STR = {
     dom_climate: 'Thermostat', dom_cover: 'Cover', dom_light: 'Light', dom_media_player: 'Media', dom_sensor: 'Sensor', dom_fan: 'Fan', dom_lock: 'Lock', dom_switch: 'Switch', dom_binary_sensor: 'Sensor',
   },
   de: {
-    layer: 'Ebene', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter',
+    layer: 'Ebene', layer_home: 'Zuhause', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter',
     on: 'An', off: 'Aus', open: 'Öffnen', close: 'Schließen', offline: 'Offline', tilted: 'Gekippt', running: 'Läuft', ready: 'Bereit', standby: 'Standby',
     playing: 'Spielt', paused: 'Pausiert', approx: 'ca.', min: 'Min.', all: 'Alle', none: 'Keine', now: 'Jetzt', today: 'Heute', never: 'Noch nie', last: 'Zuletzt',
     error: (m) => `Fehler: ${m}`, notReachable: (n) => `${n} ist nicht erreichbar`, notReachableShort: 'Nicht erreichbar', offOrUnreachable: 'Aus oder nicht erreichbar',
@@ -470,6 +470,9 @@ const LAYER_TYPES = {
   departures: { icon: 'train', kinds: [] },
   departures_map: { icon: 'map', kinds: [] },
 };
+/* The card shows one layer: lights, the front door, media and climate together (built-in and own layers of older
+ * configurations are folded into it – their extra devices stay on the plan) */
+const HOME_KINDS = ['light', 'door', 'media', 'climate'];
 /* layers that are a view of their own instead of the plan (the departures as a board and on a map) */
 const VIEW_TYPES = ['departures', 'departures_map'];
 const SHOW_KINDS = ['light', 'media', 'door', 'climate', 'cover'];
@@ -802,36 +805,10 @@ function finishModel(M, hass, mobile) {
 }
 
 function buildLayers(M) {
-  let list = M.cfg.layers;
-  if (!Array.isArray(list) || !list.length) {
-    list = [];
-    if (M.ents.some((e) => e.kind === 'light' || e.kind === 'media') || M.door) list.push('light');
-    if (M.ents.some((e) => e.kind === 'climate')) list.push('climate');
-    if (M.ents.some((e) => e.kind === 'cover')) list.push('cover');
-    if (M.vac) list.push('vacuum');
-    // the plan always comes first, the departures after it
-    if (!list.length) list.push('light');
-    if (M.dep) list.push('departures');
-    if (M.dep?.map) list.push('departures_map');
-  }
-  const out = [], used = new Set();
-  list.forEach((l, i) => {
-    let L;
-    const type = builtinType(l);
-    if (type) {
-      L = { id: type, type, name: l.name || null, icon: l.icon || LAYER_TYPES[type].icon, kinds: new Set(LAYER_TYPES[type].kinds), ents: new Set(layerExtras(l, M.ents)) };
-    } else if (l && typeof l === 'object') {
-      L = {
-        id: String(l.id || `layer_${slug(l.name) || i + 1}`), type: 'custom', name: l.name || null, icon: l.icon || 'layers',
-        kinds: new Set([].concat(l.show || []).filter((k) => SHOW_KINDS.includes(k))), ents: new Set([].concat(l.entities || [])),
-      };
-    }
-    if (!L || used.has(L.id) || (L.type === 'vacuum' && !M.vac) || (L.type === 'departures' && !M.dep) || (L.type === 'departures_map' && !M.dep?.map)) return;
-    used.add(L.id);
-    out.push(L);
-  });
-  if (!out.length) out.push({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
-  return out;
+  // older configurations list several layers: their extra devices join the one layer, the rest is ignored
+  const ents = new Set();
+  for (const l of [].concat(M.cfg.layers || [])) if (l && typeof l === 'object') [].concat(l.entities || []).forEach((e) => ents.add(e));
+  return [{ id: 'home', type: 'home', name: null, icon: 'home', kinds: new Set(HOME_KINDS), ents }];
 }
 const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity));
 
@@ -1202,6 +1179,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .root[data-type="climate"] .bg .g5 { opacity: 1; }
 .root[data-type="climate"] .bg .g1, .root[data-type="climate"] .bg .g2 { opacity: calc(var(--warm) * .35); }
 .bg .dots { background-image: radial-gradient(circle, rgba(255, 255, 255, .08) .8px, rgba(255, 255, 255, 0) 1.25px); background-size: calc(27.6 * var(--u)) calc(27.6 * var(--u)); background-position: var(--dx, 0) var(--dy, 0); }
+/* background: false – no own background, the dashboard shows through (the glass blurs it) */
+.root.nobg { background: transparent; }
+.root.nobg .bg { display: none; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
@@ -1296,7 +1276,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* climate layer: the room glows in its temperature colour */
 .ctint { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease, background .7s ease;
   background: radial-gradient(120% 90% at 30% 20%, rgba(var(--tc), .26), rgba(var(--tc), .1) 55%, rgba(var(--tc), .04)); }
-.root[data-type="climate"] .room.tt .ctint, .root[data-show-climate] .room.tt .ctint { opacity: 1; }
+.root[data-type="climate"] .room.tt .ctint, .root[data-type="home"] .room.tt:not(.lit) .ctint, .root[data-show-climate] .room.tt .ctint { opacity: 1; }
 .root[data-type="climate"] .room.tt::after { box-shadow: inset 0 0 0 1px rgba(var(--tc), .55), inset 0 0 calc(22 * var(--u)) rgba(var(--tc), .1); }
 .root[data-type="climate"] .room.tt { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--tc), .1), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 
@@ -2127,11 +2107,6 @@ class GlassFloorplanCard extends HTMLElement {
     const M = this._M = buildModel(this._config, this._hass, { mobile: this._m });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
-    // the editor needs the plan: a card with nothing but departures gets a plain layer to show it
-    if (this._ev?.tab && !M.layers.some((l) => l.id === this._ev.tab) && M.layers.every((l) => VIEW_TYPES.includes(l.type))) {
-      M.layers.unshift({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
-      this._tab = 'light';
-    }
     if (!M.layers.some((l) => l.id === this._tab)) this._tab = M.layers[0].id;
     this._sel = this._sel.filter((k) => M.byRoom[k]);
     const S = M.stage, G = this._G = geo(S), D = M.D;
@@ -2202,7 +2177,7 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
@@ -2952,8 +2927,13 @@ class GlassFloorplanCard extends HTMLElement {
       el.classList.toggle('tt', tc.t != null);
       if (tc.t != null) el.style.setProperty('--tc', tempRgb(tc.t).join(','));
       let s = '';
+      const temp = tc.t != null ? `${fmt(tc.t, 1)}°` : '';
       if (L.type === 'vacuum') s = this._roomCleanLabel(k);
-      else if (L.type === 'climate') s = [tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
+      else if (L.type === 'home') {
+        // lights and climate together: "21.5° · 2 on"
+        const lit = this._roomEnts(k, L, 'light');
+        s = [temp, lit.length ? (onL.length ? t('nOn', onL.length) : t('off')) : ''].filter(Boolean).join(' · ');
+      } else if (L.type === 'climate') s = [tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
       else if (L.type === 'cover') s = this._roomCoverLabel(k, L);
       else if (L.type === 'light') {
         const lit = this._roomEnts(k, L, 'light');
@@ -2984,7 +2964,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (!this._gcard) return;
     const L = this._layer(), lit = this._M.ents.some((l) => l.kind === 'light' && isOn(this._st(l.entity)));
     const tint = L.type === 'vacuum' || VIEW_TYPES.includes(L.type) ? ['30, 52, 92', '20, 30, 58']
-      : L.type === 'climate' ? this._climTint()
+      : L.type === 'climate' || (L.type === 'home' && !lit) ? this._climTint()
         : L.type === 'cover' ? ['44, 54, 72', '28, 32, 44']
           : lit && L.kinds.has('light') ? ['112, 72, 54', '92, 52, 36'] : ['46, 46, 54', '30, 30, 36'];
     this._gcard.style.setProperty('--g1', tint[0]);
@@ -3000,7 +2980,7 @@ class GlassFloorplanCard extends HTMLElement {
       this._gapUpd = [];
       this._gcard.innerHTML = '';
       const v = L.type === 'vacuum' ? this._cleanGap(this._gapUpd) : L.type === 'climate' ? this._climateGap(L, this._gapUpd)
-        : L.type === 'cover' ? this._coverGap(L, this._gapUpd) : L.type === 'light' ? this._lightGap(L, this._gapUpd)
+        : L.type === 'cover' ? this._coverGap(L, this._gapUpd) : L.type === 'light' || L.type === 'home' ? this._lightGap(L, this._gapUpd)
           : VIEW_TYPES.includes(L.type) ? this._depGap() : this._customGap(L, this._gapUpd);
       this._gcard.append(v);
     }
@@ -3021,9 +3001,9 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   _lightGap(L, upd) {
-    const lights = this._ents(L, 'light');
-    const v = mk('div', 'gv', `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
-      <div class="gt"><b></b><span class="w"></span></div>
+    const lights = this._ents(L, 'light'), clim = L.type === 'home' ? this._ents(L, 'climate') : [];
+    const v = mk('div', `gv${clim.length ? ' sub' : ''}`, `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
+      <div class="gt"><b></b><span class="w"></span></div>${clim.length ? '<div class="gs"></div>' : ''}
       <div class="segs">${lights.map((l) => `<i data-e="${esc(l.entity)}"></i>`).join('')}</div>
       <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button><button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button></div>`);
     const modes = v.querySelector('.modes');
@@ -3040,6 +3020,7 @@ class GlassFloorplanCard extends HTMLElement {
         seg.style.setProperty('--c', lightRgb(l, st).join(','));
       }
       v.querySelector('.off').disabled = !on.length;
+      if (clim.length) v.querySelector('.gs').textContent = this._climSummary(clim);
     });
     return v;
   }
@@ -3649,6 +3630,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     } else if (lights.length) {
       const n = lights.filter((l) => isOn(this._st(l.entity))).length;
       parts.push(n ? t('nOfLightsOn', n, lights.length) : lights.length === 1 ? t('lightOff') : t('allLightsOff'));
+      if (L.type === 'home' && clim.length) { const c = this._climateOf(clim.map((e) => e.entity)); if (c.t != null) parts.push(`${fmt(c.t, 1)}°`); }
     } else if (others.length) parts.push(this._roomCustomLabel(k, L));
     if (r.m2) parts.push(`${t('approx')} ${fmt(r.m2, 0)} m²`);
     return parts.filter(Boolean).join(' · ');
@@ -4221,6 +4203,19 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (c.t == null) return ['40, 50, 60', '26, 30, 38'];
     const rgb = tempRgb(c.t), mix = (k) => rgb.map((v) => Math.round(v * k + 26 * (1 - k))).join(', ');
     return [mix(0.32), mix(0.16)];
+  },
+
+  /* one line for the layer card of the combined layer: "Ø 21.4° · 48 % · 1 heating" */
+  _climSummary(ents) {
+    const c = this._climateOf(ents.map((e) => e.entity)), parts = [];
+    if (c.t != null) parts.push(`${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°`);
+    if (c.h != null) parts.push(`${Math.round(c.h)} %`);
+    const sts = ents.filter((e) => domainOf(e.entity) === 'climate').map((e) => this._hass.states[e.entity]);
+    const heating = sts.filter((st) => ['heating', 'preheating'].includes(this._climAction(st))).length;
+    const cooling = sts.filter((st) => this._climAction(st) === 'cooling').length;
+    if (heating) parts.push(t('nHeating', heating));
+    if (cooling) parts.push(t('nCooling', cooling));
+    return parts.join(' · ');
   },
 
   /* ---------------------------------------------------------------- Layer card: average inside, rooms as a heat strip */
@@ -7822,7 +7817,7 @@ svg.esel.ls path { fill: none; stroke: rgb(var(--blue)); stroke-width: 2; stroke
  * lamp opens its settings instead of switching it. Everything is stored in the card configuration. */
 const ED_GRID = 5;
 const ED_TOOLS = [
-  ['sketch', 'image'], ['rooms', 'plan'], ['furniture', 'sofa'], ['openings', 'window'], ['devices', 'bulb'], null, ['layers', 'layers'], ['tiles', 'widget'], ['settings', 'sliders'],
+  ['sketch', 'image'], ['rooms', 'plan'], ['furniture', 'sofa'], ['openings', 'window'], ['devices', 'bulb'], null, ['tiles', 'widget'], ['settings', 'sliders'],
 ];
 const OPEN_KINDS = { window: { key: 'windows', len: 100 }, door: { key: 'doors', len: 80 }, entrance: { key: 'entrance', len: 90 } };
 const NO_DEVICE_DOMAINS = ['sun', 'zone', 'person', 'update', 'tts', 'stt', 'conversation', 'todo', 'weather', 'tag', 'device_tracker', 'image', 'notify', 'ai_task', 'wake_word', 'assist_satellite', 'calendar', 'event', 'persistent_notification', 'group', 'counter', 'timer', 'schedule', 'input_text', 'input_datetime', 'date', 'time', 'datetime', 'text'];
@@ -9244,7 +9239,9 @@ class GfcEditor extends HTMLElement {
   _entKinds() { const h = this._hs() || {}; return this._c.entities.map((e) => ({ entity: e.entity, kind: kindOf(e.entity, h.states?.[e.entity]) })); }
   _layerIdOf(l, i) { return builtinType(l) || String(l.id || `layer_${slug(l.name) || i + 1}`); }
   _layerDefs() {
-    const list = this._c.layers?.length ? this._c.layers : (this._model()?.layers || []).map((L) => L.id), ek = this._entKinds();
+    // the card has one layer now: the built-in layers remain as the categories devices are picked from (with the
+    // extra devices an older configuration gave them); own layers and the departures are no longer offered
+    const list = [].concat(this._c.layers || []).filter((l) => { const ty = builtinType(l); return ty && !VIEW_TYPES.includes(ty); }), ek = this._entKinds();
     const out = list.map((l, i) => {
       const type = builtinType(l);
       // departures come from YAML and hold no devices
@@ -10073,9 +10070,6 @@ Object.assign(GfcEditor.prototype, {
       b.addEventListener('click', () => { this._layerSel = L.id; this._s = null; this._draw(); this._panel(); });
       chips.append(b);
     }
-    const add = mk('button', 'echip', `${icon('plus')}<span>${esc(t('ed_ownLayer'))}</span>`);
-    add.addEventListener('click', () => this._newLayer());
-    chips.append(add);
     I.append(chips);
   },
   _iconHtml(n) { return GlassFloorplanCard.prototype._iconHtml(n); },
@@ -10410,23 +10404,6 @@ Object.assign(GfcEditor.prototype, {
       const pw = this._entityOptions((id) => domainOf(id) === 'sensor' && h.states[id]?.attributes?.device_class === 'power', t('ed_estimate'));
       if (pw.length > 1) I.append(this._fieldEl(t('ed_powerSensor'), this._drop(pw, e.power, (v) => { if (v) e.power = v; else delete e.power; })));
     }
-    // own layers
-    const custom = this._layerDefs().filter((L) => L.type === 'custom');
-    if (custom.length) {
-      I.append(this._el(`<h3>${esc(t('ed_inLayers'))}</h3>`));
-      const chips = mk('div', 'echips');
-      for (const L of custom) {
-        const viaKind = L.kinds.includes(kind), on = viaKind || L.ents.includes(e.entity);
-        const b = mk('button', `echip chk${on ? ' act' : ''}`, `${this._iconHtml(L.icon)}<span>${esc(L.name)}</span>`);
-        if (viaKind) { b.disabled = true; b.title = t('ed_viaKind'); }
-        b.addEventListener('click', () => this._change(() => {
-          const raw = L.raw;
-          raw.entities = on ? (raw.entities || []).filter((x) => x !== e.entity) : [...(raw.entities || []), e.entity];
-        }, { keepSel: true }));
-        chips.append(b);
-      }
-      I.append(chips);
-    }
     this._actionsSection(I, e, e.entity, this._actDefault(e.entity));
     const row = mk('div', 'ebtns');
     row.append(this._delBtn(t('ed_removeFromLayers'), () => this._deleteSel()));
@@ -10592,6 +10569,8 @@ Object.assign(GfcEditor.prototype, {
       c.mobile = m;
     }))));
     I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
+    I.append(this._fieldEl(t('ed_background'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_bg_off')]], c.background === false ? 'off' : 'on', (v) => this._change(() => set('background', v === 'off' ? false : true, true)))));
+    I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
     I.append(this._el(`<p class="small">${esc(t('ed_modes_help'))}</p>`));
   },
@@ -10665,8 +10644,6 @@ function exampleConfig(lang = 'en') {
     vacuum: { entity: 'vacuum.roborock_s8', dock: [960, 536] },
     weather: 'weather.home',
     tiles: [{ id: 'energy', name: N('Energy', 'Energie'), icon: 'bolt', entities: ['sensor.home_power', { entity: 'sensor.energy_today', name: N('Today', 'Heute') }] }],
-    layers: ['light', 'climate', 'cover', 'vacuum',
-      { name: N('Night', 'Nacht'), icon: 'moon', show: ['light', 'cover'], entities: ['lock.front_door', 'binary_sensor.living_room_window', 'binary_sensor.kitchen_window', 'binary_sensor.front_door_contact', 'sensor.bedroom_window_handle', 'binary_sensor.hallway_motion', 'fan.bedroom_fan'] }, 'departures', 'departures_map'],
     // two made-up stops in a made-up town nearby: departures, vehicles and map come from the demo's simulator (demo/transit.js)
     departures: {
       api: 'https://transit.demo.invalid',
@@ -10883,9 +10860,9 @@ Object.assign(STR.en, {
   ed_onWin_notContact: 'Not a window or door contact – switch on to show it on the nearest window.',
   ed_onWin_device: 'Not a contact – switch on to show on the front door or the nearest window what it does.', ed_onWin_how_press: 'After it was pressed the door swings open in green for a minute. Tap the door for its details.',
   ed_onWin_how_lock: 'Open when the lock reports “open”.', ed_onWin_how_switch: 'Open while it is on (e.g. a window drive).', ed_onWin_how_cover: 'Open unless it is closed.', ed_onWin_noWin: 'No window in its room yet – draw one under “Windows & doors” and it shows there.',
-  ed_ownLayer: 'Own layer', ed_dev_lead: 'The devices of your areas are in their rooms already. Drag them to move, tap them for settings – and drag more from the list onto the plan.', ed_dev_lead0: 'Pick a layer, then drag devices onto the plan. Lamps, sensors and switches get the symbol you choose.',
+  ed_ownLayer: 'Own layer', ed_dev_lead: 'The devices of your areas are in their rooms already. Drag them to move, tap them for settings – and drag more from the list onto the plan.', ed_dev_lead0: 'Pick a category, then drag devices onto the plan. Lamps, sensors and switches get the symbol you choose.',
   ed_dev_noArea: (n) => `${n} ${pl(n, 'room', 'rooms')} without an area – their devices are still missing.`, ed_linkAreas: 'Link areas', ed_autoPlaced: (n) => `${n} ${pl(n, 'device', 'devices')} placed in their rooms`,
-  ed_next: (s) => `Next: ${s}`, ed_doneHint: 'Layers, tiles and settings are optional – everything works as it is.',
+  ed_next: (s) => `Next: ${s}`, ed_doneHint: 'Tiles and settings are optional – everything works as it is.',
   ed_search: 'Search devices …', ed_autoAll: (n) => `Place ${n} ${pl(n, 'device', 'devices')} automatically`, ed_noAreaGroup: 'Without area', ed_noMatch: 'Nothing found.', ed_noEntities: 'No matching devices in Home Assistant.',
   ed_customDevHint: (n) => `Devices you add here appear in the layer “${n}”.`, ed_showOnPlan: 'Show on the plan', ed_add: 'Place on the plan',
   ed_doorOpen: 'Door opener (button / lock)', ed_none: '— none —', ed_doorBell: 'Doorbell (event / sensor)', ed_doorPlace: 'Place the door button', ed_doorHelp: 'The door opens only after sliding all the way – never by accident.',
@@ -10904,6 +10881,7 @@ Object.assign(STR.en, {
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: phone layout below 700 px card width.', ed_rotate_phone: 'Turn the plan on phones',
+  ed_background: 'Background', ed_bg_on: 'Shown', ed_bg_off: 'None', ed_background_help: 'None: the card has no background of its own – the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
   ed_ha_empty: 'No floor plan yet. Open the editor and draw your home – a photo of your floor plan helps.',
@@ -10918,7 +10896,7 @@ Object.assign(STR.en, {
   ed_lightPreview: 'Show the lights', ed_light_on: 'On', ed_light_off: 'Off', ed_light_real: 'Real',
   ed_hint_layers: 'The layer bar of your card – tap a layer on the right to see it', ed_tiles_phone: 'On a phone the layer card sits below the plan and the layer bar at the bottom of the screen. Drag them – or any tile – into the plan: these places are only for the phone.',
   ed_byArea: 'By area', ed_byLabel: 'By label', ed_noLabelGroup: 'Without label', ed_foldAll: 'Fold all', ed_unfoldAll: 'Unfold all',
-  ed_removeFromLayers: 'Remove from all layers', ed_deleteLayer: 'Delete layer', ed_layerEditLead: 'What this layer shows: whole categories and single devices.',
+  ed_removeFromLayers: 'Remove from the plan', ed_deleteLayer: 'Delete layer', ed_layerEditLead: 'What this layer shows: whole categories and single devices.',
 });
 Object.assign(STR.de, {
   ed_selected: 'Ausgewählt', ed_ulAligned: 'Vorlage liegt genau unter dem importierten Plan', ed_importBad: 'In dieser Datei / diesem Text wurde kein Grundriss gefunden', ed_imported: (n) => `${n} ${pl(n, 'Raum', 'Räume')} importiert`, ed_importedLinked: (n, m) => `${n} ${pl(n, 'Raum', 'Räume')} importiert · ${m} mit Bereichen verknüpft`, ed_importReady: 'Grundriss bereit zum Import', ed_importSummary: (r, d, w, f) => `${r} ${pl(r, 'Raum', 'Räume')} · ${d} ${pl(d, 'Durchgang', 'Durchgänge')} · ${w} Fenster · ${f} Möbel`, ed_importReplaces: 'Ersetzt die bisher gezeichneten Räume – platzierte Geräte bleiben.', ed_importApply: 'Importieren', ed_scaleTitle: 'Größe prüfen', ed_scaleText: 'Die Größe wurde aus dem Bild geschätzt. Gib eine echte Länge ein, dann wird alles angepasst.', ed_scaleOk: 'Größe stimmt', ed_pastePlaceholder: 'Antwort oder Dateiinhalt von Claude hier einfügen …', ed_importRead: 'Einlesen', ed_importTitle: 'Grundriss-Datei importieren', ed_importSub: 'z. B. vom Claude-Skill – Datei oder eingefügter Text', ed_importFile: 'Datei wählen', ed_importPaste: 'Text einfügen', ed_export: 'Grundriss als Datei sichern', ed_roomList: 'Räume', ed_areasHead: 'Home-Assistant-Bereiche', ed_areasHelp: 'Ziehe einen Bereich auf seinen Raum – der Raum heißt dann wie der Bereich. Die Geräte kommen im Schritt „Geräte“ von selbst dazu.', ed_assigned: (r) => `„${r}“ verknüpft`, ed_areaDrag: 'Ziehe den Bereich auf einen Raum im Plan', ed_areaDropRoom: 'Den Bereich auf einen Raum ziehen', ed_areaIn: (r) => `Verknüpft mit ${r}`, ed_noAreaYet: 'noch kein Bereich', ed_matchByName: (n) => `${n} ${pl(n, 'Raum', 'Räume')} nach Namen verknüpfen`, ed_matched: (n) => `${n} ${pl(n, 'Raum', 'Räume')} nach Namen verknüpft`, ed_detectedAreas: (n, d) => `${n} ${pl(n, 'Raum', 'Räume')} und ${d} ${pl(d, 'Durchgang', 'Durchgänge')} erkannt – jetzt deine Bereiche auf die Räume ziehen`, ed_invert: 'Farben umkehren', ed_detect: 'Räume automatisch erkennen', ed_detectHelp: 'Klappt am besten mit sauberen Plänen – Ergebnis prüfen. Oder die Räume selbst nachzeichnen: „Weiter: Räume“.', ed_detectFail: 'Das Bild konnte nicht ausgewertet werden', ed_detectNone: 'Keine Räume gefunden – bitte von Hand zeichnen', ed_detectNothingNew: 'Keine neuen Räume gefunden', ed_detected: (n, d) => `${n} ${pl(n, 'Raum', 'Räume')} und ${d} ${pl(d, 'Durchgang', 'Durchgänge')} erkannt – jetzt benennen`, ed_title: 'Grundriss', ed_undo: 'Rückgängig', ed_redo: 'Wiederholen', ed_preview: 'Vorschau', ed_cancel: 'Abbrechen', ed_done: 'Fertig', ed_fit: 'Einpassen', ed_hidePanel: 'Werkzeuge ausblenden – so wie in Home Assistant', ed_showPanel: 'Werkzeuge einblenden',
@@ -10961,9 +10939,9 @@ Object.assign(STR.de, {
   ed_onWin_notContact: 'Kein Fenster- oder Türkontakt – einschalten, um ihn am nächsten Fenster zu zeigen.',
   ed_onWin_device: 'Kein Kontakt – einschalten, um an der Haustür bzw. am nächsten Fenster zu zeigen, was es tut.', ed_onWin_how_press: 'Nach dem Auslösen schwingt die Tür eine Minute lang grün auf. Die Tür antippen zeigt das Gerät.',
   ed_onWin_how_lock: 'Offen, wenn das Schloss „geöffnet“ meldet.', ed_onWin_how_switch: 'Offen, solange er an ist (z. B. ein Fensterantrieb).', ed_onWin_how_cover: 'Offen, außer wenn er geschlossen ist.', ed_onWin_noWin: 'In seinem Raum ist noch kein Fenster – zeichne eins unter „Fenster & Türen“, dann zeigt er sich dort.',
-  ed_ownLayer: 'Eigene Ebene', ed_dev_lead: 'Die Geräte deiner Bereiche stehen schon in ihren Räumen. Ziehen zum Verschieben, antippen für Einstellungen – weitere aus der Liste auf den Plan ziehen.', ed_dev_lead0: 'Ebene wählen, dann Geräte auf den Plan ziehen. Lampen, Sensoren und Schalter bekommen das Symbol, das du auswählst.',
+  ed_ownLayer: 'Eigene Ebene', ed_dev_lead: 'Die Geräte deiner Bereiche stehen schon in ihren Räumen. Ziehen zum Verschieben, antippen für Einstellungen – weitere aus der Liste auf den Plan ziehen.', ed_dev_lead0: 'Kategorie wählen, dann Geräte auf den Plan ziehen. Lampen, Sensoren und Schalter bekommen das Symbol, das du auswählst.',
   ed_dev_noArea: (n) => `${n} ${pl(n, 'Raum', 'Räume')} ohne Bereich – ihre Geräte fehlen noch.`, ed_linkAreas: 'Bereiche zuordnen', ed_autoPlaced: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} in ihre Räume gesetzt`,
-  ed_next: (s) => `Weiter: ${s}`, ed_doneHint: 'Ebenen, Kacheln und Optionen sind optional – es funktioniert schon so.',
+  ed_next: (s) => `Weiter: ${s}`, ed_doneHint: 'Kacheln und Optionen sind optional – es funktioniert schon so.',
   ed_search: 'Geräte suchen …', ed_autoAll: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} automatisch platzieren`, ed_noAreaGroup: 'Ohne Bereich', ed_noMatch: 'Nichts gefunden.', ed_noEntities: 'Keine passenden Geräte in Home Assistant.',
   ed_customDevHint: (n) => `Geräte, die du hier hinzufügst, erscheinen in der Ebene „${n}“.`, ed_showOnPlan: 'Im Plan zeigen', ed_add: 'Auf den Plan setzen',
   ed_doorOpen: 'Türöffner (Taste / Schloss)', ed_none: '— keiner —', ed_doorBell: 'Klingel (Ereignis / Sensor)', ed_doorPlace: 'Tür-Knopf platzieren', ed_doorHelp: 'Die Tür öffnet erst, wenn ganz durchgeschoben wurde – nie aus Versehen.',
@@ -10982,6 +10960,7 @@ Object.assign(STR.de, {
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: Handy-Ansicht unter 700 px Kartenbreite.', ed_rotate_phone: 'Plan am Handy drehen',
+  ed_background: 'Hintergrund', ed_bg_on: 'Anzeigen', ed_bg_off: 'Keiner', ed_background_help: 'Keiner: Die Karte hat keinen eigenen Hintergrund – das Dashboard scheint durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',
   ed_ha_empty: 'Noch kein Grundriss. Öffne den Editor und zeichne deine Wohnung – ein Foto deines Grundrisses hilft.',
@@ -10996,7 +10975,7 @@ Object.assign(STR.de, {
   ed_lightPreview: 'Licht anzeigen', ed_light_on: 'An', ed_light_off: 'Aus', ed_light_real: 'Echt',
   ed_hint_layers: 'Die Ebenen-Leiste deiner Karte – rechts eine Ebene antippen, um sie zu sehen', ed_tiles_phone: 'Am Handy liegt die Ebenen-Karte unter dem Plan und die Ebenen-Leiste unten am Bildschirm. Zieh sie – oder jede Kachel – in den Plan: diese Plätze gelten nur fürs Handy.',
   ed_byArea: 'Nach Bereich', ed_byLabel: 'Nach Label', ed_noLabelGroup: 'Ohne Label', ed_foldAll: 'Alle zuklappen', ed_unfoldAll: 'Alle aufklappen',
-  ed_removeFromLayers: 'Von allen Ebenen entfernen', ed_deleteLayer: 'Ebene löschen', ed_layerEditLead: 'Was diese Ebene zeigt: ganze Kategorien und einzelne Geräte.',
+  ed_removeFromLayers: 'Vom Plan entfernen', ed_deleteLayer: 'Ebene löschen', ed_layerEditLead: 'Was diese Ebene zeigt: ganze Kategorien und einzelne Geräte.',
 });
 
 /* ================================================================== Floor plan editor: find rooms in the template picture

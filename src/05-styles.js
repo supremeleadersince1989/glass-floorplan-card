@@ -34,6 +34,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .root[data-type="climate"] .bg .g5 { opacity: 1; }
 .root[data-type="climate"] .bg .g1, .root[data-type="climate"] .bg .g2 { opacity: calc(var(--warm) * .35); }
 .bg .dots { background-image: radial-gradient(circle, rgba(255, 255, 255, .08) .8px, rgba(255, 255, 255, 0) 1.25px); background-size: calc(27.6 * var(--u)) calc(27.6 * var(--u)); background-position: var(--dx, 0) var(--dy, 0); }
+/* background: false – no own background, the dashboard shows through (the glass blurs it) */
+.root.nobg { background: transparent; }
+.root.nobg .bg { display: none; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
@@ -128,7 +131,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* climate layer: the room glows in its temperature colour */
 .ctint { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease, background .7s ease;
   background: radial-gradient(120% 90% at 30% 20%, rgba(var(--tc), .26), rgba(var(--tc), .1) 55%, rgba(var(--tc), .04)); }
-.root[data-type="climate"] .room.tt .ctint, .root[data-show-climate] .room.tt .ctint { opacity: 1; }
+.root[data-type="climate"] .room.tt .ctint, .root[data-type="home"] .room.tt:not(.lit) .ctint, .root[data-show-climate] .room.tt .ctint { opacity: 1; }
 .root[data-type="climate"] .room.tt::after { box-shadow: inset 0 0 0 1px rgba(var(--tc), .55), inset 0 0 calc(22 * var(--u)) rgba(var(--tc), .1); }
 .root[data-type="climate"] .room.tt { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--tc), .1), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 
