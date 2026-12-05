@@ -423,7 +423,6 @@ const STYLES_T = `
 .root[data-type="departures_map"] .bg .g3 { opacity: .85; }
 /* the board's cool pool of light shows through the streets, as the plan floats on the card's light */
 .root[data-type="departures_map"] .bg .g6 { opacity: .8; }
-.root[data-type="departures_map"] .bg .dots { opacity: 0; }
 /* the layer bar over a map: the same glass, a little denser (the streets would show through) */
 .root[data-type="departures_map"] .tabs { background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05)), rgba(24, 25, 30, .74); }
 
@@ -578,7 +577,7 @@ const STYLES_T = `
 .m .tm-foot { flex-direction: column; align-items: flex-start; gap: 3px; font-size: 11px; }
 
 /* the next departures of a stop, opened from its chip: like a card of the board, the next three of each direction */
-.pop.tmp { width: min(600px, calc(100% - 48px)); }
+.pop.tmp { width: min(calc(600px * var(--pk)), calc(100% - 48px)); }
 .pop.tmp.tms { width: min(540px, calc(100% - 48px)); }
 .tm-pop { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 16px; margin-top: 14px; }
 .tm-pop hr { grid-column: 1 / -1; height: 1px; margin: 6px 0; border: 0; background: rgba(255, 255, 255, .08); }

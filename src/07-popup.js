@@ -40,14 +40,28 @@ Object.assign(GlassFloorplanCard.prototype, {
     const pop = this._pop;
     if (this._m) {
       const m = 8, bottom = m + (this._safeB || 0);
+      // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
+      this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
       pop.style.width = `${O.width - 2 * m}px`;
       pop.style.maxHeight = `${Math.max(260, O.height - bottom - 34)}px`;
       const w = pop.offsetWidth, h = pop.offsetHeight;
       return { l: m, t: O.height - bottom - h, w, h };
     }
-    pop.style.maxHeight = `${Math.max(240, O.height - 36)}px`;
+    // the pop-up scales with the space it opens in (the visible part of the card): larger on a big screen, smaller in a
+    // small window – and a little smaller still when its content would not fit the height otherwise (it scrolls only then)
+    const maxH = Math.max(240, O.height - 36);
+    pop.style.maxHeight = `${maxH}px`;
+    const k0 = clamp(Math.min(O.width / 1180, O.height / 840), 0.72, 2.2);
+    this._popScale(k0);
+    const need = pop.scrollHeight;
+    if (need > maxH + 1) this._popScale(clamp(k0 * (maxH / need), 0.72, k0));
     const w = pop.offsetWidth, h = pop.offsetHeight;
     return { l: Math.round((O.width - w) / 2), t: Math.round((O.height - h) / 2), w, h };
+  },
+  /* the pop-up's scale: its width and padding grow with it, its content is zoomed (laid out as at 100 %) */
+  _popScale(k) {
+    this._pk = k;
+    this._pop.style.setProperty('--pk', k.toFixed(4));
   },
 
   _srcRect(from, O, T) {
@@ -79,7 +93,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       // tiles: 4 as 2 × 2, otherwise up to 3 side by side
       content.querySelectorAll('.tiles').forEach((tl) => { const n = tl.querySelectorAll('.tile').length; tl.style.setProperty('--cols', n === 4 ? 2 : Math.min(3, Math.max(1, n))); });
     }
-    pop.append(content);
+    // the content sits in a zoomed box, so the whole pop-up can scale with the space it gets (07: _popTarget)
+    const zb = mk('div', 'pz');
+    zb.append(content);
+    pop.append(zb);
     this._upd.forEach((f) => f());
     const O = this._placeOverlay();
     wrap.classList.add('open', 'vis');
@@ -424,7 +441,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       const dy = sy - e.clientY;
       if (!moved && Math.abs(dy) > 5 && dimmable(st())) { moved = true; clearTimeout(holdT); tb.classList.remove('pressed'); tb.classList.add('drag'); }
       if (!moved) return;
-      v = clamp(Math.round(start + (dy / tb.clientHeight) * 100), 0, 100);
+      v = clamp(Math.round(start + (dy / (tb.getBoundingClientRect().height || 1)) * 100), 0, 100);
       show(v, v > 0);
       tv.textContent = v ? `${v} %` : t('off');
       if (Date.now() - sent > 320) { sent = Date.now(); this._setBri(l.entity, v); }
@@ -587,10 +604,12 @@ Object.assign(GlassFloorplanCard.prototype, {
     const pad = () => kb.offsetLeft;
     const maxX = () => slide.clientWidth - kb.offsetWidth - 2 * pad();
     const reset = () => { done = false; x = 0; slide.classList.remove('done', 'ok'); slide.style.setProperty('--x', '0px'); slide.style.setProperty('--p', '0'); kb.innerHTML = icon('chevR'); tx.textContent = label; };
-    kb.addEventListener('pointerdown', (e) => { if (done || e.button > 0) return; drag = true; sx = e.clientX - x; kb.setPointerCapture(e.pointerId); slide.classList.add('drag'); e.stopPropagation(); });
+    // pointer moves are screen pixels, the knob moves in the pixels of its (maybe zoomed) box
+    let z = 1;
+    kb.addEventListener('pointerdown', (e) => { if (done || e.button > 0) return; drag = true; z = slide.getBoundingClientRect().width / (slide.clientWidth || 1) || 1; sx = e.clientX - x * z; kb.setPointerCapture(e.pointerId); slide.classList.add('drag'); e.stopPropagation(); });
     kb.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      x = clamp(e.clientX - sx, 0, maxX());
+      x = clamp((e.clientX - sx) / z, 0, maxX());
       slide.style.setProperty('--x', `${x}px`);
       slide.style.setProperty('--p', (x / maxX()).toFixed(3));
     });

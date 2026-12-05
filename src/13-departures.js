@@ -43,10 +43,8 @@ const STYLES_D = `
 /* its own calm light: the warm glows of the rooms and the plan's dot grid recede */
 .root[data-type="departures"] .bg .g1, .root[data-type="departures"] .bg .g2 { opacity: calc(var(--warm) * .22); }
 .root[data-type="departures"] .bg .g3, .root[data-type="departures"] .bg .g6 { opacity: 1; }
-.root[data-type="departures"] .bg .dots { opacity: .4; }
 /* a cool pool of light behind the board – the glass needs something to frost */
 .bg .g6 { background: radial-gradient(55% 60% at 60% 36%, rgba(70, 88, 160, .2), rgba(70, 88, 160, 0) 70%), radial-gradient(40% 45% at 86% 86%, rgba(120, 70, 150, .11), rgba(120, 70, 150, 0) 70%); opacity: 0; }
-.bg .dots { transition: opacity 1.2s ease; }
 .root .room { transition: box-shadow .6s ease, background .5s ease, transform var(--sp-ms) var(--sp), opacity .4s ease; }
 .root .pas, .root .win.fd { transition: opacity .4s ease, background .4s, box-shadow .4s; }
 

@@ -968,6 +968,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
     I.append(this._fieldEl(t('ed_background'), this._segEl([['on', t('ed_bg_on')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], c.background === false ? 'off' : c.background === 'glass' ? 'glass' : 'on', (v) => this._change(() => set('background', { off: false, glass: 'glass' }[v] ?? true, true)))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
+    I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
     I.append(this._el(`<p class="small">${esc(t('ed_modes_help'))}</p>`));
   },

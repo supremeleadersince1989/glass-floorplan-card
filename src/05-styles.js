@@ -33,7 +33,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .bg .g5 { background: radial-gradient(60% 70% at 20% 10%, rgba(40, 90, 120, .34), rgba(30, 60, 90, 0) 70%), radial-gradient(60% 60% at 90% 90%, rgba(120, 70, 40, .26), rgba(80, 40, 20, 0) 70%); opacity: 0; }
 .root[data-type="climate"] .bg .g5 { opacity: 1; }
 .root[data-type="climate"] .bg .g1, .root[data-type="climate"] .bg .g2 { opacity: calc(var(--warm) * .35); }
-.bg .dots { background-image: radial-gradient(circle, rgba(255, 255, 255, .08) .8px, rgba(255, 255, 255, 0) 1.25px); background-size: calc(27.6 * var(--u)) calc(27.6 * var(--u)); background-position: var(--dx, 0) var(--dy, 0); }
 /* background: false – no own background, the dashboard shows through (the glass blurs it) */
 .root.nobg { background: transparent; }
 .root.nobg .bg { display: none; }
@@ -485,12 +484,14 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .pshell::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 60%; border-radius: inherit; pointer-events: none;
   background: radial-gradient(85% 75% at 22% 0%, rgba(255, 255, 255, .1), rgba(255, 255, 255, .03) 45%, rgba(255, 255, 255, 0) 72%); }
 .pop:focus { outline: none; }
-.pop { position: absolute; left: 0; top: 0; width: min(620px, calc(100% - 48px)); overflow: auto; overscroll-behavior: contain; border-radius: 32px;
-  padding: 26px 28px 26px; scrollbar-width: none; transform-origin: 50% 50%; }
+/* --pk: the pop-up's scale for the space it opens in (07: _popTarget) – width and padding grow with it, the content is zoomed */
+.pop { --pk: 1; position: absolute; left: 0; top: 0; width: min(calc(620px * var(--pk)), calc(100% - 48px)); overflow: auto; overscroll-behavior: contain; border-radius: 32px;
+  padding: calc(26px * var(--pk)) calc(28px * var(--pk)); scrollbar-width: none; transform-origin: 50% 50%; }
 .pop::-webkit-scrollbar { display: none; }
-.pop.wide { width: min(920px, calc(100% - 48px)); }
-.pop.narrow { width: min(440px, calc(100% - 48px)); }
-.pop.wxp { width: min(880px, calc(100% - 48px)); }
+.pop > .pz { zoom: var(--pk); }
+.pop.wide { width: min(calc(920px * var(--pk)), calc(100% - 48px)); }
+.pop.narrow { width: min(calc(440px * var(--pk)), calc(100% - 48px)); }
+.pop.wxp { width: min(calc(880px * var(--pk)), calc(100% - 48px)); }
 .ph { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .ph h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
 .ph p { margin: 5px 0 0; font-size: 14.5px; color: var(--t2); font-weight: 500; }

@@ -60,7 +60,7 @@ floors:                    # from the bottom up
 
 - What a floor does not set comes from the card: weather, own tiles, departures and modes are the same on every floor.
 - The floor plan editor draws every floor (see [step 8](#the-editor-step-by-step)). What a floor shares with the card's own plan, like the front door, it keeps sharing; a floor added in the editor starts with nothing of its own.
-- Where the slider goes is found like the other tiles. Place it yourself with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
+- The slider sits in the top left corner: in a free spot there, else just outside the plan's top left corner (left of it on a laptop, above it on a phone). Place it yourself with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
 
 ## Modes
 
@@ -188,7 +188,8 @@ tiles:                     # own tiles
     size: [1, 1]
 modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
-fit: screen                # screen (fill the visible height) | width
+fit: screen                # screen (fill the visible height) | width – the plan scales with the space it is given
+home_card: true            # false hides the layer card ("Home") on laptop and phone; widgets: { card: false } hides it in one view
 background: true           # glass: semi-transparent, blurred (suits glass themes like Liquid Glass) | false: none – the dashboard shows through
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
   card: { rect: [0, 660, 580, 900], size: small }     # the layer card: normal | small | mini; a bare [x1, y1, x2, y2] is fine too
