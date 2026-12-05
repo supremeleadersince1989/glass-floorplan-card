@@ -461,7 +461,9 @@ function placeWidgets(M, mobile) {
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
-  const needCard = !mobile || !!oc.rect || oc.place === 'plan';
+  // the layer card ("Home") can be switched off: `home_card: false` (both views) or `widgets: { card: false }` (one view)
+  M.showCard = M.cfg.home_card !== false && !oc.off;
+  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan');
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -530,7 +532,7 @@ function placeWidgets(M, mobile) {
   const nL = Math.max(1, M.layers.length), bu = mobile ? 86 : 64, bt = mobile ? 100 : 76;
   const BAR = du(M.wopt.barH ? { w: nL * bu + 12, h: bt } : { w: bt, h: nL * bu + 12 });
 
-  for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect) out[k] = opt(k).rect;
+  for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect && (k !== 'card' || M.showCard)) out[k] = opt(k).rect;
   if (ob.rect && M.layers.length > 1) out.bar = ob.rect;
   const needFloors = M.floors.length > 1 && !of.off;
   if (of.rect && needFloors) out.floors = of.rect;
@@ -606,6 +608,24 @@ function placeWidgets(M, mobile) {
       for (const k of Object.keys(out)) out[k] = before.out[k] ?? null;
     }
   }
+  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
+  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
+  const nF = M.floors.length, fu = mobile ? 64 : 56;
+  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
+  if (needFloors && !out.floors) {
+    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
+    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
+    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
+    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
+    M.fopt.corner = true;
+    if (c && near(c.i, c.j, c.w, c.h)) {
+      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
+      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
+      mark(c);
+    } else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
+    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
+  }
+
   // layer bar: upright in a free strip on the left, lying in one at the bottom
   if (needBar && !out.bar && !M.wopt.barH) {
     const c = find(BAR.w, BAR.h, (i, j, w, h) => -(i + w / 2) / nx * 3 + (i === 0 ? 2 : 0) - Math.abs((j + h / 2) / ny - 0.36));
@@ -630,27 +650,19 @@ function placeWidgets(M, mobile) {
     }
   }
 
-  // floor slider: upright in a free strip near the top left (lying near the top on a phone), else beside / above the plan
-  const nF = M.floors.length, fu = mobile ? 64 : 56;
-  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
-  if (needFloors && !out.floors) {
-    const c = find(FL.w, FL.h, M.fopt.h ? (i, j, w, h) => -(j / ny) * 3 - Math.abs((i + w / 2) / nx - 0.5) + (j === 0 ? 1 : 0)
-      : (i, j, w, h) => -(i / nx) * 3 + (i === 0 ? 2 : 0) - (j / ny) * 2);
-    if (c) {
-      const R = toRect(c), x1 = (R[0] + R[2] - FL.w) / 2, y1 = (R[1] + R[3] - FL.h) / 2;
-      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
-      mark(c);
-    } else if (M.fopt.h) { const cx = (B[0] + B[2]) / 2; out.floors = [cx - FL.w / 2, B[1] - FL.h, cx + FL.w / 2, B[1]]; }
-    else out.floors = [B[2], B[1], B[2] + FL.w, B[1] + FL.h];
-  }
-
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;
   // the layer bar next to the plan (desktop) or back at the bottom of the screen (phone)
   const left = tiles.filter((k) => !out[k]);
-  if (left.length || (!mobile && !out.card)) out.side = { tiles: left, card: !mobile && !out.card };
+  if (left.length || (!mobile && !out.card && M.showCard)) out.side = { tiles: left, card: !mobile && !out.card && M.showCard };
   if (needBar && !out.bar && !mobile) {
     if (M.wopt.barH) { const cx = (B[0] + B[2]) / 2; out.bar = [cx - BAR.w / 2, B[3], cx + BAR.w / 2, B[3] + BAR.h]; }
     else { const cy = B[1] + (B[3] - B[1]) * 0.36; out.bar = [B[0] - BAR.w, cy - BAR.h / 2, B[0], cy + BAR.h / 2]; }
+  }
+  // the floor slider keeps the top left corner: a layer bar in the same place moves down below it
+  const F = out.floors, Bb = out.bar;
+  if (F && Bb && !ob.rect && Bb[0] < F[2] && Bb[2] > F[0] && Bb[1] < F[3] + 13 * D && Bb[3] > F[1]) {
+    const dy = F[3] + 13 * D - Bb[1];
+    out.bar = [Bb[0], Bb[1] + dy, Bb[2], Bb[3] + dy];
   }
   return out;
 }

@@ -202,6 +202,11 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
+  /* the only card of a panel view: it fills the screen even where the plan is narrower than the screen is high */
+  _inPanel() {
+    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === 'hui-panel-view') return true;
+    return false;
+  }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -308,7 +313,7 @@ class GlassFloorplanCard extends HTMLElement {
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
   </defs></svg>
-  <div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i><i class="dots"></i></div>
+  <div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>
@@ -317,7 +322,7 @@ class GlassFloorplanCard extends HTMLElement {
       <div class="tip"></div>
     </div>
     ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
-    ${this._m && M.rooms.length && !Wd.card ? `<div class="gcard${cmp}"></div>` : ''}
+    ${this._m && M.rooms.length && !Wd.card && M.showCard ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
   ${M.dep ? '<div class="dview"></div>' : ''}
@@ -442,7 +447,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._m) { this._layoutMobile(W); return; }
     const S = this._M.stage, D = this._M.D, B = this._M.bbox, side = this._sideEl;
     const padX = clamp(Math.round(W * 0.02), 12, 34);
-    const sideW = side ? clamp(Math.round(W * 0.2), 220, 320) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
+    const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
@@ -451,11 +456,15 @@ class GlassFloorplanCard extends HTMLElement {
       padY = clamp(Math.round(avail * 0.018), 8, 22);
       pu = Math.min(pu, (avail - 2 * padY) / S.h);
     }
-    let u = clamp(pu * D, 0.4, 1.45);
+    // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
+    let u = clamp(pu * D, 0.25, 4);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const H = avail || Math.round(sh + 2 * padY);
+    // limited by the width (a dashboard column, a tall window): the card ends below the plan instead of leaving an empty
+    // band – a panel view (the card alone on the page) and the floor plan editor keep filling the screen
+    const fill = !!ev || this._inPanel();
+    const H = avail && fill ? avail : avail ? Math.min(avail, Math.round(sh + 2 * padY)) : Math.round(sh + 2 * padY);
     let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
@@ -467,7 +476,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (side) {
       const g = 13 * u, top = sy + (B[1] - S.y) * pu + g / 2, h = (B[3] - B[1]) * pu - g;
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
-      side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
+      side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 1.7).toFixed(4)}px`);
     }
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
@@ -475,9 +484,6 @@ class GlassFloorplanCard extends HTMLElement {
     s.setProperty('--sh', `${sh.toFixed(1)}px`);
     s.setProperty('--sx', `${sx}px`);
     s.setProperty('--sy', `${sy}px`);
-    // dot grid aligned with the floor plan
-    s.setProperty('--dx', `${(sx + (B[0] - S.x) * pu).toFixed(1)}px`);
-    s.setProperty('--dy', `${(sy + (B[1] - S.y) * pu).toFixed(1)}px`);
     this._u = u;
     this._pu = pu;
     this._lv = { S, pu, sx, sy, H };

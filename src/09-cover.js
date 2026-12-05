@@ -137,7 +137,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (!moved && Math.abs(dy) > 5 && canPos()) { moved = true; clearTimeout(holdT); tb.classList.remove('pressed'); tb.classList.add('drag'); }
       if (!moved) return;
       // dragging down lowers the shutter
-      v = clamp(Math.round(start - (dy / tb.clientHeight) * 100), 0, 100);
+      v = clamp(Math.round(start - (dy / (tb.getBoundingClientRect().height || 1)) * 100), 0, 100);
       show(v);
       tv.textContent = v >= 99 ? t('coverOpen') : v <= 1 ? t('coverClosed') : `${v} %`;
     });

@@ -159,7 +159,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
     if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
-    const u = Math.min(pu * D, 0.62);
+    const u = Math.min(pu * D, 0.9);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
@@ -171,8 +171,6 @@ Object.assign(GlassFloorplanCard.prototype, {
     s.setProperty('--sh', `${sh.toFixed(1)}px`);
     s.setProperty('--sx', `${sx}px`);
     s.setProperty('--sy', `${sy}px`);
-    s.setProperty('--dx', `${(sx + (B[0] - S.x) * pu).toFixed(1)}px`);
-    s.setProperty('--dy', `${(sy + (B[1] - S.y) * pu).toFixed(1)}px`);
     const g = 13 * u, l = sx + (B[0] - S.x) * pu + g / 2, w = (B[2] - B[0]) * pu - g;
     if (below) Object.assign(this._gcard.style, { left: `${l.toFixed(1)}px`, top: `${gTop}px`, width: `${w.toFixed(1)}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });

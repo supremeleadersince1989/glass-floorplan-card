@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Home card optional**: `home_card: false` hides the layer card ("Home") on laptop and phone (`widgets: { card: false }` hides it in one view). In the editor: *Tiles → Layer card → Show*, or *Settings*
+
+**Changed**
+- **Scales to the space it gets**: the plan grows on large screens (no more fixed upper size) and shrinks into narrow columns. Where the width limits it, the card now ends below the plan instead of leaving an empty band (a panel view keeps filling the screen)
+- **Pop-ups scale too**: room and device pop-ups grow with a large screen and shrink in a small window or column (a little more when their content would not fit the height); on a phone the sheet's content follows the screen width
+- **Floor slider in the top left corner** on laptop and phone
+- The dot grid behind the plan is gone
+
 ## 0.7.0
 
 **Breaking:** rooms are now defined by their corner points. `rect` and `cut` are gone – a room with only `rect` is no longer drawn. Draw the rooms again in the editor, or change `rect: [x1, y1, x2, y2]` to `points: [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]`. Floor plan files from the Claude skill need the updated skill.
