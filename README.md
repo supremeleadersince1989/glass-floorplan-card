@@ -64,7 +64,7 @@ You never write coordinates. Pick whatever you have at hand:
 | 📷 **A picture** of your floor plan (listing, photo, screenshot, hand sketch) | Add it in the editor and measure one wall. Then draw the rooms on it yourself, or click **Find rooms automatically** and rooms and doorways appear on their own. |
 | ✨ **A hard-to-read picture** (taken at an angle, busy, hand-drawn) | Send it to **Claude** with the floor plan skill: **[⬇ Download the skill](https://github.com/michael-schroeter/glass-floorplan-card/releases/latest/download/floorplan-setup-skill.zip)** ([how it works](docs/claude-skill.md)). You get a file back and import it with one click. |
 | 🏠 **Your Home Assistant areas** | One click creates a room for each area. Drag them where they are – the devices follow by themselves. |
-| ✏️ **Nothing but your memory** | Drag rectangles. Edges snap together, so the rooms line up like walls. |
+| ✏️ **Nothing but your memory** | Drag rectangles, then drag their corners and walls into shape – L, T, U or a notch. Edges snap together, so the rooms line up like walls. |
 
 <img src="docs/images/editor-start-2x.jpg" alt="The editor on an empty card: three ways to start – add a photo or sketch and draw the rooms on it or let them be found, import a floor plan file, or start from your Home Assistant areas" width="100%">
 

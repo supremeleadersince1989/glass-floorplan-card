@@ -532,7 +532,7 @@ class GfcEditor extends HTMLElement {
   _drawArea(cfg, scr, fix) {
     const F = this._f, r = this._cv.getBoundingClientRect(), rects = [[0, 0, scr.w, scr.h]];
     if (F && r.width) rects.push([-F.ox / F.k, -F.oy / F.k, (r.width - F.ox) / F.k, (r.height - F.oy) / F.k]);
-    const B = bboxOf([...(cfg.rooms || []).map((x) => normRect(x.rect)).filter(Boolean), ...(this._drawRect ? [this._drawRect] : []), ...(this._showUl() ? [this._c.underlay.rect] : [])]);
+    const B = bboxOf([...(cfg.rooms || []).map(roomBox).filter(Boolean), ...(this._drawRect ? [this._drawRect] : []), ...(this._showUl() ? [this._c.underlay.rect] : [])]);
     if (B) rects.push([fix.ox + B[0] * fix.pu, fix.oy + B[1] * fix.pu, fix.ox + B[2] * fix.pu, fix.oy + B[3] * fix.pu]);
     const U = bboxOf(rects), g = 400, m = 200;
     let [x1, y1, x2, y2] = [Math.floor((U[0] - m) / g) * g, Math.floor((U[1] - m) / g) * g, Math.ceil((U[2] + m) / g) * g, Math.ceil((U[3] + m) / g) * g];
@@ -590,22 +590,42 @@ class GfcEditor extends HTMLElement {
     return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   }
   _boxPx(R, raw) { return pxBox(this._rectS(R, raw)); }
-  /* an L-shaped room on the canvas, m plan units inside its walls: its box and its outline (points in the box) */
-  _shapePx(R, cut, m = 0) {
-    const pts = insetPoly(R, cut, m).map((p) => this.P(p[0], p[1])), q = bboxOf(pts.map((p) => [...p, ...p]));
+  /* a room's outline on the canvas, m plan units inside its walls: its box and its outline (points in the box) */
+  _shapePx(P, m = 0) {
+    const pts = insetPoly(P, m).map((p) => this.P(p[0], p[1])), q = bboxOf(pts.map((p) => [...p, ...p]));
     return { q, pts: pts.map((p) => [p[0] - q[0], p[1] - q[1]]) };
   }
-  /* a room's handle / outline: a rectangle, or an L cut to its shape with its outline drawn on top */
+  /* a room's handle / outline: a rectangle, or cut to its shape with its outline drawn on top */
   _roomBox(r, m, cls, attrs = '', inner = '') {
-    const [R, cut] = cfgShape(r);
-    if (!cut) return `<div class="${cls}"${attrs} style="${this._boxPx([R[0] + m, R[1] + m, R[2] - m, R[3] - m])}">${inner}</div>`;
-    const { q, pts } = this._shapePx(R, cut, m), d = `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z`;
+    const P = cfgShape(r);
+    if (!P) return '';
+    if (P.length === 4) { const R = polyBox(P); return `<div class="${cls}"${attrs} style="${this._boxPx([R[0] + m, R[1] + m, R[2] - m, R[3] - m])}">${inner}</div>`; }
+    const { q, pts } = this._shapePx(P, m), d = `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z`;
     return `<div class="${cls} ls"${attrs} style="${pxBox(q)};clip-path:path('${d}')"><svg class="eshp"><path d="${d}"/></svg>${inner}</div>`;
   }
-  /* the selection frame of an L-shaped room */
+  /* the selection frame of a room: its outline */
   _selShape(r, extra = '') {
-    const [R, cut] = cfgShape(r), { q, pts } = this._shapePx(R, cut);
+    const P = cfgShape(r);
+    if (!P) return '';
+    const { q, pts } = this._shapePx(P);
     return `<svg class="esel ls" style="${pxBox(q)}${extra}"><path d="M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z"/></svg>`;
+  }
+  /* the handles of a selected room: a bar along every wall (drag: move the wall, double-click: a new corner there) and a
+   * dot on every corner (drag: move it, double-click or Delete: remove it) */
+  _cornerHandles(r, sel) {
+    const P = r.points || [], n = P.length, th = 12;
+    let html = '';
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % n], s = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+      const A = this.P(a[0], a[1]), B = this.P(b[0], b[1]), lying = Math.abs(A[0] - B[0]) >= Math.abs(A[1] - B[1]);
+      html += `<i class="ewall ${lying ? 'h' : 'v'}" data-k="hd" data-h="w${i}" title="${esc(t('ed_wallHandle'))}" style="${this._segPx(s, th)}"></i>`;
+    });
+    P.forEach((p, i) => {
+      const a = P[(i + n - 1) % n], b = P[(i + 1) % n], mid = (a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]);
+      const [x, y] = this.P(p[0], p[1]);
+      html += `<i class="ehd ecorner${mid ? ' mid' : ''}${sel.c === i ? ' on' : ''}" data-k="hd" data-h="c${i}" title="${esc(t('ed_cornerHandle'))}" style="left:${x}px;top:${y}px"></i>`;
+    });
+    return html;
   }
   /* a line along a plan wall, drawn as a bar of thickness th */
   _segPx(s, th) {
@@ -740,16 +760,7 @@ class GfcEditor extends HTMLElement {
       return `<i class="esel" style="${this._boxPx(R, raw)}"></i>${list.map((k) => hd(Pp[k], k, cx, cy, '', raw)).join('')}`;
     };
     if (so && !sel.quiet) {
-      if (sel.t === 'room') {
-        const [R, cut] = cfgShape(so);
-        if (sel.fresh) html += cut ? this._selShape(so, ';opacity:.55') : `<i class="esel" style="${this._boxPx(so.rect)};opacity:.55"></i>`;
-        else if (!cut) html += rectHandles(so.rect);
-        else {
-          // an L: its outline, the handles of its rectangle and one in the inside corner (the size of the cut-out)
-          const q = this._rectS(R), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
-          html += this._selShape(so) + rectHandles(R).replace(/^<i class="esel"[^>]*><\/i>/, '') + hd(cutInner(R, cut), 'cut', cx, cy, ` title="${esc(t('ed_cutHandle'))}"`).replace('class="ehd ', 'class="ehd cut ');
-        }
-      }
+      if (sel.t === 'room') html += sel.fresh ? this._selShape(so, ';opacity:.55') : this._selShape(so) + this._cornerHandles(so, sel);
       else if (sel.t === 'furn') html += rectHandles(normFurn(so).r);
       // a tile in the plan can be resized; the layer bar has its own size, outside the plan only the place counts
       else if (sel.t === 'wid') html += sel.k !== 'bar' && card?._M?.widgets[sel.k] ? rectHandles(so, undefined, true) : `<i class="esel" style="${pxBox(this._widBox(sel.k))}"></i>`;
@@ -759,10 +770,15 @@ class GfcEditor extends HTMLElement {
         html += hd([s[0], s[1]], segH(s) ? 'w' : 'n', cx, cy, ' data-end="0"') + hd([s[2], s[3]], segH(s) ? 'e' : 's', cx, cy, ' data-end="1"');
       }
     } else if (so && sel.quiet && sel.t === 'furn') html += `<i class="esel" style="${this._boxPx(normFurn(so).r)}"></i>`;
-    else if (so && sel.quiet && sel.t === 'room') html += cfgShape(so)[1] ? this._selShape(so, ';opacity:.55') : `<i class="esel" style="${this._boxPx(so.rect)};opacity:.55"></i>`;
-    if (sel?.t === 'room' && so && !sel.fresh) {
-      const q = this._rectS(so.rect);
-      html += `<div class="edim" style="left:${(q[0] + q[2]) / 2}px;top:${q[1]}px">${fmt((so.rect[2] - so.rect[0]) / 100, 2)} × ${fmt((so.rect[3] - so.rect[1]) / 100, 2)} m</div>`;
+    else if (so && sel.quiet && sel.t === 'room') html += this._selShape(so, ';opacity:.55');
+    if (sel?.t === 'room' && so && !sel.fresh && roomBox(so)) {
+      // its size – while a wall or a corner is dragged: the length of the walls that change
+      const B = roomBox(so), q = this._rectS(B), lens = this._d?.mode === 'resize' && this._d.walls;
+      html += `<div class="edim" style="left:${(q[0] + q[2]) / 2}px;top:${q[1]}px">${fmt((B[2] - B[0]) / 100, 2)} × ${fmt((B[3] - B[1]) / 100, 2)} m</div>`;
+      if (lens) for (const w of this._wallsAround(so.points, lens)) {
+        const a = this.P(w[0], w[1]), b = this.P(w[2], w[3]), l = Math.hypot(w[2] - w[0], w[3] - w[1]);
+        if (l >= 20) html += `<div class="edim wl" style="left:${(a[0] + b[0]) / 2}px;top:${(a[1] + b[1]) / 2}px">${fmt(l / 100, 2)} m</div>`;
+      }
     }
     if (sel?.t === 'furn' && so) {
       const q = this._rectS(normFurn(so).r), R = normFurn(so).r, below = q[1] < 56;
@@ -794,6 +810,7 @@ class GfcEditor extends HTMLElement {
   _hint() {
     if (this._measure) return this._measure.b ? t('ed_hint_measure3') : this._measure.a ? t('ed_hint_measure2') : t('ed_hint_measure1');
     const tool = this._tool;
+    if (tool === 'rooms' && this._s?.t === 'room' && !this._s.fresh && !this._s.quiet) return t('ed_hint_corners');
     if (tool === 'rooms') return !this._c.rooms.length ? t('ed_hint_rooms0') : this._showUl() ? t('ed_hint_rooms') : t('ed_hint_roomsMove');
     if (tool === 'openings') return t(`ed_hint_open_${this._openKind}`);
     if (tool === 'furniture') return t('ed_hint_furniture');
@@ -820,15 +837,10 @@ class GfcEditor extends HTMLElement {
   }
 
   /* ---------------------------------------------------------------- snapping */
-  _snapV(v, axis, skip, tol) {
-    const c = this._c, cand = [];
-    c.rooms.forEach((r, i) => {
-      if (i === skip) return;
-      cand.push(axis === 'x' ? r.rect[0] : r.rect[1], axis === 'x' ? r.rect[2] : r.rect[3]);
-      // the inside corner of an L
-      const [R, cut] = cfgShape(r);
-      if (cut) cand.push(cutInner(R, cut)[axis === 'x' ? 0 : 1]);
-    });
+  /* a coordinate snaps to the corners of the other rooms (and to `own`: the room's own other corners), else to the grid */
+  _snapV(v, axis, skip, tol, own = []) {
+    const c = this._c, k = axis === 'x' ? 0 : 1, cand = own.map((p) => p[k]);
+    c.rooms.forEach((r, i) => { if (i !== skip) for (const p of r.points || []) cand.push(p[k]); });
     let best = null, bd = tol ?? 9 / this._z();
     for (const q of cand) { const d = Math.abs(q - v); if (d < bd) { bd = d; best = q; } }
     return best != null ? { v: best, guide: true } : { v: Math.round(v / ED_GRID) * ED_GRID, guide: false };
@@ -839,9 +851,9 @@ class GfcEditor extends HTMLElement {
     const tol = 16 / this._z();
     let best = null;
     this._c.rooms.forEach((r) => {
-      const [R, cut] = cfgShape(r);
-      if (!R) return;
-      for (const { s } of roomWalls(R, cut)) {
+      const P = cfgShape(r);
+      if (!P) return;
+      for (const { s } of roomWalls(P)) {
         const dist = segDist(s, p);
         if (dist < tol && (!best || dist < best.d)) best = { s, d: dist };
       }
@@ -892,7 +904,22 @@ class GfcEditor extends HTMLElement {
     const base = { sx: e.clientX, sy: e.clientY, p, moved: false, id: e.pointerId };
     if (e.button === 1 || this._space) { this._d = { ...base, mode: 'pan', f: { ...this._f } }; return; }
     if (this._measure) { this._d = { ...base, mode: 'measure' }; return; }
-    if (k === 'hd') { this._d = { ...base, mode: 'resize', h: el.dataset.h, end: el.dataset.end, orig: deep(this._selObj()) }; return; }
+    if (k === 'hd') {
+      const h = el.dataset.h;
+      if (this._s?.t === 'room' && /^[cw]\d/.test(h)) {
+        // a room's corner / wall: a second tap on the same one removes the corner / puts a new corner onto the wall
+        const last = this._lastHd, now = Date.now();
+        this._lastHd = { h, t: now, x: e.clientX, y: e.clientY };
+        if (last && last.h === h && now - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 14) {
+          this._lastHd = null;
+          if (h[0] === 'c') this._removeCorner(+h.slice(1)); else this._addCorner(+h.slice(1), p);
+          return;
+        }
+        this._s = { ...this._s, c: h[0] === 'c' ? +h.slice(1) : null };
+      }
+      this._d = { ...base, mode: 'resize', h, end: el.dataset.end, orig: deep(this._selObj()) };
+      return;
+    }
     // rooms tool over a template: dragging always draws a new room (also across others – tracing a plan); a selected
     // room moves, a short click on an unselected room selects it. Without a template dragging a room moves it.
     if (k === 'room' && this._tool === 'rooms' && this._showUl() && !(this._s?.t === 'room' && this._s.i === +el.dataset.i && !this._s.fresh)) {
@@ -904,11 +931,11 @@ class GfcEditor extends HTMLElement {
       const i = +el.dataset.i;
       // quietly while it is dragged around, a tap shows its settings
       this._select({ t: 'room', i, quiet: this._sameSel({ t: 'room', i }) ? !!this._s.quiet : true }, 'rooms');
-      const room = this._c.rooms[i], has = (pt) => cfgRoomHas(room, pt), walls = roomWalls(...cfgShape(room)).map((w) => w.s);
+      const room = this._c.rooms[i], has = (pt) => cfgRoomHas(room, pt), walls = roomWalls(cfgShape(room)).map((w) => w.s);
       // everything inside the room moves along with it
       const ents = this._c.entities.map((x, j) => (x.at && has(x.at) ? j : -1)).filter((j) => j >= 0);
       const onWall = (s) => { const q = normSeg(s); return q && walls.some((w) => (segH(q) ? w[1] === w[3] && q[1] === w[1] && q[0] >= w[0] - 1 && q[2] <= w[2] + 1 : w[0] === w[2] && q[0] === w[0] && q[1] >= w[1] - 1 && q[3] <= w[3] + 1)); };
-      const shared = (s) => this._c.rooms.some((o, j) => j !== i && segDist(o.rect, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
+      const shared = (s) => this._c.rooms.some((o, j) => j !== i && cfgShape(o) && wallDist(cfgShape(o), [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
       this._d = { ...base, mode: 'move-room', tap: true, i, orig: deep(this._c.rooms[i]), ents: ents.map((j) => [j, [...this._c.entities[j].at]]),
         hints: this._hints.filter((x) => has(x.at)).map((x) => [x, [...x.at]]),
         wins: this._c.windows.map((s, j) => (onWall(s) && !shared(normSeg(s)) ? [j, deep(s)] : null)).filter(Boolean),
@@ -1015,14 +1042,13 @@ class GfcEditor extends HTMLElement {
       this._drawRect = normRect([d.a[0], d.a[1], sx.v, sy.v]) || [d.a[0], d.a[1], d.a[0] + 1, d.a[1] + 1];
       this._guides = { x: [d.a[0], sx.v].filter((x, i) => i === 0 ? this._snapV(d.a[0], 'x').guide : sx.guide), y: [d.a[1], sy.v].filter((y, i) => i === 0 ? this._snapV(d.a[1], 'y').guide : sy.guide) };
     } else if (d.mode === 'move-room') {
-      const o = d.orig.rect, w = o[2] - o[0], h = o[3] - o[1];
+      const o = roomBox(d.orig), w = o[2] - o[0], h = o[3] - o[1];
       const L = this._snapV(o[0] + dx, 'x', d.i), Rr = this._snapV(o[2] + dx, 'x', d.i);
       const T = this._snapV(o[1] + dy, 'y', d.i), B = this._snapV(o[3] + dy, 'y', d.i);
       const nx = L.guide || !Rr.guide ? L.v : Rr.v - w, ny = T.guide || !B.guide ? T.v : B.v - h;
       const ddx = nx - o[0], ddy = ny - o[1];
       const room = c.rooms[d.i];
-      room.rect = [nx, ny, nx + w, ny + h];
-      if (d.orig.cut) room.cut = shiftRect(d.orig.cut, ddx, ddy);
+      room.points = shiftPts(d.orig.points, ddx, ddy);
       room.furniture = (d.orig.furniture || []).map((f) => shiftFurn(f, ddx, ddy));
       for (const [j, at] of d.ents) c.entities[j].at = [r0(at[0] + ddx), r0(at[1] + ddy)];
       for (const [x, at] of d.hints) x.at = [r0(at[0] + ddx), r0(at[1] + ddy)];
@@ -1069,20 +1095,31 @@ class GfcEditor extends HTMLElement {
       this._setOpening(s, n);
       return;
     }
-    if (s.t === 'room' && h === 'cut') {
-      // the inside corner of an L: the cut-out reaches from its corner of the room to here
-      const [R, oc] = cfgShape(d.orig), k = cutCorner(R, oc), min = 30;
-      const sx = this._snapV(p[0], 'x', s.i), sy = this._snapV(p[1], 'y', s.i);
-      const ix = r0(clamp(sx.v, R[0] + min, R[2] - min)), iy = r0(clamp(sy.v, R[1] + min, R[3] - min));
-      c.rooms[s.i].cut = [k[1] === 'w' ? R[0] : ix, k[0] === 'n' ? R[1] : iy, k[1] === 'w' ? ix : R[2], k[0] === 'n' ? iy : R[3]];
+    if (s.t === 'room') {
+      // a corner or a wall of the room: it snaps to the other rooms' corners and to its own other corners
+      const P0 = d.orig.points, n = P0.length, i = +h.slice(1);
+      const own = (skip) => P0.filter((_, j) => !skip.includes(j));
+      let Q, sx = { guide: false }, sy = { guide: false };
+      if (h[0] === 'c') {
+        const nb = [(i + n - 1) % n, i, (i + 1) % n];
+        sx = this._snapV(p[0], 'x', s.i, undefined, own(nb)); sy = this._snapV(p[1], 'y', s.i, undefined, own(nb));
+        Q = dragCorner(P0, i, [r0(sx.v), r0(sy.v)]);
+        d.walls = [[r0(sx.v), r0(sy.v)]];
+      } else {
+        const j = (i + 1) % n, lying = P0[i][1] === P0[j][1], sv = this._snapV(lying ? p[1] : p[0], lying ? 'y' : 'x', s.i, undefined, own([i, j]));
+        if (lying) sy = sv; else sx = sv;
+        Q = moveWall(P0, i, r0(sv.v));
+        d.walls = [lying ? [P0[i][0], r0(sv.v)] : [r0(sv.v), P0[i][1]], lying ? [P0[j][0], r0(sv.v)] : [r0(sv.v), P0[j][1]]];
+      }
+      // an outline that crosses itself (or a wall shorter than 10 cm) is not taken: the room keeps its last good shape
+      if (Q && okPoly(Q)) c.rooms[s.i].points = tidyPoly(Q);
       this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] };
       return;
     }
-    const orig = s.t === 'room' ? d.orig.rect : s.t === 'furn' ? normFurn(d.orig).r : s.t === 'ul' ? d.orig.rect : d.orig;
+    const orig = s.t === 'furn' ? normFurn(d.orig).r : s.t === 'ul' ? d.orig.rect : d.orig;
     let [a, b, cc, dd] = orig;
     const min = s.t === 'furn' ? 10 : 40;
-    const sx = s.t === 'room' ? this._snapV(p[0], 'x', s.i) : { v: Math.round(p[0] / ED_GRID) * ED_GRID };
-    const sy = s.t === 'room' ? this._snapV(p[1], 'y', s.i) : { v: Math.round(p[1] / ED_GRID) * ED_GRID };
+    const sx = { v: Math.round(p[0] / ED_GRID) * ED_GRID }, sy = { v: Math.round(p[1] / ED_GRID) * ED_GRID };
     if (s.t === 'ul') {
       // keep the aspect ratio of the image
       const ar = (orig[3] - orig[1]) / (orig[2] - orig[0]);
@@ -1098,14 +1135,7 @@ class GfcEditor extends HTMLElement {
     if (h.includes('n')) b = Math.min(sy.v, dd - min);
     if (h.includes('s')) dd = Math.max(sy.v, b + min);
     const R = [a, b, cc, dd].map(r0);
-    if (s.t === 'room') {
-      const room = c.rooms[s.i], oc = cfgShape(d.orig)[1];
-      room.rect = R;
-      // an L keeps its cut-out in its corner
-      if (oc) { const k = moveCut(R, oc, cutCorner(orig, oc)); if (k) room.cut = k.map(r0); else delete room.cut; }
-      this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] };
-    }
-    else if (s.t === 'furn') setFurnRect(this._selObj(), R);
+    if (s.t === 'furn') setFurnRect(this._selObj(), R);
     else if (s.t === 'wid') this._widSet(s.k, { rect: R });
   }
 
@@ -1132,6 +1162,11 @@ class GfcEditor extends HTMLElement {
     }
     if (d.mode === 'pan' && !d.moved && d.deselect) { if (this._s) { this._s = null; this._panel(); } this._draw(); return; }
     if (d.moved && d.mode === 'move-furn') this._reparentFurn();
+    // the dragged corner stays selected (its number may have changed: a step was put in or a point went)
+    if (d.moved && d.mode === 'resize' && this._s?.t === 'room' && d.h[0] === 'c') {
+      const P = this._selObj()?.points || [], q = d.walls?.[0], j = q ? P.findIndex((p) => p[0] === q[0] && p[1] === q[1]) : -1;
+      this._s = { ...this._s, c: j >= 0 ? j : null };
+    }
     if (d.moved && d.mode === 'move-mk' && this._s?.t === 'ent') this._snapToWindow(this._selObj());
     if (d.moved) { this._draw(); this._panel(); }
   }
@@ -1162,7 +1197,11 @@ class GfcEditor extends HTMLElement {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) this._doRedo(); else this._doUndo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); this._doRedo(); return; }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && this._s) { e.preventDefault(); e.stopPropagation(); this._deleteSel(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && this._s) {
+      e.preventDefault(); e.stopPropagation();
+      if (this._s.t === 'room' && this._s.c != null) this._removeCorner(this._s.c); else this._deleteSel();
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -1174,7 +1213,7 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       if (s.t === 'room') {
         for (const x of this._hints) if (cfgRoomHas(o, x.at)) x.at = [x.at[0] + dx, x.at[1] + dy];
-        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; if (o.cut) o.cut = shiftRect(o.cut, dx, dy); o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
+        o.points = shiftPts(o.points, dx, dy); o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
       }
       else if (s.t === 'furn') setFurnRect(o, normFurn(o).r.map((v, i) => v + (i % 2 ? dy : dx)));
       else if (s.t === 'open') this._setOpening(s, shiftSeg(normSeg(o), dx, dy));
@@ -1189,11 +1228,40 @@ class GfcEditor extends HTMLElement {
   _addRoom(R) {
     const n = this._c.rooms.length + 1;
     this._change(() => {
-      this._c.rooms.push({ id: this._uniqueRoomId(`room_${n}`), name: `${t('ed_room')} ${n}`, rect: R.map(r0), furniture: [] });
+      this._c.rooms.push({ id: this._uniqueRoomId(`room_${n}`), name: `${t('ed_room')} ${n}`, points: rectPts(R.map(r0)), furniture: [] });
       // a new room shows its handles only after a tap – so the next room can start right at its edge
       this._s = { t: 'room', i: this._c.rooms.length - 1, fresh: true };
     });
     requestAnimationFrame(() => { const inp = this._ins.querySelector('.einp'); inp?.focus(); inp?.select(); });
+  }
+  /* a new corner on wall i of the selected room, where it was tapped: drag one of the two halves to make a step */
+  _addCorner(i, p) {
+    const room = this._selObj(), P = room?.points;
+    if (!P) return;
+    const a = P[i], b = P[(i + 1) % P.length], lying = a[1] === b[1], lo = Math.min(lying ? a[0] : a[1], lying ? b[0] : b[1]), hi = Math.max(lying ? a[0] : a[1], lying ? b[0] : b[1]);
+    if (hi - lo < 40) { this._toast(t('ed_wallShort')); return; }
+    const v = r0(clamp(Math.round((lying ? p[0] : p[1]) / ED_GRID) * ED_GRID, lo + 20, hi - 20)), q = lying ? [v, a[1]] : [a[0], v];
+    this._change(() => { P.splice(i + 1, 0, q); this._s = { ...this._s, c: i + 1, quiet: false }; }, { keepSel: true });
+  }
+  /* removes corner i of the selected room: a point in the middle of a wall simply goes, a real corner takes its step with it
+   * (the two walls at it move onto the next corners – an L becomes a rectangle again) */
+  _removeCorner(i) {
+    const room = this._selObj(), P = room?.points;
+    if (!P) return;
+    const Q = removeCorner(P, i);
+    if (!Q || !okPoly(Q)) { this._toast(t('ed_cornerKeep')); return; }
+    this._change(() => { room.points = tidyPoly(Q); this._s = { ...this._s, c: null }; }, { keepSel: true });
+  }
+  /* the shape of the selected room within its bounding rectangle: rect | l | t | u, or turned by 90° */
+  _setShape(kind) {
+    const room = this._selObj(), P = cfgShape(room);
+    if (!P) return;
+    this._change(() => { room.points = kind === 'turn' ? turnShape(P) : shapePreset(kind, polyBox(P)); this._s = { ...this._s, c: null }; }, { keepSel: true });
+  }
+  /* the walls of P that end at one of the points (lengths shown while a corner / wall is dragged) */
+  _wallsAround(P, pts) {
+    const at = (p) => pts.some((q) => q[0] === p[0] && q[1] === p[1]);
+    return P.map((a, i) => [a, P[(i + 1) % P.length]]).filter(([a, b]) => at(a) || at(b)).map(([a, b]) => [a[0], a[1], b[0], b[1]]);
   }
   _uniqueRoomId(base) {
     let id = slug(base) || 'room', k = 2;
@@ -1213,11 +1281,11 @@ class GfcEditor extends HTMLElement {
     const def = FURN_KINDS[kind];
     const c = this._c;
     let ri = at ? c.rooms.findIndex((r) => cfgRoomHas(r, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
-    if (ri < 0 && at) ri = c.rooms.map((r, i) => [rectDist(r.rect, at), i]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? -1;
+    if (ri < 0 && at) ri = c.rooms.map((r, i) => [roomShapeDist(cfgShape(r), at), i]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? -1;
     if (ri < 0) ri = 0;
     const room = c.rooms[ri];
     if (!room) { this._toast(t('ed_needRoom')); return; }
-    const p = at || center(room.rect);
+    const p = at || roomMid(cfgShape(room));
     const x = Math.round((p[0] - def.w / 2) / ED_GRID) * ED_GRID, y = Math.round((p[1] - def.h / 2) / ED_GRID) * ED_GRID;
     this._change(() => {
       (room.furniture = room.furniture || []).push([x, y, x + def.w, y + def.h, kind]);
@@ -1256,8 +1324,8 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       if (s.t === 'furn') { const f = deep(o); setFurnRect(f, normFurn(f).r.map((v) => v + 20)); c.rooms[s.r].furniture.push(f); this._s = { t: 'furn', r: s.r, i: c.rooms[s.r].furniture.length - 1 }; }
       else if (s.t === 'room') {
-        const R = o.rect, w = R[2] - R[0];
-        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[2], R[1], R[2] + w, R[3]], ...(o.cut ? { cut: shiftRect(o.cut, w, 0) } : {}), furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
+        const R = roomBox(o), w = R[2] - R[0];
+        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, points: shiftPts(o.points, w, 0), furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
         this._s = { t: 'room', i: c.rooms.length - 1 };
       }
     });
@@ -1269,7 +1337,7 @@ class GfcEditor extends HTMLElement {
     const an = this._hs()?.areas?.[areaId]?.name;
     room.area = areaId;
     if (!an) return;
-    // a room in two parts (L-shaped: two rectangles) – the second part gets a number
+    // an area drawn as two rooms – the second one gets a number
     const n = this._c.rooms.filter((r) => r !== room && r.area === areaId).length;
     room.name = n ? `${an} ${n + 1}` : an;
   }
@@ -1347,7 +1415,7 @@ class GfcEditor extends HTMLElement {
       let ids = Object.keys(h.states).filter((id) => !have.has(id) && autoDevice(h, id) && this._areaOf(id) === a);
       if (ids.some((id) => domainOf(id) === 'climate')) ids = ids.filter((id) => domainOf(id) !== 'sensor');
       // an area in two rooms: free spots in the bigger one
-      if (ids.length) todo.push([c.rooms.filter((r) => r.area === a).sort((x, y) => rectArea(y.rect) - rectArea(x.rect)), ids.sort()]);
+      if (ids.length) todo.push([c.rooms.filter((r) => r.area === a).sort((x, y) => roomShapeArea(cfgShape(y)) - roomShapeArea(cfgShape(x))), ids.sort()]);
     }
     const contacts = this._contactSpots(areas, have);
     if (!todo.length && !contacts.length) return 0;
@@ -1466,8 +1534,7 @@ class GfcEditor extends HTMLElement {
     const c = this._c, area = this._areaOf(eid);
     let room = c.rooms.find((r) => r.area && r.area === area);
     if (!room && this._s?.t === 'room') room = c.rooms[this._s.i];
-    const R = room?.rect;
-    if (!R) {
+    if (!room) {
       const r = this._cv.getBoundingClientRect();
       return this._unP(r.width / 2, r.height / 2).map(r0);
     }
@@ -1611,7 +1678,7 @@ class GfcEditor extends HTMLElement {
         const dd = sc.getImageData(0, 0, 32, 32).data; let L = 0;
         for (let i = 0; i < dd.length; i += 4) L += 0.2126 * dd[i] + 0.7152 * dd[i + 1] + 0.0722 * dd[i + 2];
         const bright = L / 1024 > 150;
-        const B = this._c.rooms.length ? bboxOf(this._c.rooms.map((r) => r.rect)) : null;
+        const B = bboxOf(this._c.rooms.map(roomBox).filter(Boolean));
         const w = B ? B[2] - B[0] : 1200, h = (w * img.height) / img.width;
         // an imported plan already knows where its picture lies (image_rect): keep that if the proportions fit
         const old = !this._ulSrc && this._c.underlay?.rect, ar = img.height / img.width;
@@ -1651,12 +1718,12 @@ class GfcEditor extends HTMLElement {
 
 /* ---------------------------------------------------------------- helpers shared by editor and auto setup */
 function normEditorConfig(c) {
-  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => {
-    const R = normRect(r.rect).map(r0), cut = normCut(R, r.cut), o = { ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: R, furniture: Array.isArray(r.furniture) ? r.furniture : [] };
-    // an L-shaped room keeps its cut-out (normalised), a plain one has none
-    if (cut) o.cut = cut.map(r0); else delete o.cut;
-    return o;
-  });
+  // rooms by their corner points (rounded; points in the middle of a wall stay – they are where a wall can be moved in
+  // part); a room without a usable outline is dropped
+  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).map((r, i) => {
+    const P = normPoly(r?.points?.map?.((p) => (normPt(p) || []).map(r0)), true);
+    return P && { ...r, id: r.id || slug(r.name) || `room_${i + 1}`, points: P, furniture: Array.isArray(r.furniture) ? r.furniture : [] };
+  }).filter(Boolean);
   c.windows = (c.windows || []).map(normSeg).filter(Boolean);
   c.doors = (c.doors || []).map(normSeg).filter(Boolean);
   if (c.entrance) c.entrance = normSeg(c.entrance);
@@ -1680,9 +1747,7 @@ function cleanConfig(c0) {
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
   const floors = Array.isArray(c.floors) ? c.floors.filter((f) => f && typeof f === 'object') : [];
-  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (!r.cut) delete r.cut; }
-  // an L's cut-out right after its rectangle
-  if (Array.isArray(c.rooms)) c.rooms = c.rooms.map((r) => (r.cut ? Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === 'cut' ? [] : k === 'rect' ? [[k, v], ['cut', r.cut]] : [[k, v]]))) : r));
+  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
   for (const o of [c, ...floors]) if (o.underlay) { o.underlay = { ...o.underlay }; if (String(o.underlay.image || '').startsWith('data:')) delete o.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
@@ -1718,7 +1783,100 @@ function setFurnRect(f, R) {
   if (!f) return;
   if (Array.isArray(f)) { f[0] = r0(R[0]); f[1] = r0(R[1]); f[2] = r0(R[2]); f[3] = r0(R[3]); } else f.rect = R.map(r0);
 }
-const shiftRect = (q, dx, dy) => [r0(q[0] + dx), r0(q[1] + dy), r0(q[2] + dx), r0(q[3] + dy)];
+const shiftPts = (P, dx, dy) => P.map((p) => [r0(p[0] + dx), r0(p[1] + dy)]);
+
+/* the ready-made shapes in the room panel (and turning the shape) */
+const SHAPE_ICONS = { rect: 'M4 5h16v14H4z', l: 'M4 5h8v7h8v7H4z', t: 'M3 5h18v6h-6v8H9v-8H3z', u: 'M3 5h6v7h6V5h6v14H3z', turn: 'M19.5 13a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v5h-5' };
+/* ---------------------------------------------------------------- editing a room's corners
+ * The outline stays made of horizontal and vertical walls: moving a corner takes its two walls along, moving a wall
+ * stretches the walls at its ends. Where a neighbouring wall goes straight on (a corner in the middle of a wall), a step
+ * is put in – that is how a wall split by a new corner becomes an L, a notch or a bay. */
+const lyingAt = (a, b) => a[1] === b[1];
+/* points in a row that go straight on are kept (they are where a wall can be moved in part), repeated ones and dead
+ * ends (a wall that turns back on itself) go */
+function tidyPoly(P) {
+  let Q = P.map((p) => [...p]), changed = true;
+  while (changed && Q.length > 3) {
+    changed = false;
+    for (let i = 0; i < Q.length && Q.length > 3; i++) {
+      const a = Q[(i + Q.length - 1) % Q.length], p = Q[i], b = Q[(i + 1) % Q.length];
+      const dup = p[0] === b[0] && p[1] === b[1];
+      const line = (a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]);
+      const back = line && (a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1]) > 0;
+      if (dup || back) { Q.splice(i, 1); changed = true; i--; }
+    }
+  }
+  return Q;
+}
+/* a usable room: at least four corners, clockwise, walls of 10 cm or more that do not cross or touch each other */
+function okPoly(P) {
+  const T = tidyPoly(P);
+  if (T.some((a, i) => { const b = T[(i + 1) % T.length]; return a[0] !== b[0] && a[1] !== b[1]; })) return false;
+  const N = normPoly(T);
+  if (!N || polyArea2(T) <= 0) return false;
+  const W = roomWalls(N).map((w) => w.s), n = W.length;
+  if (W.some((s) => s[2] - s[0] + s[3] - s[1] < 10)) return false;
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (i === 0 && j === n - 1) continue;
+    const a = W[i], b = W[j];
+    if (a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]) return false;
+  }
+  return true;
+}
+/* corner i to [x, y]: its two walls go along (a corner in the middle of a wall only slides along that wall) */
+function dragCorner(P, i, [x, y]) {
+  const n = P.length, a = (i + n - 1) % n, b = (i + 1) % n, Q = P.map((p) => [...p]), hA = lyingAt(P[a], P[i]), hB = lyingAt(P[i], P[b]);
+  if (hA === hB) {
+    if (hA) Q[i][0] = clamp(x, Math.min(P[a][0], P[b][0]), Math.max(P[a][0], P[b][0]));
+    else Q[i][1] = clamp(y, Math.min(P[a][1], P[b][1]), Math.max(P[a][1], P[b][1]));
+    return Q;
+  }
+  Q[i] = [x, y];
+  const ins = [];
+  for (const [j, h, before] of [[a, hA, true], [b, hB, false]]) {
+    if (h) Q[j][1] = y; else Q[j][0] = x;
+    // the neighbour goes straight on beyond: a step keeps that wall where it was
+    const k = before ? (j + n - 1) % n : (j + 1) % n;
+    if (k !== i && (h ? P[k][1] === P[j][1] : P[k][0] === P[j][0])) ins.push([before ? j : j + 1, [...P[j]]]);
+  }
+  for (const [at, p] of ins.sort((u, v) => v[0] - u[0])) Q.splice(at, 0, p);
+  return Q;
+}
+/* wall i (from corner i to the next) to v: its y if it lies, its x if it stands */
+function moveWall(P, i, v) {
+  const n = P.length, j = (i + 1) % n, h = lyingAt(P[i], P[j]), Q = P.map((p) => [...p]), c = h ? 1 : 0;
+  Q[i][c] = v; Q[j][c] = v;
+  const ins = [];
+  const a = (i + n - 1) % n, b = (j + 1) % n;
+  if (P[a][c] === P[i][c] && a !== j) ins.push([i, [...P[i]]]);
+  if (P[b][c] === P[j][c] && b !== i) ins.push([j + 1, [...P[j]]]);
+  for (const [at, p] of ins.sort((u, w) => w[0] - u[0])) Q.splice(at, 0, p);
+  return Q;
+}
+/* without corner i: a point in the middle of a wall goes; a real corner is mirrored onto the far side of its two
+ * neighbours, which go – the step at that corner is gone (null when too little is left) */
+function removeCorner(P, i) {
+  const n = P.length, a = (i + n - 1) % n, b = (i + 1) % n;
+  if (n <= 4) return null;
+  const line = (P[a][0] === P[i][0] && P[i][0] === P[b][0]) || (P[a][1] === P[i][1] && P[i][1] === P[b][1]);
+  if (line) return P.filter((_, j) => j !== i);
+  const q = [P[a][0] + P[b][0] - P[i][0], P[a][1] + P[b][1] - P[i][1]];
+  const R = [...P.slice(a), ...P.slice(0, a)];
+  return [q, ...R.slice(3)].map((p) => [...p]);
+}
+/* ready-made shapes in a rectangle R */
+function shapePreset(kind, R) {
+  const [x0, y0, x1, y1] = R, mx = r0((x0 + x1) / 2), my = r0((y0 + y1) / 2), a = r0(x0 + (x1 - x0) / 3), b = r0(x0 + ((x1 - x0) * 2) / 3);
+  if (kind === 'l') return [[x0, y0], [mx, y0], [mx, my], [x1, my], [x1, y1], [x0, y1]];
+  if (kind === 't') return [[x0, y0], [x1, y0], [x1, my], [b, my], [b, y1], [a, y1], [a, my], [x0, my]];
+  if (kind === 'u') return [[x0, y0], [a, y0], [a, my], [b, my], [b, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return rectPts(R);
+}
+/* the shape turned by 90° clockwise, stretched back into the same rectangle */
+function turnShape(P) {
+  const [x0, y0, x1, y1] = polyBox(P), W = x1 - x0, H = y1 - y0;
+  return P.map(([x, y]) => [r0(x0 + (1 - (y - y0) / H) * W), r0(y0 + ((x - x0) / W) * H)]);
+}
 const shiftSeg = (s, dx, dy) => [r0(s[0] + dx), r0(s[1] + dy), r0(s[2] + dx), r0(s[3] + dy)];
 /* a new plan: the phone's own places of the tiles go too */
 function dropPhoneWidgets(c) {
@@ -1755,12 +1913,10 @@ const TYPICAL_FURN = {
   balcony: [['plant', 'br'], ['plant', 'bl'], ['chair', 'c']], garden: [['plant', 'br'], ['plant', 'bl']],
 };
 function typicalFurniture(room, kinds) {
-  const R = room.rect, W = R[2] - R[0], H = R[3] - R[1], m = 12, snap = (v) => Math.round(v / 5) * 5;
+  const P = cfgShape(room), R = polyBox(P), W = R[2] - R[0], H = R[3] - R[1], m = 12, snap = (v) => Math.round(v / 5) * 5;
   const lw = Math.min(170, W * 0.6), lh = Math.min(90, H * 0.35);
   const busy = [room.label === 'bottom' ? [R[0], R[3] - lh, R[0] + lw, R[3]] : [R[0], R[1], R[0] + lw, R[1] + lh]];
-  const cut = cfgShape(room)[1];
-  const free = (q) => q[0] >= R[0] + 5 && q[1] >= R[1] + 5 && q[2] <= R[2] - 5 && q[3] <= R[3] - 5
-    && !(cut && q[0] < cut[2] + 5 && q[2] > cut[0] - 5 && q[1] < cut[3] + 5 && q[3] > cut[1] - 5)
+  const free = (q) => rectInRoom(P, q, 5)
     && !busy.some((b) => q[0] < b[2] + 5 && q[2] > b[0] - 5 && q[1] < b[3] + 5 && q[3] > b[1] - 5);
   const spots = (where, w, h) => {
     const cx = (R[0] + R[2] - w) / 2, cy = (R[1] + R[3] - h) / 2;
@@ -1784,21 +1940,20 @@ function typicalFurniture(room, kinds) {
 /* the words of a name, for comparing device names ("Ceiling light" ↔ "light.living_ceiling") */
 const nameWords = (s) => slug(s).split('_').filter((w) => w.length > 2);
 
-/* a free spot in a room: grid positions away from the room name and from other markers */
-/* a free spot in a room ({ rect, cut } – or a rectangle) for a new device: away from the others and the room's name */
+/* a free spot in a room ({ points } – or a rectangle) for a new device: away from the others and the room's name */
 function freeSpot(room, taken) {
-  const [R, cut] = Array.isArray(room) ? [room, null] : cfgShape(room);
+  const P = Array.isArray(room) ? rectPts(room) : cfgShape(room), R = polyBox(P);
   const [a, b, c, d] = R, w = c - a, h = d - b, m = Math.min(70, w / 4, h / 4);
   let best = null;
   for (let iy = 0; iy < 6; iy++) for (let ix = 0; ix < 6; ix++) {
     const p = [a + m + ((w - 2 * m) * (ix + 0.5)) / 6, b + m + ((h - 2 * m) * (iy + 0.5)) / 6];
     if (p[0] < a + Math.min(170, w * 0.6) && p[1] < b + Math.min(90, h * 0.35)) continue;
-    if (cut && !inRoomShape(R, cut, p, -30)) continue;
+    if (!inRoomShape(P, p, -Math.min(30, m))) continue;
     const dist = Math.min(...taken.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9);
     const score = Math.min(dist, 140) - Math.hypot(p[0] - (a + c) / 2, p[1] - (b + d) / 2) * 0.15;
     if (!best || score > best.s) best = { p, s: score };
   }
-  return (best?.p || roomMid(R, cut)).map(r0);
+  return (best?.p || roomMid(P)).map(r0);
 }
 
 function guessLampIcon(eid, st) {

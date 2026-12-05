@@ -231,10 +231,10 @@ Object.assign(GfcEditor.prototype, {
     const add = auto.rooms.filter((r) => !have.has(r.area));
     if (!add.length) { this._toast(t('ed_areasDone')); return; }
     // new rooms go below what is already drawn
-    const B = this._c.rooms.length ? bboxOf(this._c.rooms.map((r) => r.rect)) : null;
-    const oy = B ? B[3] + 100 - Math.min(...add.map((r) => r.rect[1])) : 0, ox = B ? B[0] : 0;
+    const B = bboxOf(this._c.rooms.map(roomBox).filter(Boolean));
+    const oy = B ? B[3] + 100 - Math.min(...add.map((r) => roomBox(r)[1])) : 0, ox = B ? B[0] : 0;
     this._change(() => {
-      for (const r of add) this._c.rooms.push({ ...r, id: this._uniqueRoomId(r.id), rect: [r.rect[0] + ox, r.rect[1] + oy, r.rect[2] + ox, r.rect[3] + oy] });
+      for (const r of add) this._c.rooms.push({ ...r, id: this._uniqueRoomId(r.id), points: shiftPts(r.points, ox, oy) });
       this._tool = 'rooms';
     });
     this._fit(); this._draw();
@@ -251,7 +251,7 @@ Object.assign(GfcEditor.prototype, {
       I.append(this._el(`<h3>${esc(t('ed_roomList'))}</h3>`));
       const list = mk('div', 'elist');
       c.rooms.forEach((r, i) => {
-        const row = this._el(`<span class="ei">${icon('plan')}</span><div><b>${esc(r.name)}</b><small>${fmt((r.rect[2] - r.rect[0]) / 100, 1)} × ${fmt((r.rect[3] - r.rect[1]) / 100, 1)} m${r.area ? ` · ${esc(this._hs()?.areas?.[r.area]?.name || r.area)}` : ''}</small></div>`, 'erow');
+        const row = this._el(`<span class="ei">${icon('plan')}</span><div><b>${esc(r.name)}</b><small>${fmt(roomShapeArea(cfgShape(r) || rectPts([0, 0, 0, 0])) / 1e4, 1)} m²${r.area ? ` · ${esc(this._hs()?.areas?.[r.area]?.name || r.area)}` : ''}</small></div>`, 'erow');
         row.style.cursor = 'pointer';
         row.addEventListener('click', () => this._select({ t: 'room', i }));
         list.append(row);
@@ -329,22 +329,24 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
-    // L-shaped: a rectangle without one of its corners (the cut-out keeps its size, the handle in the inside corner sizes it)
-    const [R, cut] = cfgShape(r), k = cutCorner(R, cut);
-    I.append(this._fieldEl(t('ed_shape'), this._segEl([['rect', t('ed_shapeRect')], ['l', t('ed_shapeL')]], cut ? 'l' : 'rect', (v) => this._change(() => {
-      if (v === 'rect') delete r.cut;
-      else if (!cut) { const c = moveCut(R, [0, 0, (R[2] - R[0]) / 2, (R[3] - R[1]) / 2], 'ne'); if (c) r.cut = c.map(r0); }
-    }, { keepSel: true }))));
-    if (cut) {
-      I.append(this._fieldEl(t('ed_cutCorner'), this._segEl([['nw', '↖'], ['ne', '↗'], ['sw', '↙'], ['se', '↘']], k, (v) => this._change(() => { const c = moveCut(R, cut, v); if (c) r.cut = c.map(r0); }, { keepSel: true }))));
-      I.append(this._el(`<p class="small">${esc(t('ed_cutHelp'))}</p>`));
+    // the shape: its corners on the plan (drag a corner or a wall, double-click a wall for a new corner) or a ready-made
+    // one in the same rectangle, turned in steps of 90°
+    const P = cfgShape(r), R = polyBox(P), shapes = mk('div', 'eshapes');
+    for (const [k, d] of Object.entries(SHAPE_ICONS)) {
+      const b = mk('button', 'ebtn sm', `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`);
+      b.title = t(`ed_shape_${k}`);
+      b.setAttribute('aria-label', b.title);
+      b.addEventListener('click', () => this._setShape(k));
+      shapes.append(b);
     }
-    // a new size keeps an L's cut-out in its corner
-    const reshape = (n) => { r.rect = n; if (cut) { const c = moveCut(n, cut, k); if (c) r.cut = c.map(r0); else delete r.cut; } };
-    const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) reshape([R[0], R[1], r0(R[0] + v * 100), r.rect[3]]); }, { num: true, type: 'number', step: '0.05' });
-    const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) reshape([R[0], R[1], r.rect[2], r0(R[1] + v * 100)]); }, { num: true, type: 'number', step: '0.05' });
+    I.append(this._fieldEl(t('ed_shape'), shapes));
+    I.append(this._el(`<p class="small">${esc(t('ed_cornersHelp', P.length))}</p>`));
+    // a new width / depth stretches the whole outline from its left / top edge
+    const P0 = deep(r.points), stretch = (k, axis) => { if (k > 0) r.points = P0.map((p) => (axis ? [p[0], r0(R[1] + (p[1] - R[1]) * k)] : [r0(R[0] + (p[0] - R[0]) * k), p[1]])); };
+    const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) stretch((v * 100) / (R[2] - R[0]), 0); }, { num: true, type: 'number', step: '0.05' });
+    const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) stretch((v * 100) / (R[3] - R[1]), 1); }, { num: true, type: 'number', step: '0.05' });
     I.append(this._fieldEl(t('ed_width'), wI, true), this._fieldEl(t('ed_depth'), hI, true));
-    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt(roomShapeArea(R, cut) / 1e4, 1)))}</p>`));
+    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt(roomShapeArea(P) / 1e4, 1)))}</p>`));
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
@@ -697,7 +699,7 @@ Object.assign(GfcEditor.prototype, {
     if (c.door && !c.door.at) {
       const b = this._btn(`${icon('door')}<span>${esc(t('ed_doorPlace'))}</span>`, 'wide', () => this._change(() => {
         const hall = c.rooms.find((r) => /flur|hall|diele|entr|eingang/i.test(`${r.name} ${r.area || ''}`)) || c.rooms[0];
-        c.door.at = c.entrance ? (() => { const s = normSeg(c.entrance), m = center([s[0], s[1], s[2], s[3]]); const R = hall?.rect; return R ? [r0(clamp(m[0], R[0] + 40, R[2] - 40)), r0(clamp(m[1], R[1] + 40, R[3] - 40))] : m; })() : hall ? freeSpot(hall, []) : [0, 0];
+        c.door.at = c.entrance ? (() => { const s = normSeg(c.entrance), m = center([s[0], s[1], s[2], s[3]]); const R = hall && roomBox(hall); return R ? [r0(clamp(m[0], R[0] + 40, R[2] - 40)), r0(clamp(m[1], R[1] + 40, R[3] - 40))] : m; })() : hall ? freeSpot(hall, []) : [0, 0];
         this._s = { t: 'door' };
       }));
       b.style.marginTop = '12px';

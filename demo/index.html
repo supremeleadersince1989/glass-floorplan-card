@@ -113,7 +113,7 @@ function mount() {
 }
 function start() {
   config = P.get('blank') === '1' ? { type: 'custom:glass-floorplan-card', language: LANG } : GFC_EXAMPLE(LANG);
-  if (P.get('blank') !== '1') try { const saved = JSON.parse(localStorage.getItem(`gfc-demo-config-${LANG}`) || 'null'); if (saved && P.get('reset') !== '1') config = saved; } catch (e) { /* ignore */ }
+  if (P.get('blank') !== '1') try { const saved = JSON.parse(localStorage.getItem(`gfc-demo-config-2-${LANG}`) || 'null'); if (saved && P.get('reset') !== '1') config = saved; } catch (e) { /* ignore */ }
   if (P.get('floors') === '1' && P.get('blank') !== '1') config.floors = demoFloors();
   mount();
   document.getElementById('yaml').onclick = () => {
@@ -134,20 +134,20 @@ function demoFloors() {
   return [
     { id: 'basement', name: N('Basement', 'Keller'), short: N('B', 'KG'), ...other,
       rooms: [
-        { id: 'workshop', name: N('Workshop', 'Werkstatt'), area: 'workshop', rect: [0, 0, 580, 420], furniture: [[20, 20, 300, 90, 'counter'], [420, 20, 560, 56, 'shelf']] },
-        { id: 'laundry', name: N('Laundry', 'Waschküche'), area: 'laundry', rect: [580, 0, 940, 420], furniture: [[600, 20, 660, 80, 'washer'], [670, 20, 730, 80, 'washer'], [860, 20, 920, 80, 'sink']] },
-        { id: 'storage', name: N('Storage', 'Lager'), area: 'storage', rect: [0, 420, 580, 760], furniture: [[20, 440, 120, 740, 'shelf'], [460, 440, 560, 740, 'shelf']] },
-        { id: 'stairs', name: N('Stairs', 'Treppe'), rect: [580, 420, 940, 760], furniture: [[800, 460, 900, 720, 'stairs']] },
+        { id: 'workshop', name: N('Workshop', 'Werkstatt'), area: 'workshop', points: [[0, 0], [580, 0], [580, 420], [0, 420]], furniture: [[20, 20, 300, 90, 'counter'], [420, 20, 560, 56, 'shelf']] },
+        { id: 'laundry', name: N('Laundry', 'Waschküche'), area: 'laundry', points: [[580, 0], [940, 0], [940, 420], [580, 420]], furniture: [[600, 20, 660, 80, 'washer'], [670, 20, 730, 80, 'washer'], [860, 20, 920, 80, 'sink']] },
+        { id: 'storage', name: N('Storage', 'Lager'), area: 'storage', points: [[0, 420], [580, 420], [580, 760], [0, 760]], furniture: [[20, 440, 120, 740, 'shelf'], [460, 440, 560, 740, 'shelf']] },
+        { id: 'stairs', name: N('Stairs', 'Treppe'), points: [[580, 420], [940, 420], [940, 760], [580, 760]], furniture: [[800, 460, 900, 720, 'stairs']] },
       ],
       windows: [[120, 0, 460, 0], [680, 0, 840, 0]], doors: [[300, 420, 400, 420], [580, 200, 580, 300], [580, 560, 580, 660]],
       entities: [{ entity: 'light.workshop_ceiling', at: [290, 220], icon: 'ceiling' }, { entity: 'light.laundry_ceiling', at: [760, 220], icon: 'ceiling' }, { entity: 'light.storage_ceiling', at: [290, 600], icon: 'ceiling' }] },
     { id: 'ground', name: N('Ground floor', 'Erdgeschoss'), short: N('GF', 'EG'), default: true },
     { id: 'upper', name: N('Upper floor', 'Obergeschoss'), short: N('UF', 'OG'), ...other,
       rooms: [
-        { id: 'kids_room', name: N('Kids room', 'Kinderzimmer'), area: 'kids_room', rect: [0, 0, 520, 440], furniture: [[30, 30, 130, 230, 'bed_single'], [300, 360, 500, 420, 'wardrobe'], [180, 140, 380, 280, 'rug']] },
-        { id: 'studio', name: N('Studio', 'Atelier'), area: 'studio', rect: [520, 0, 1000, 440], furniture: [[560, 30, 760, 100, 'desk'], [640, 108, 686, 154, 'chair'], [800, 260, 980, 340, 'sofa'], [920, 30, 970, 80, 'plant']] },
-        { id: 'upstairs_bath', name: N('Bath', 'Bad'), area: 'upstairs_bath', rect: [0, 440, 400, 720], furniture: [[20, 620, 120, 700, 'shower'], [300, 460, 360, 506, 'sink'], [320, 640, 360, 702, 'toilet']] },
-        { id: 'landing', name: N('Landing', 'Galerie'), area: 'landing', rect: [400, 440, 1000, 720], furniture: [[860, 460, 960, 700, 'stairs']] },
+        { id: 'kids_room', name: N('Kids room', 'Kinderzimmer'), area: 'kids_room', points: [[0, 0], [520, 0], [520, 440], [0, 440]], furniture: [[30, 30, 130, 230, 'bed_single'], [300, 360, 500, 420, 'wardrobe'], [180, 140, 380, 280, 'rug']] },
+        { id: 'studio', name: N('Studio', 'Atelier'), area: 'studio', points: [[520, 0], [1000, 0], [1000, 440], [520, 440]], furniture: [[560, 30, 760, 100, 'desk'], [640, 108, 686, 154, 'chair'], [800, 260, 980, 340, 'sofa'], [920, 30, 970, 80, 'plant']] },
+        { id: 'upstairs_bath', name: N('Bath', 'Bad'), area: 'upstairs_bath', points: [[0, 440], [400, 440], [400, 720], [0, 720]], furniture: [[20, 620, 120, 700, 'shower'], [300, 460, 360, 506, 'sink'], [320, 640, 360, 702, 'toilet']] },
+        { id: 'landing', name: N('Landing', 'Galerie'), area: 'landing', points: [[400, 440], [1000, 440], [1000, 720], [400, 720]], furniture: [[860, 460, 960, 700, 'stairs']] },
       ],
       windows: [[100, 0, 420, 0], [620, 0, 900, 0], [1000, 100, 1000, 340], [0, 520, 0, 640]], doors: [[200, 440, 300, 440], [700, 440, 800, 440], [400, 560, 400, 660]],
       entities: [{ entity: 'light.kids_room_ceiling', at: [260, 200], icon: 'ceiling' }, { entity: 'light.kids_room_night', at: [150, 60], icon: 'lamp' },
@@ -157,7 +157,7 @@ function demoFloors() {
 function openEditor() {
   if (!window.GFC_OPEN_EDITOR) return;
   const r = document.getElementById('main').getBoundingClientRect();
-  window.GFC_OPEN_EDITOR({ config, hass: sim.hass, viewport: { w: Math.round(r.width), h: Math.round(innerHeight - r.top) }, onSave: (c) => { config = c; if (P.get('blank') !== '1') try { localStorage.setItem(`gfc-demo-config-${LANG}`, JSON.stringify(c)); } catch (e) { /* ignore */ } card.setConfig(c); } });
+  window.GFC_OPEN_EDITOR({ config, hass: sim.hass, viewport: { w: Math.round(r.width), h: Math.round(innerHeight - r.top) }, onSave: (c) => { config = c; if (P.get('blank') !== '1') try { localStorage.setItem(`gfc-demo-config-2-${LANG}`, JSON.stringify(c)); } catch (e) { /* ignore */ } card.setConfig(c); } });
 }
 const js = document.createElement('script');
 js.src = `../dist/glass-floorplan-card.js?t=${Date.now()}`;
