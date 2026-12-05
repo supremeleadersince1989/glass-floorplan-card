@@ -46,6 +46,17 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4)); backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4));
   box-shadow: inset 0 0 0 var(--ha-card-border-width, 1px) var(--ha-card-border-color, rgba(255, 255, 255, .1)); }
 .root.glassbg .bg { opacity: .55; }
+/* background: card (the default) – the card looks like the dashboard's other cards: a real ha-card behind the plan takes the
+ * theme's background, corners, rim, shadow and blur (also those a theme sets through card-mod); outside Home Assistant the
+ * same variables with Home Assistant's defaults. The plan's own colour wash stays faintly. */
+.root.cardbg { background: transparent; border-radius: var(--ha-card-border-radius, 12px); }
+.root.cardbg > .hcbg { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: block; margin: 0; }
+.root.cardbg > .hcbg:not(:defined) { border-radius: var(--ha-card-border-radius, 12px);
+  background: var(--ha-card-background, var(--card-background-color, #1c1c1e));
+  border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(255, 255, 255, .12)));
+  box-shadow: var(--ha-card-box-shadow, none);
+  -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none); }
+.root.cardbg .bg { opacity: .4; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }

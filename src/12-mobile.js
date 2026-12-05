@@ -148,13 +148,13 @@ Object.assign(GlassFloorplanCard.prototype, {
     const cs = this._safe ? getComputedStyle(this._safe) : null;
     this._safeB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
     const M = this._M, S = M.stage, D = M.D, B = M.bbox;
-    const pad = clamp(Math.round(W * 0.022), 6, 18);
+    const cp = this._cornerPad(), pad = Math.max(cp, clamp(Math.round(W * 0.022), 6, 18));
     const top = this.getBoundingClientRect().top + (window.scrollY || 0);
     const preview = this._inPreview();
-    const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
+    const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4;
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp), sy = Math.max(4, cp);
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;

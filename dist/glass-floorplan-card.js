@@ -1344,6 +1344,17 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4)); backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4));
   box-shadow: inset 0 0 0 var(--ha-card-border-width, 1px) var(--ha-card-border-color, rgba(255, 255, 255, .1)); }
 .root.glassbg .bg { opacity: .55; }
+/* background: card (the default) – the card looks like the dashboard's other cards: a real ha-card behind the plan takes the
+ * theme's background, corners, rim, shadow and blur (also those a theme sets through card-mod); outside Home Assistant the
+ * same variables with Home Assistant's defaults. The plan's own colour wash stays faintly. */
+.root.cardbg { background: transparent; border-radius: var(--ha-card-border-radius, 12px); }
+.root.cardbg > .hcbg { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: block; margin: 0; }
+.root.cardbg > .hcbg:not(:defined) { border-radius: var(--ha-card-border-radius, 12px);
+  background: var(--ha-card-background, var(--card-background-color, #1c1c1e));
+  border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(255, 255, 255, .12)));
+  box-shadow: var(--ha-card-box-shadow, none);
+  -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none); }
+.root.cardbg .bg { opacity: .4; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
@@ -2140,6 +2151,10 @@ function roomShape(R, P) {
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
 
+/* background: not set / card – like the dashboard's other cards (a real ha-card, styled by the theme) · true / dark – the
+ * card's own dark background · glass – a tinted, blurred pane · false – none */
+const bgMode = (b) => (b === false || b === 'none' ? 'off' : b === 'glass' ? 'glass' : b === true || b === 'dark' ? 'dark' : 'card');
+
 class GlassFloorplanCard extends HTMLElement {
   constructor() {
     super();
@@ -2261,6 +2276,11 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
+  /* inner padding that keeps a gap to the card's rounded corners (the theme's radius: the curve reaches about 0.3 × r in) */
+  _cornerPad() {
+    const r = this._root && !this._ev ? parseFloat(getComputedStyle(this._root).borderTopLeftRadius) || 0 : 0;
+    return r > 0 ? Math.round(0.3 * r + 10) : 0;
+  }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -2363,12 +2383,12 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : this._config.background === 'glass' ? ' glassbg' : ''}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
   </defs></svg>
-  <div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
+  ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>
@@ -2501,20 +2521,23 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._wantMobile(W) !== this._m && this._hass) { clearTimeout(this._rbT); this._rbT = setTimeout(() => this._rebuild(), 30); return; }
     if (this._m) { this._layoutMobile(W); return; }
     const S = this._M.stage, D = this._M.D, B = this._M.bbox, side = this._sideEl;
-    const padX = clamp(Math.round(W * 0.02), 12, 34);
+    // a gap to the card's rounded corners: nothing of the plan reaches into the curve
+    const cp = this._cornerPad();
+    const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
       const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
-      avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
-      padY = clamp(Math.round(avail * 0.018), 8, 22);
+      // a card with rounded corners ends a little above the screen's edge, so its bottom corners show like the other cards'
+      avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
+      padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
       pu = Math.min(pu, (avail - 2 * padY) / S.h);
     }
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     let u = clamp(pu * D, 0.25, 4);
     pu = u / D;
-    if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
+    if (!screen) padY = Math.max(cp, clamp(Math.round(14 * u), 8, 22));
     let sw = S.w * pu, sh = S.h * pu;
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
@@ -5506,13 +5529,13 @@ Object.assign(GlassFloorplanCard.prototype, {
     const cs = this._safe ? getComputedStyle(this._safe) : null;
     this._safeB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
     const M = this._M, S = M.stage, D = M.D, B = M.bbox;
-    const pad = clamp(Math.round(W * 0.022), 6, 18);
+    const cp = this._cornerPad(), pad = Math.max(cp, clamp(Math.round(W * 0.022), 6, 18));
     const top = this.getBoundingClientRect().top + (window.scrollY || 0);
     const preview = this._inPreview();
-    const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
+    const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4;
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp), sy = Math.max(4, cp);
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
@@ -11203,7 +11226,7 @@ Object.assign(GfcEditor.prototype, {
       c.mobile = m;
     }))));
     I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
-    I.append(this._fieldEl(t('ed_background'), this._segEl([['on', t('ed_bg_on')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], c.background === false ? 'off' : c.background === 'glass' ? 'glass' : 'on', (v) => this._change(() => set('background', { off: false, glass: 'glass' }[v] ?? true, true)))));
+    I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['dark', t('ed_bg_dark')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', { off: false, glass: 'glass', dark: 'dark' }[v] ?? 'card', 'card')))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
@@ -11520,7 +11543,7 @@ Object.assign(STR.en, {
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: phone layout below 700 px card width.', ed_rotate_phone: 'Turn the plan on phones',
-  ed_background: 'Background', ed_bg_on: 'Shown', ed_bg_glass: 'Glass', ed_bg_off: 'None', ed_background_help: 'Glass: a semi-transparent, blurred pane that suits glass themes like Liquid Glass. None: no background of its own. Either way the dashboard shows through.',
+  ed_background: 'Background', ed_bg_card: 'Like your cards', ed_bg_dark: 'Dark', ed_bg_on: 'Shown', ed_bg_glass: 'Glass', ed_bg_off: 'None', ed_background_help: 'Like your cards: the background, corners and rim of your theme’s cards. Dark: the card’s own dark background. Glass: a semi-transparent, blurred pane that suits glass themes like Liquid Glass. None: no background of its own. Either way the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
   ed_ha_empty: 'No floor plan yet. Open the editor and draw your home – a photo of your floor plan helps.',
@@ -11603,7 +11626,7 @@ Object.assign(STR.de, {
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: Handy-Ansicht unter 700 px Kartenbreite.', ed_rotate_phone: 'Plan am Handy drehen',
-  ed_background: 'Hintergrund', ed_bg_on: 'Anzeigen', ed_bg_glass: 'Glas', ed_bg_off: 'Keiner', ed_background_help: 'Glas: eine halbdurchsichtige, weichgezeichnete Fläche, passend zu Glas-Themes wie Liquid Glass. Keiner: gar kein eigener Hintergrund. In beiden Fällen scheint das Dashboard durch.',
+  ed_background: 'Hintergrund', ed_bg_card: 'Wie deine Karten', ed_bg_dark: 'Dunkel', ed_bg_on: 'Anzeigen', ed_bg_glass: 'Glas', ed_bg_off: 'Keiner', ed_background_help: 'Wie deine Karten: Hintergrund, Ecken und Rand der Karten deines Themes. Dunkel: der eigene dunkle Hintergrund der Karte. Glas: eine halbdurchsichtige, weichgezeichnete Fläche, passend zu Glas-Themes wie Liquid Glass. Keiner: gar kein eigener Hintergrund. In beiden Fällen scheint das Dashboard durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',
   ed_ha_empty: 'Noch kein Grundriss. Öffne den Editor und zeichne deine Wohnung – ein Foto deines Grundrisses hilft.',
