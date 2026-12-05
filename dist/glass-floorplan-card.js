@@ -844,6 +844,11 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
     // the column beside the plan (laptop) / the rows below it (phone) are kept on every floor
     if (!mobile && !M.widgets.side && all.some((x) => x.widgets.side)) M.widgets.side = { tiles: [], card: false };
     M.sideRowsAll = Math.max(...all.map(sideRows));
+    // the floor navigator's miniatures: every floor's rooms (lined up and turned like the plan) and the lamps in them
+    M.fminis = floors.map((f) => {
+      const X = all.find((x) => x.floor === f.i) || M;
+      return { i: f.i, rooms: X.rooms.map((r) => ({ id: r.id, pts: r.pts })), lights: X.ents.filter((e) => e.kind === 'light' && e.room) };
+    });
   }
   return M;
 }
@@ -1038,32 +1043,9 @@ function placeWidgets(M, mobile) {
     if (i2 > i1 && j2 > j1) mark({ i: i1, j: j1, w: i2 - i1, h: j2 - j1 });
   }
 
-  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
-  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
-  const nF = M.floors.length, fu = mobile ? 64 : 56;
-  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
-  if (needFloors && !out.floors) {
-    // placed first and in a spot that is free on every floor: it stays in the same place when another floor is shown
-    const own = occ.slice();
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-      if ((M.frameRooms || []).some((pts) => inRoomShape(pts, p))) occ[j * nx + i] = 1;
-    }
-    sums();
-    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
-    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
-    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
-    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
-    M.fopt.corner = true;
-    if (c && near(c.i, c.j, c.w, c.h)) {
-      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
-      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
-    }
-    occ.set(own); sums();
-    if (out.floors) mark(c);
-    else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
-    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
-  }
+  // the floor slider placed by hand stays a small slider in the plan; otherwise the floor navigator goes beside the plan
+  // (laptop: on the left, phone: above it – 16-floors) and takes no room in it
+  M.fnav = needFloors && !out.floors;
 
   // layer card: prefers the bottom right
   let cardC = null;
@@ -2397,6 +2379,7 @@ class GlassFloorplanCard extends HTMLElement {
       <div class="tip"></div>
     </div>
     ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
+    ${M.fnav ? this._floorNavHtml() : ''}
     ${this._m && M.rooms.length && !Wd.card && M.showCard ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
@@ -2414,6 +2397,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._stage = $('.stage');
     this._gcard = $('.gcard');
     this._sideEl = $('.side, .mside');
+    this._navEl = $('.floors.nav');
     this._dview = $('.dview');
     this._tview = $('.tview');
     this._shell = $('.pshell');
@@ -2502,6 +2486,7 @@ class GlassFloorplanCard extends HTMLElement {
     const M = this._M, ids = new Set(['sun.sun']);
     for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
+    for (const m of M.fminis || []) m.lights.forEach((l) => ids.add(l.entity));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
     M.indoor.forEach((i) => ids.add(i));
@@ -2525,15 +2510,19 @@ class GlassFloorplanCard extends HTMLElement {
     const cp = this._cornerPad();
     const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
-    let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
+    let avail = 0, padY;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
       const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
       // a card with rounded corners ends a little above the screen's edge, so its bottom corners show like the other cards'
       avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
-      pu = Math.min(pu, (avail - 2 * padY) / S.h);
     }
+    // the floor navigator: a column on the left of the plan, as large as the card allows (16-floors)
+    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0;
+    const NV = nav ? this._sizeNav(W, (avail || window.innerHeight * 0.8) - 2 * (padY || 16)) : { w: 0, h: 0 };
+    let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
+    if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     let u = clamp(pu * D, 0.25, 4);
     pu = u / D;
@@ -2542,7 +2531,9 @@ class GlassFloorplanCard extends HTMLElement {
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
     const H = avail || Math.round(sh + 2 * padY);
-    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
+    // navigator, plan and side column together in the middle of the card
+    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + NV.w + ngap, sy = Math.round((H - sh) / 2);
+    if (nav) Object.assign(nav.style, { left: `${sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -3010,6 +3001,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._updLights();
     this._updMarkers();
     this._updRooms();
+    this._updFloorNav();
     this._updAmbient();
     this._renderGap();
     this._updSide();
@@ -5535,7 +5527,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp), sy = Math.max(4, cp);
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
+    let sy = Math.max(4, cp);
+    // the floor navigator: a row above the plan, in the middle (16-floors)
+    if (this._navEl) {
+      const NV = this._sizeNav(W - 2 * pad, Infinity);
+      Object.assign(this._navEl.style, { left: `${Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
+      sy += NV.h + 10;
+    }
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
@@ -7775,6 +7774,22 @@ const STYLES_F = `
   transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
 .m .floors button { min-width: 44px; height: 40px; font-size: 14px; }
 .root.bare .floors { visibility: hidden !important; }
+/* the floor navigator: large, beside the plan (laptop: a column on the left, in the middle of the card's height; phone: a row
+ * above the plan) – every floor as a miniature of its plan with the lit rooms glowing like in the big one, next to its label */
+.floors.nav { transform: none; z-index: 6; gap: 6px; padding: 8px; border-radius: 26px; }
+.floors.nav button { width: auto; height: auto; min-width: 0; display: flex; align-items: center; gap: calc(var(--mw) * .12 + 4px);
+  padding: 8px calc(var(--fs) * .8) 8px 8px; border-radius: 18px; font-size: var(--fs); color: rgba(235, 235, 245, .55); }
+.floors.nav button.act { color: #fff; }
+.floors.nav button b { min-width: 1.6em; text-align: left; padding: 0; }
+.floors.nav .fknob { left: 8px; right: 8px; border-radius: 18px; background: rgba(255, 255, 255, .13);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 24px rgba(0, 0, 0, .28); }
+.floors.nav.h .fknob { top: 8px; bottom: 8px; left: 0; right: auto; }
+.floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
+.fmini { display: block; flex: none; width: var(--mw); height: var(--mh); overflow: visible; opacity: .7; transition: opacity .35s ease; }
+.floors.nav button.act .fmini, .floors.nav button:hover .fmini { opacity: 1; }
+.fmini polygon { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .34); stroke-width: 1.2px; vector-effect: non-scaling-stroke; stroke-linejoin: round;
+  transition: fill .8s ease, stroke .8s ease; }
+.fmini polygon.lit { fill: rgba(var(--lc), .5); stroke: rgba(var(--lc), .95); filter: drop-shadow(0 0 3px rgba(var(--lc), .75)); }
 `;
 
 Object.assign(STR.en, { floors: 'Floors' });
@@ -7795,6 +7810,45 @@ Object.assign(GlassFloorplanCard.prototype, {
     return `<div class="floors${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}" style="${M.fopt.corner ? `left:calc(${G.px(R[0])}% + var(--gap) / 2);top:calc(${G.py(R[1])}% + var(--gap) / 2);transform:none` : G.at(center(R))}"><i class="fknob"></i>
       ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}"><b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+
+  /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
+  _floorNavHtml() {
+    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor];
+    const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
+    const mini = (m) => `<svg class="fmini" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${(m?.rooms || []).map((r) => `<polygon data-r="${esc(r.id)}" points="${r.pts.map((p) => p.join(',')).join(' ')}"/>`).join('')}</svg>`;
+    return `<div class="floors nav${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+      aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
+      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(M.fminis?.find((x) => x.i === f.i))}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+  /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
+  _sizeNav(maxW, maxH) {
+    const el = this._navEl, B = this._M.bbox, n = this._M.floors.length, h = el.classList.contains('h');
+    const a = clamp((B[3] - B[1]) / Math.max(1, B[2] - B[0]), 0.4, 1.5);
+    let mw = h ? clamp(Math.round(maxW / n - 62), 40, 120) : clamp(Math.round(maxW * 0.08), 72, 180);
+    for (let k = 0; k < 10; k++) {
+      el.style.setProperty('--mw', `${mw}px`);
+      el.style.setProperty('--mh', `${Math.round(mw * a)}px`);
+      el.style.setProperty('--fs', `${clamp(Math.round(mw * (h ? 0.26 : 0.19)), 14, 28)}px`);
+      if (h ? el.offsetWidth <= maxW : el.offsetHeight <= maxH) break;
+      mw = Math.round(mw * 0.86);
+      if (mw < 28) break;
+    }
+    return { w: el.offsetWidth, h: el.offsetHeight };
+  },
+  /* the miniatures' rooms light up like the big plan's: the mixed colour of the lamps that are on */
+  _updFloorNav() {
+    const el = this._navEl;
+    if (!el) return;
+    for (const m of this._M.fminis || []) {
+      const svg = el.querySelector(`button[data-floor="${m.i}"] .fmini`);
+      if (!svg) continue;
+      for (const p of svg.querySelectorAll('polygon')) {
+        const on = m.lights.filter((l) => l.room === p.dataset.r && isOn(this._st(l.entity)));
+        p.classList.toggle('lit', on.length > 0);
+        if (on.length) p.style.setProperty('--lc', on.map((l) => lightRgb(l, this._st(l.entity))).reduce((a, c) => a.map((v, i) => v + c[i] / on.length), [0, 0, 0]).map(Math.round).join(','));
+      }
+    }
   },
 
   _wireFloors() {

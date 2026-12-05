@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- **Larger floor slider with miniatures**: the floor slider is now a large glass column on the left of the card, in the middle of its height (a row above the plan on a phone). Every floor shows a miniature of its plan next to its label, and its rooms light up in the colour of their lamps, like the big plan – on the floors not shown too. A slider placed by hand (`widgets: { floors: [...] }`) stays the small one inside the plan
+
 ## 0.12.0
 
 Nothing to change in your configuration, but the default look is new: the card now takes its background and corners from your theme's cards. `background: dark` (or an explicit `background: true`) keeps the old dark background.

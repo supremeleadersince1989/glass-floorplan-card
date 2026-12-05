@@ -413,6 +413,11 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
     // the column beside the plan (laptop) / the rows below it (phone) are kept on every floor
     if (!mobile && !M.widgets.side && all.some((x) => x.widgets.side)) M.widgets.side = { tiles: [], card: false };
     M.sideRowsAll = Math.max(...all.map(sideRows));
+    // the floor navigator's miniatures: every floor's rooms (lined up and turned like the plan) and the lamps in them
+    M.fminis = floors.map((f) => {
+      const X = all.find((x) => x.floor === f.i) || M;
+      return { i: f.i, rooms: X.rooms.map((r) => ({ id: r.id, pts: r.pts })), lights: X.ents.filter((e) => e.kind === 'light' && e.room) };
+    });
   }
   return M;
 }
@@ -607,32 +612,9 @@ function placeWidgets(M, mobile) {
     if (i2 > i1 && j2 > j1) mark({ i: i1, j: j1, w: i2 - i1, h: j2 - j1 });
   }
 
-  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
-  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
-  const nF = M.floors.length, fu = mobile ? 64 : 56;
-  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
-  if (needFloors && !out.floors) {
-    // placed first and in a spot that is free on every floor: it stays in the same place when another floor is shown
-    const own = occ.slice();
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-      if ((M.frameRooms || []).some((pts) => inRoomShape(pts, p))) occ[j * nx + i] = 1;
-    }
-    sums();
-    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
-    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
-    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
-    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
-    M.fopt.corner = true;
-    if (c && near(c.i, c.j, c.w, c.h)) {
-      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
-      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
-    }
-    occ.set(own); sums();
-    if (out.floors) mark(c);
-    else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
-    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
-  }
+  // the floor slider placed by hand stays a small slider in the plan; otherwise the floor navigator goes beside the plan
+  // (laptop: on the left, phone: above it – 16-floors) and takes no room in it
+  M.fnav = needFloors && !out.floors;
 
   // layer card: prefers the bottom right
   let cardC = null;

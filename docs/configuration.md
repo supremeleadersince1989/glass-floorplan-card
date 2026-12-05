@@ -29,7 +29,7 @@ A window or door contact shows **on its window**, not as a button: when the wind
 
 ## Floors
 
-A house with several storeys gets one card with a **floor slider** (set up in the floor plan editor, or in YAML): a glass bar with one stop per floor, the top floor on top (lying near the top of the plan on a phone). Tap a floor, drag the knob up or down, or use the arrow keys. Each viewer's choice is remembered like the layer. One floor is shown at a time.
+A house with several storeys gets one card with a **floor slider** (set up in the floor plan editor, or in YAML): a large glass column on the left of the card, in the middle of its height, with one stop per floor – the top floor on top, each a miniature of that floor's plan whose rooms light up with their lamps, next to its label. On a phone it is a row above the plan. Tap a floor, drag the knob up or down, or use the arrow keys. Each viewer's choice is remembered like the layer. One floor is shown at a time.
 
 ```yaml
 rooms: [...]               # the card's own plan – here the ground floor, drawn in the floor plan editor
@@ -62,7 +62,7 @@ floors:                    # from the bottom up
 - The floor plan editor draws every floor (see [step 8](#the-editor-step-by-step)). What a floor shares with the card's own plan, like the front door, it keeps sharing; a floor added in the editor starts with nothing of its own.
 - All floors share one frame – the box around the rooms of every floor, drawn on top of each other – so the card keeps its size and the plan its scale when you switch floors. When the Home card has no room in the plan on one floor, it sits beside the plan on every floor.
 - `floor_align` (a card key, not a floor key): where a smaller floor sits in that frame – `top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`. Not set: `center`; `none` keeps each floor where it is drawn. The corner is the plan's own (as drawn on a laptop): on a phone that turns the plan, it turns with it. In the editor: *Settings → Floors → Line up the floors* (the editor keeps drawing each floor where it is).
-- The slider sits in the top left corner, in the same place on every floor: in a spot there that is free on all floors, else just outside the plan's top left corner (left of it on a laptop, above it on a phone). Place it yourself with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
+- The slider stays in the same place on every floor, beside the plan (it takes no room in it). Placed yourself, it is the small slider without miniatures, inside the plan: place it with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
 
 ## Modes
 

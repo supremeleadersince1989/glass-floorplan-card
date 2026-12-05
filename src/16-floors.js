@@ -55,6 +55,22 @@ const STYLES_F = `
   transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
 .m .floors button { min-width: 44px; height: 40px; font-size: 14px; }
 .root.bare .floors { visibility: hidden !important; }
+/* the floor navigator: large, beside the plan (laptop: a column on the left, in the middle of the card's height; phone: a row
+ * above the plan) – every floor as a miniature of its plan with the lit rooms glowing like in the big one, next to its label */
+.floors.nav { transform: none; z-index: 6; gap: 6px; padding: 8px; border-radius: 26px; }
+.floors.nav button { width: auto; height: auto; min-width: 0; display: flex; align-items: center; gap: calc(var(--mw) * .12 + 4px);
+  padding: 8px calc(var(--fs) * .8) 8px 8px; border-radius: 18px; font-size: var(--fs); color: rgba(235, 235, 245, .55); }
+.floors.nav button.act { color: #fff; }
+.floors.nav button b { min-width: 1.6em; text-align: left; padding: 0; }
+.floors.nav .fknob { left: 8px; right: 8px; border-radius: 18px; background: rgba(255, 255, 255, .13);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 24px rgba(0, 0, 0, .28); }
+.floors.nav.h .fknob { top: 8px; bottom: 8px; left: 0; right: auto; }
+.floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
+.fmini { display: block; flex: none; width: var(--mw); height: var(--mh); overflow: visible; opacity: .7; transition: opacity .35s ease; }
+.floors.nav button.act .fmini, .floors.nav button:hover .fmini { opacity: 1; }
+.fmini polygon { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .34); stroke-width: 1.2px; vector-effect: non-scaling-stroke; stroke-linejoin: round;
+  transition: fill .8s ease, stroke .8s ease; }
+.fmini polygon.lit { fill: rgba(var(--lc), .5); stroke: rgba(var(--lc), .95); filter: drop-shadow(0 0 3px rgba(var(--lc), .75)); }
 `;
 
 Object.assign(STR.en, { floors: 'Floors' });
@@ -75,6 +91,45 @@ Object.assign(GlassFloorplanCard.prototype, {
     return `<div class="floors${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}" style="${M.fopt.corner ? `left:calc(${G.px(R[0])}% + var(--gap) / 2);top:calc(${G.py(R[1])}% + var(--gap) / 2);transform:none` : G.at(center(R))}"><i class="fknob"></i>
       ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}"><b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+
+  /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
+  _floorNavHtml() {
+    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor];
+    const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
+    const mini = (m) => `<svg class="fmini" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${(m?.rooms || []).map((r) => `<polygon data-r="${esc(r.id)}" points="${r.pts.map((p) => p.join(',')).join(' ')}"/>`).join('')}</svg>`;
+    return `<div class="floors nav${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+      aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
+      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(M.fminis?.find((x) => x.i === f.i))}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+  /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
+  _sizeNav(maxW, maxH) {
+    const el = this._navEl, B = this._M.bbox, n = this._M.floors.length, h = el.classList.contains('h');
+    const a = clamp((B[3] - B[1]) / Math.max(1, B[2] - B[0]), 0.4, 1.5);
+    let mw = h ? clamp(Math.round(maxW / n - 62), 40, 120) : clamp(Math.round(maxW * 0.08), 72, 180);
+    for (let k = 0; k < 10; k++) {
+      el.style.setProperty('--mw', `${mw}px`);
+      el.style.setProperty('--mh', `${Math.round(mw * a)}px`);
+      el.style.setProperty('--fs', `${clamp(Math.round(mw * (h ? 0.26 : 0.19)), 14, 28)}px`);
+      if (h ? el.offsetWidth <= maxW : el.offsetHeight <= maxH) break;
+      mw = Math.round(mw * 0.86);
+      if (mw < 28) break;
+    }
+    return { w: el.offsetWidth, h: el.offsetHeight };
+  },
+  /* the miniatures' rooms light up like the big plan's: the mixed colour of the lamps that are on */
+  _updFloorNav() {
+    const el = this._navEl;
+    if (!el) return;
+    for (const m of this._M.fminis || []) {
+      const svg = el.querySelector(`button[data-floor="${m.i}"] .fmini`);
+      if (!svg) continue;
+      for (const p of svg.querySelectorAll('polygon')) {
+        const on = m.lights.filter((l) => l.room === p.dataset.r && isOn(this._st(l.entity)));
+        p.classList.toggle('lit', on.length > 0);
+        if (on.length) p.style.setProperty('--lc', on.map((l) => lightRgb(l, this._st(l.entity))).reduce((a, c) => a.map((v, i) => v + c[i] / on.length), [0, 0, 0]).map(Math.round).join(','));
+      }
+    }
   },
 
   _wireFloors() {
