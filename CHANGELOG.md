@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
+
+Everything from v0.9.0 keeps working – nothing to change in your configuration.
 
 **New**
 - **Line up the floors**: `floor_align: top_left` (also `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`) puts a smaller floor at that corner of the frame shared by all floors, instead of where it is drawn. In the editor: *Settings → Floors → Line up the floors*
