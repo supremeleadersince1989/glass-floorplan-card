@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- **Editor**: a card with one floor showed only a small icon above the plan to add floors – it is now an *Add floor* button that adds one right away
+
 ## 0.6.0
 
 Everything from v0.5.0 keeps working – nothing to change in your configuration.

@@ -12329,8 +12329,9 @@ Object.assign(GfcEditor.prototype, {
     if (!el) return;
     const F = this._floorList();
     if (!F) {
-      el.innerHTML = this._tool === 'settings' ? '' : `<button class="add" title="${esc(t('ed_floorAdd'))}" aria-label="${esc(t('ed_floorAdd'))}">${icon('layers')}</button>`;
-      el.querySelector('.add')?.addEventListener('click', () => this._setTool('settings'));
+      // one floor so far: a plain, labelled button (an icon alone was easy to miss)
+      el.innerHTML = this._c.rooms.length ? `<button class="first">${icon('plus')}<span>${esc(t('ed_floorAdd'))}</span></button>` : '';
+      el.querySelector('.first')?.addEventListener('click', () => this._addFloor());
       return;
     }
     const cur = this._c.__fl;
