@@ -193,7 +193,7 @@ modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given
 home_card: true            # false hides the layer card ("Home") on laptop and phone; widgets: { card: false } hides it in one view
-background: true           # glass: semi-transparent, blurred (suits glass themes like Liquid Glass) | false: none – the dashboard shows through
+background: card           # card (default): like your theme's other cards – background, rounded corners, rim, blur | dark: the card's own dark background | glass: semi-transparent, blurred | false: none – the dashboard shows through
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
   card: { rect: [0, 660, 580, 900], size: small }     # the layer card: normal | small | mini; a bare [x1, y1, x2, y2] is fine too
   bar: { direction: horizontal }                      # the layer bar: vertical (default) | horizontal

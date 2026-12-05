@@ -83,6 +83,10 @@ function roomShape(R, P) {
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
 
+/* background: not set / card – like the dashboard's other cards (a real ha-card, styled by the theme) · true / dark – the
+ * card's own dark background · glass – a tinted, blurred pane · false – none */
+const bgMode = (b) => (b === false || b === 'none' ? 'off' : b === 'glass' ? 'glass' : b === true || b === 'dark' ? 'dark' : 'card');
+
 class GlassFloorplanCard extends HTMLElement {
   constructor() {
     super();
@@ -204,6 +208,11 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
+  /* inner padding that keeps a gap to the card's rounded corners (the theme's radius: the curve reaches about 0.3 × r in) */
+  _cornerPad() {
+    const r = this._root && !this._ev ? parseFloat(getComputedStyle(this._root).borderTopLeftRadius) || 0 : 0;
+    return r > 0 ? Math.round(0.3 * r + 10) : 0;
+  }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -306,12 +315,12 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : this._config.background === 'glass' ? ' glassbg' : ''}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
   </defs></svg>
-  <div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
+  ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>
@@ -444,20 +453,23 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._wantMobile(W) !== this._m && this._hass) { clearTimeout(this._rbT); this._rbT = setTimeout(() => this._rebuild(), 30); return; }
     if (this._m) { this._layoutMobile(W); return; }
     const S = this._M.stage, D = this._M.D, B = this._M.bbox, side = this._sideEl;
-    const padX = clamp(Math.round(W * 0.02), 12, 34);
+    // a gap to the card's rounded corners: nothing of the plan reaches into the curve
+    const cp = this._cornerPad();
+    const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
       const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
-      avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
-      padY = clamp(Math.round(avail * 0.018), 8, 22);
+      // a card with rounded corners ends a little above the screen's edge, so its bottom corners show like the other cards'
+      avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
+      padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
       pu = Math.min(pu, (avail - 2 * padY) / S.h);
     }
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     let u = clamp(pu * D, 0.25, 4);
     pu = u / D;
-    if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
+    if (!screen) padY = Math.max(cp, clamp(Math.round(14 * u), 8, 22));
     let sw = S.w * pu, sh = S.h * pu;
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height

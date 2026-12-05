@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- **Looks like your other cards**: by default the card now takes its background, rounded corners, rim, shadow and blur from your theme's cards (a real `ha-card` behind the plan, so themes that style cards through card-mod apply too). The plan keeps a gap to the rounded corners, and the card ends a little above the screen's bottom edge so its lower corners show. `background: dark` brings back the card's own dark background (before: the default, `true`); `glass` and `false` stay as they were. In the editor: *Settings → Background → Like your cards*
+
 ## 0.11.0
 
 Nothing to change in your configuration, but two defaults are new: a smaller floor now sits centred in the shared frame (`floor_align: none` keeps the old placement), and the card always takes its full height.
