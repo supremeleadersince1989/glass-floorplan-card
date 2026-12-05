@@ -31,6 +31,27 @@ function floorConfig(cfg, i) {
   return out;
 }
 
+/* A room's outline (walls upright or lying) moved `inset` inwards on every wall, with rounded corners of radius `rad` – as an
+ * SVG path. Each corner moves along both of its walls' inward normals; the radius is at most half of the shorter wall. */
+function roundedInset(P, inset, rad) {
+  if (!P || P.length < 3) return '';
+  const sgn = polyArea2(P) >= 0 ? 1 : -1, N = P.length;
+  const nrm = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [(-dy / l) * sgn, (dx / l) * sgn]; };
+  const Q = P.map((v, i) => {
+    const a = P[(i + N - 1) % N], b = P[(i + 1) % N], n1 = nrm(a, v), n2 = nrm(v, b);
+    return [v[0] + inset * (n1[0] + n2[0]), v[1] + inset * (n1[1] + n2[1])];
+  });
+  const f = (v) => +v.toFixed(1);
+  let d = '';
+  Q.forEach((v, i) => {
+    const a = Q[(i + N - 1) % N], b = Q[(i + 1) % N];
+    const la = Math.hypot(v[0] - a[0], v[1] - a[1]) || 1, lb = Math.hypot(b[0] - v[0], b[1] - v[1]) || 1, r = Math.min(rad, la / 2, lb / 2);
+    const p1 = [v[0] + ((a[0] - v[0]) / la) * r, v[1] + ((a[1] - v[1]) / la) * r], p2 = [v[0] + ((b[0] - v[0]) / lb) * r, v[1] + ((b[1] - v[1]) / lb) * r];
+    d += `${i ? 'L' : 'M'}${f(p1[0])} ${f(p1[1])}Q${f(v[0])} ${f(v[1])} ${f(p2[0])} ${f(p2[1])}`;
+  });
+  return `${d}Z`;
+}
+
 const STYLES_F = `
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
@@ -68,9 +89,17 @@ const STYLES_F = `
 .floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
 .fmini { display: block; flex: none; width: var(--mw); height: var(--mh); overflow: visible; opacity: .7; transition: opacity .35s ease; }
 .floors.nav button.act .fmini, .floors.nav button:hover .fmini { opacity: 1; }
-.fmini polygon { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .34); stroke-width: 1.2px; vector-effect: non-scaling-stroke; stroke-linejoin: round;
-  transition: fill .8s ease, stroke .8s ease; }
-.fmini polygon.lit { fill: rgba(var(--lc), .5); stroke: rgba(var(--lc), .95); filter: drop-shadow(0 0 3px rgba(var(--lc), .75)); }
+.fmini .mb { fill: rgba(22, 22, 28, .55); }
+.fmini .mrim { fill: none; stroke: rgba(255, 255, 255, .22); stroke-width: 1px; vector-effect: non-scaling-stroke; transition: stroke .6s ease; }
+.fmini .mroom.lit .mrim { stroke: rgba(var(--lc), .6); }
+.fmini .mroom.lit .mb { fill: rgba(28, 26, 24, .6); }
+/* the plan's lamp glow (.rgl i): the same gradient and brightness, at the lamp's reach */
+.fmini .mg { opacity: 0; transition: opacity .9s ease; }
+.fmini .mg.on { opacity: var(--o, 1); }
+.fmini radialGradient .s0 { stop-color: rgb(var(--c, 255, 214, 120)); stop-opacity: .74; }
+.fmini radialGradient .s1 { stop-color: rgb(var(--c, 255, 214, 120)); stop-opacity: .4; }
+.fmini radialGradient .s2 { stop-color: rgb(var(--c, 255, 214, 120)); stop-opacity: .14; }
+.fmini radialGradient .s3 { stop-color: rgb(var(--c, 255, 214, 120)); stop-opacity: 0; }
 `;
 
 Object.assign(STR.en, { floors: 'Floors' });
@@ -97,10 +126,12 @@ Object.assign(GlassFloorplanCard.prototype, {
   _floorNavHtml() {
     const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor];
     const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
-    const mini = (m) => `<svg class="fmini" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${(m?.rooms || []).map((r) => `<polygon data-r="${esc(r.id)}" points="${r.pts.map((p) => p.join(',')).join(' ')}"/>`).join('')}</svg>`;
+    // drawn when its size is known (_drawMinis): rooms with the plan's gaps and rounded corners, lamps with its glow
+    const mini = (f) => `<svg class="fmini" data-f="${f.i}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>`;
+    this._miniPx = null;
     return `<div class="floors nav${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
-      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(M.fminis?.find((x) => x.i === f.i))}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
+      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(f)}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
   },
   /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
   _sizeNav(maxW, maxH) {
@@ -115,19 +146,55 @@ Object.assign(GlassFloorplanCard.prototype, {
       mw = Math.round(mw * 0.86);
       if (mw < 28) break;
     }
+    this._drawMinis(mw, Math.round(mw * a));
     return { w: el.offsetWidth, h: el.offsetHeight };
   },
-  /* the miniatures' rooms light up like the big plan's: the mixed colour of the lamps that are on */
+  /* The miniatures drawn like the big plan, at their size: every room a glass tile with a gap to the next and rounded corners
+   * (a little larger than the plan's in proportion, so they still show at this size), every lamp with a position its glow –
+   * the plan's gradient, at its reach, cut off at the room's edge. Drawn again only when the size changes. */
+  _drawMinis(mw, mh) {
+    const el = this._navEl, M = this._M, B = M.bbox;
+    if (!el || this._miniPx === `${mw}x${mh}`) return;
+    this._miniPx = `${mw}x${mh}`;
+    const upx = 1 / Math.min(mw / (B[2] - B[0]), mh / (B[3] - B[1]));
+    const gap = clamp(mw / 34, 2, 4.5) * upx, rad = clamp(mw / 22, 3, 7) * upx;
+    const n = (v) => +v.toFixed(1);
+    for (const m of M.fminis || []) {
+      const svg = el.querySelector(`.fmini[data-f="${m.i}"]`);
+      if (!svg) continue;
+      const id = (k) => `gfm${m.i}${k}`;
+      let defs = '', body = '';
+      m.rooms.forEach((r, j) => {
+        const d = roundedInset(r.pts, gap / 2, rad);
+        if (!d) return;
+        defs += `<clipPath id="${id(`r${j}`)}"><path d="${d}"/></clipPath>`;
+        const glows = m.lights.filter((l) => l.room === r.id && l.at).map((l, k) => {
+          defs += `<radialGradient id="${id(`g${j}_${k}`)}" data-e="${esc(l.entity)}"><stop offset="0" class="s0"/><stop offset=".3" class="s1"/><stop offset=".66" class="s2"/><stop offset="1" class="s3"/></radialGradient>`;
+          return `<circle class="mg" data-e="${esc(l.entity)}" cx="${n(l.at[0])}" cy="${n(l.at[1])}" r="${n(l.reach || 200 * M.D)}" fill="url(#${id(`g${j}_${k}`)})"/>`;
+        }).join('');
+        body += `<g class="mroom" data-r="${esc(r.id)}"><path class="mb" d="${d}"/><g clip-path="url(#${id(`r${j}`)})">${glows}</g><path class="mrim" d="${d}"/></g>`;
+      });
+      svg.innerHTML = `<defs>${defs}</defs>${body}`;
+    }
+    this._updFloorNav();
+  },
+  /* the miniatures light up like the big plan: each lamp's glow in its colour and brightness, the rim of a lit room in the
+   * mixed colour of its lamps that are on */
   _updFloorNav() {
     const el = this._navEl;
     if (!el) return;
     for (const m of this._M.fminis || []) {
-      const svg = el.querySelector(`button[data-floor="${m.i}"] .fmini`);
+      const svg = el.querySelector(`.fmini[data-f="${m.i}"]`);
       if (!svg) continue;
-      for (const p of svg.querySelectorAll('polygon')) {
-        const on = m.lights.filter((l) => l.room === p.dataset.r && isOn(this._st(l.entity)));
-        p.classList.toggle('lit', on.length > 0);
-        if (on.length) p.style.setProperty('--lc', on.map((l) => lightRgb(l, this._st(l.entity))).reduce((a, c) => a.map((v, i) => v + c[i] / on.length), [0, 0, 0]).map(Math.round).join(','));
+      for (const l of m.lights) {
+        const st = this._st(l.entity), on = isOn(st), rgb = lightRgb(l, st).join(','), o = (0.5 + 0.5 * (dimmable(st) ? (on ? briPct(st) : 0) / 100 : 1)).toFixed(2);
+        for (const g of svg.querySelectorAll(`radialGradient[data-e="${CSS.escape(l.entity)}"]`)) g.style.setProperty('--c', rgb);
+        for (const c of svg.querySelectorAll(`.mg[data-e="${CSS.escape(l.entity)}"]`)) { c.classList.toggle('on', on); c.style.setProperty('--o', o); }
+      }
+      for (const g of svg.querySelectorAll('.mroom')) {
+        const on = m.lights.filter((l) => l.room === g.dataset.r && isOn(this._st(l.entity)));
+        g.classList.toggle('lit', on.length > 0);
+        if (on.length) g.style.setProperty('--lc', on.map((l) => lightRgb(l, this._st(l.entity))).reduce((a, c) => a.map((v, i) => v + c[i] / on.length), [0, 0, 0]).map(Math.round).join(','));
       }
     }
   },

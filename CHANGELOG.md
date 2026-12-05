@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- **Floor miniatures like the plan**: the rooms in the floor slider's miniatures are glass tiles with gaps between them and rounded corners, and every lamp shows the plan's glow – the same gradient, colour and brightness, at its reach, cut off at the room's edge. The rim of a lit room takes the colour of its lamps
+
 ## 0.13.0
 
 Everything from v0.12.0 keeps working – nothing to change in your configuration.
