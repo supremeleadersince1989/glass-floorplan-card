@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**New**
+- **Line up the floors**: `floor_align: top_left` (also `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`) puts a smaller floor at that corner of the frame shared by all floors, instead of where it is drawn. In the editor: *Settings → Floors → Line up the floors*
+
 **Changed**
 - **Room links from a list**: in the editor, *Link to the room's view* lists the views of all your dashboards (grouped by dashboard). *Own address …* still takes any dashboard path or web address. Without admin rights (Home Assistant does not list the dashboards then) it stays a text field
 

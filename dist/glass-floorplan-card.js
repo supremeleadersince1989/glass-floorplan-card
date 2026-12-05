@@ -745,6 +745,24 @@ function rotateModel(M, dir, frame) {
   M.rot = dir;
 }
 
+/* floor_align: where a smaller floor sits in the frame of all floors ([x, y]: −1 left / top, 0 middle, 1 right / bottom);
+ * not set: where it is drawn */
+const FLOOR_ALIGN = {
+  top_left: [-1, -1], top: [0, -1], top_right: [1, -1], left: [-1, 0], center: [0, 0], right: [1, 0],
+  bottom_left: [-1, 1], bottom: [0, 1], bottom_right: [1, 1],
+};
+/* moves every coordinate of the model (a floor lined up in the frame) */
+function moveModel(M, [dx, dy]) {
+  const P = ([x, y]) => [x + dx, y + dy], R = (r) => [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
+  for (const r of M.rooms) { r.pts = r.pts.map(P); r.r = R(r.r); for (const f of r.furn) f.r = R(f.r); }
+  M.windows = M.windows.map(R);
+  M.passages = M.passages.map(R);
+  if (M.entrance) M.entrance = R(M.entrance);
+  for (const e of M.ents) if (e.at) e.at = P(e.at);
+  if (M.door?.at) M.door.at = P(M.door.at);
+  if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
+}
+
 function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, sideCard = false } = {}) {
   cfg = cfg || {};
   const cfg0 = cfg;
@@ -752,9 +770,21 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
   const floors = floor == null ? [] : floorList(cfg);
   // the floors share one frame – the box around the rooms of all of them – so the card keeps its size and the floor
   // slider its place when another floor is shown
-  let frameRooms = null;
+  let frameRooms = null, shift = null;
   if (floors.length) {
-    frameRooms = floors.flatMap((f) => (floorConfig(cfg, f.i).rooms || []).map((r) => normPoly(r?.points)).filter(Boolean));
+    // `floor_align`: floors of different sizes line up at a corner (or the middle) of the frame instead of where they are drawn
+    const per = floors.map((f) => (floorConfig(cfg, f.i).rooms || []).map((r) => normPoly(r?.points)).filter(Boolean));
+    const al = FLOOR_ALIGN[cfg.floor_align], all = per.flat();
+    if (al && all.length) {
+      const F = polyBox(all.flat());
+      per.forEach((list, i) => {
+        if (!list.length) return;
+        const b = polyBox(list.flat()), d = [0, 1].map((k) => Math.round(al[k] < 0 ? F[k] - b[k] : al[k] > 0 ? F[k + 2] - b[k + 2] : (F[k] + F[k + 2] - b[k] - b[k + 2]) / 2));
+        per[i] = list.map((pts) => pts.map(([x, y]) => [x + d[0], y + d[1]]));
+        if (i === floor) shift = d;
+      });
+    }
+    frameRooms = per.flat();
     cfg = floorConfig(cfg, floor);
   }
   const st = (id) => hass?.states?.[id];
@@ -795,6 +825,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
 
+  if (shift && (shift[0] || shift[1])) moveModel(M, shift);
   const landscape = (() => { const B = M.frame || bboxOf(rooms.map((r) => r.r)); return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
   const mr = cfg.mobile?.rotate ?? 'auto';
   if (mobile && rooms.length) {
@@ -12680,6 +12711,8 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
+  ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this corner of the card on every floor. The editor keeps drawing each floor where it is.',
+  ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
 Object.assign(STR.de, {
   ed_floors: 'Etagen', ed_floorAdd: 'Etage hinzufügen', ed_floorsLead: 'Eine Karte für mehrere Stockwerke: die Karte zeigt einen Regler zum Wechseln. Der Editor zeichnet immer eine Etage – wähle sie über dem Plan.',
@@ -12688,6 +12721,8 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
+  ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt auf jeder Etage in dieser Ecke der Karte. Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
+  ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
 
 const EDITOR_FLOOR_STYLES = `
@@ -12847,6 +12882,11 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
     })));
+    // floors of different sizes: lined up at a corner of the card (or where they are drawn)
+    I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || '', (v) => {
+      if (v) c.floor_align = v; else delete c.floor_align;
+    })));
+    I.append(this._el(`<p class="small">${esc(t('ed_floorAlignHelp'))}</p>`));
     I.append(this._btn(`${icon('plus')}<span>${esc(t('ed_floorAdd'))}</span>`, 'wide sm', () => this._addFloor()));
   },
 });
