@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- **Room links from a list**: in the editor, *Link to the room's view* lists the views of all your dashboards (grouped by dashboard). *Own address …* still takes any dashboard path or web address. Without admin rights (Home Assistant does not list the dashboards then) it stays a text field
+
 ## 0.9.0
 
 Everything from v0.8.0 keeps working – nothing to change in your configuration.

@@ -132,7 +132,7 @@ rooms:
     area: living_room     # Home Assistant area id (vacuum, auto placement)
     points: [[0, 320], [580, 320], [580, 660], [0, 660]]    # corners in order around the room
     label: bottom         # room name at the top (default) or bottom
-    link: /lovelace/living-room   # three dots in the room's top right corner open this view (or a web address)
+    link: /lovelace/living-room   # three dots in the room's top right corner open this view (or a web address); the editor lists your dashboards' views
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
       - [100, 430, 180, 520, round_table]

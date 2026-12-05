@@ -295,6 +295,17 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
     callService,
     callWS: (msg) => {
       if (msg.type === 'config/label_registry/list') return Promise.resolve([{ label_id: 'dashboard_mode', name: 'Dashboard mode' }, { label_id: 'ambient', name: N('Ambient light', 'Stimmungslicht') }, { label_id: 'night_light', name: N('Night light', 'Nachtlicht') }]);
+      // dashboards and their views (the editor offers them as a room's link)
+      if (msg.type === 'lovelace/dashboards/list') return Promise.resolve([{ url_path: 'dashboard-rooms', title: N('Rooms', 'Räume'), mode: 'storage' }, { url_path: 'dashboard-energy', title: N('Energy', 'Energie'), mode: 'storage' }]);
+      if (msg.type === 'lovelace/config') {
+        const v = (path, en, de) => ({ path, title: N(en, de) });
+        const views = {
+          undefined: [v('home', 'Home', 'Zuhause'), v('kitchen', 'Kitchen', 'Küche'), v('living-room', 'Living room', 'Wohnzimmer'), v('office', 'Office', 'Büro'), v('guest-room', 'Guest room', 'Gästezimmer'), v('workshop', 'Workshop', 'Werkstatt'), v('studio', 'Studio', 'Atelier')],
+          'dashboard-rooms': [v('bedroom', 'Bedroom', 'Schlafzimmer'), v('bath', 'Bath', 'Bad'), v('hall', 'Hall', 'Flur'), v('kids', 'Kids room', 'Kinderzimmer')],
+          'dashboard-energy': [v('today', 'Today', 'Heute'), v('history', 'History', 'Verlauf')],
+        }[msg.url_path];
+        return Promise.resolve({ views });
+      }
       if (msg.type === 'call_service' && msg.domain === 'roborock') {
         const rooms = Object.fromEntries(Object.values(AREAS).map((a, i) => [String(16 + i), a.name]));
         return Promise.resolve({ response: { [`vacuum.${V}`]: { maps: [{ flag: 0, name: 'Home', rooms }] } } });

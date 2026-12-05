@@ -8299,6 +8299,22 @@ class GfcEditor extends HTMLElement {
       .catch(() => { this._labels = []; });
   }
 
+  /* the views of every dashboard (for a room's link): [{ dash, title, views: [{ title, path }] }] – null while loading,
+   * [] when Home Assistant does not tell (no admin, no connection) */
+  _loadViews() {
+    const h = this._hs?.();
+    if (this._viewsP || !h?.callWS) return this._viewsP;
+    const one = (d) => h.callWS(d.url_path ? { type: 'lovelace/config', url_path: d.url_path } : { type: 'lovelace/config' })
+      .then((c) => ({ dash: d.url_path || 'lovelace', title: d.title, views: (Array.isArray(c?.views) ? c.views : []).map((v, i) => ({ title: v.title || v.path || String(i + 1), path: `/${d.url_path || 'lovelace'}/${v.path ?? i}` })) }))
+      .catch(() => null);
+    this._viewsP = h.callWS({ type: 'lovelace/dashboards/list' }).catch(() => [])
+      .then((list) => Promise.all([{ url_path: null, title: t('ed_overview') }, ...(list || []).filter((d) => d?.url_path && d.mode !== 'yaml_missing')].map(one)))
+      .then((all) => all.filter((d) => d && d.views.length))
+      .catch(() => [])
+      .then((v) => { this._views = v; if (this._s?.t === 'room') this._panel(); return v; });
+    return this._viewsP;
+  }
+
   _close(save) {
     // "Done" right after linking the areas: their devices come along anyway
     if (save) this._autoDevices(true);
@@ -10479,8 +10495,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
     // the room's own view: three dots in its corner on the card open it
-    I.append(this._fieldEl(t('ed_roomLink'), this._inp(r.link || '', (v) => { if (v.trim()) r.link = v.trim(); else delete r.link; }, { placeholder: '/lovelace/kitchen' })));
-    I.append(this._el(`<p class="small">${esc(t('ed_roomLinkHelp'))}</p>`));
+    I.append(this._linkField(r));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
     // the shape: its corners on the plan (drag a corner or a wall, double-click a wall for a new corner) or a ready-made
     // one in the same rectangle, turned in steps of 90°
@@ -10503,6 +10518,32 @@ Object.assign(GfcEditor.prototype, {
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
+  },
+  /* a room's link: one of Home Assistant's dashboard views from a list, or an address of your own */
+  _linkField(r) {
+    this._loadViews();
+    const V = this._views || [], CUSTOM = '\u0000own', box = mk('div', 'elink');
+    const known = V.some((d) => d.views.some((v) => v.path === r.link));
+    const own = this._inp(r.link || '', (v) => { if (v.trim()) r.link = v.trim(); else delete r.link; }, { placeholder: '/lovelace/kitchen' });
+    if (V.length) {
+      const sel = mk('select', 'esel2');
+      const opt = (v, l, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+      const custom = !!r.link && !known;
+      sel.innerHTML = opt('', t('ed_noLink'), !r.link)
+        + V.map((d) => `<optgroup label="${esc(d.title)}">${d.views.map((v) => opt(v.path, v.title, v.path === r.link)).join('')}</optgroup>`).join('')
+        + opt(CUSTOM, t('ed_ownLink'), custom);
+      own.style.marginTop = '8px';
+      own.hidden = !custom && this._ownLink !== r;
+      sel.addEventListener('change', () => {
+        this._ownLink = sel.value === CUSTOM ? r : null;
+        if (this._ownLink) { own.hidden = false; own.focus(); return; }
+        this._change(() => { if (sel.value) r.link = sel.value; else delete r.link; }, { keepSel: true });
+      });
+      box.append(sel, own);
+    } else box.append(own);
+    const f = this._fieldEl(t('ed_roomLink'), box);
+    f.append(this._el(`<p class="small">${esc(t(V.length ? 'ed_roomLinkHelp' : this._views ? 'ed_roomLinkHelp0' : 'ed_roomLinkHelp'))}</p>`));
+    return f;
   },
   /* lights, climate, covers, media … – not helpers, groups of sensors etc. */
   _isPlaceable(id) {
@@ -11397,7 +11438,8 @@ Object.assign(STR.en, {
   ed_cornersHelp: (n) => `${n} corners · drag a corner or a wall to change the shape · double-click a wall for a new corner, then drag one half · double-click a corner (or select it and press Delete) to remove it`,
   ed_wallHandle: 'Drag: move the wall · double-click: new corner here', ed_cornerHandle: 'Drag: move the corner · double-click: remove it',
   ed_wallShort: 'This wall is too short for another corner', ed_cornerKeep: 'This corner cannot go – a room needs at least four corners and walls that do not cross',
-  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'A dashboard path (/lovelace/kitchen) or a web address. Three dots in the room’s top right corner open it; empty: no dots.',
+  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'Pick one of your dashboard views or enter an address of your own (a dashboard path like /lovelace/kitchen or a web address). Three dots in the room’s top right corner open it; no link: no dots.',
+  ed_roomLinkHelp0: 'A dashboard path (/lovelace/kitchen) or a web address. Three dots in the room’s top right corner open it; empty: no dots.', ed_noLink: 'No link', ed_ownLink: 'Own address …', ed_overview: 'Overview',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
@@ -11479,7 +11521,8 @@ Object.assign(STR.de, {
   ed_cornersHelp: (n) => `${n} Ecken · Ecke oder Wand ziehen = Form ändern · Doppelklick auf eine Wand = neue Ecke, dann eine Hälfte ziehen · Doppelklick auf eine Ecke (oder auswählen und Entf) = Ecke entfernen`,
   ed_wallHandle: 'Ziehen: Wand verschieben · Doppelklick: neue Ecke hier', ed_cornerHandle: 'Ziehen: Ecke verschieben · Doppelklick: Ecke entfernen',
   ed_wallShort: 'Diese Wand ist zu kurz für eine weitere Ecke', ed_cornerKeep: 'Diese Ecke kann nicht weg – ein Raum braucht mindestens vier Ecken und Wände, die sich nicht kreuzen',
-  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Drei Punkte oben rechts im Raum öffnen ihn; leer: keine Punkte.',
+  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Wähle eine Ansicht deiner Dashboards oder gib eine eigene Adresse ein (ein Dashboard-Pfad wie /lovelace/kueche oder eine Webadresse). Drei Punkte oben rechts im Raum öffnen sie; ohne Link: keine Punkte.',
+  ed_roomLinkHelp0: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Drei Punkte oben rechts im Raum öffnen ihn; leer: keine Punkte.', ed_noLink: 'Kein Link', ed_ownLink: 'Eigene Adresse …', ed_overview: 'Übersicht',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',
