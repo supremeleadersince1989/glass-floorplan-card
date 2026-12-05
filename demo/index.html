@@ -97,6 +97,17 @@ document.getElementById('phone').href = `phone.html${link({})}`;
 
 let config = null;
 let card;
+const DEMO_LINKS = { kitchen: '/lovelace/kitchen', living: '/lovelace/living-room', office: '/lovelace/office', guest: '/lovelace/guest-room', workshop: '/lovelace/workshop', studio: '/lovelace/studio' };
+// the demo has no other views: a room's link only shows in the header where it would lead
+const HERE = location.href;
+addEventListener('location-changed', () => {
+  const to = location.pathname + location.search;
+  history.replaceState(null, '', HERE);
+  const hd = document.getElementById('hd');
+  hd.textContent = `${T.home} → ${to}`;
+  clearTimeout(hd._t);
+  hd._t = setTimeout(() => { hd.textContent = T.home; }, 2600);
+});
 const sim = GFC_HASS(SCENE, LANG, () => { if (card) card.hass = sim.hass(); });
 window.__sim = sim;
 
@@ -115,6 +126,8 @@ function start() {
   config = P.get('blank') === '1' ? { type: 'custom:glass-floorplan-card', language: LANG } : GFC_EXAMPLE(LANG);
   if (P.get('blank') !== '1') try { const saved = JSON.parse(localStorage.getItem(`gfc-demo-config-2-${LANG}`) || 'null'); if (saved && P.get('reset') !== '1') config = saved; } catch (e) { /* ignore */ }
   if (P.get('floors') === '1' && P.get('blank') !== '1') config.floors = demoFloors();
+  // a few rooms link to their own view (the three dots in their corner)
+  for (const r of [...(config.rooms || []), ...(config.floors || []).flatMap((f) => f.rooms || [])]) if (DEMO_LINKS[r.id] && !('link' in r)) r.link = DEMO_LINKS[r.id];
   mount();
   document.getElementById('yaml').onclick = () => {
     const y = window.GFC_TOYAML ? window.GFC_TOYAML(config) : JSON.stringify(config, null, 2);

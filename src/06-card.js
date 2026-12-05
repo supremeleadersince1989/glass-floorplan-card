@@ -77,6 +77,8 @@ function roomShape(R, P) {
     rl: (lb) => (lb ? `${left(bot[0], 16)};${right(bot[2], 8)};bottom:${calc(100 - fy(bot[3]) * 100, 1 - fy(bot[3]), 14, 0)}`
       : `${left(top[0], 16)};${right(top[2], 8)};top:${calc(fy(top[1]) * 100, fy(top[1]), 13, 0)}`),
     badge: `${right(bq[2], 11)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 11, 0)}`,
+    // the room's link (three dots): in the top right corner of the highest part too
+    link: `${right(bq[2], 8)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 8, 0)}`,
   };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
@@ -274,8 +276,9 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
       const L = r.pts.length > 4 ? roomShape(r.r, r.pts) : null;
-      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
+      const link = r.link ? `<button class="rlink" data-link="${esc(r.link)}" aria-label="${esc(t('openRoomView', r.name))}"${L ? ` style="${L.link}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button>` : '';
+      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}${link ? ' hl' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${link}${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -539,6 +542,11 @@ class GlassFloorplanCard extends HTMLElement {
       const b = rg.getBoundingClientRect();
       if (b.width) boxes.push([(b.left - sr.left) / sc - 3, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 3, (b.bottom - sr.top) / sc + 2]);
     }
+    // the three dots of a room's link stay free as well
+    for (const el of this.shadowRoot.querySelectorAll('.rlink')) {
+      const b = el.getBoundingClientRect();
+      if (b.width) boxes.push([(b.left - sr.left) / sc - 2, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 2, (b.bottom - sr.top) / sc + 2]);
+    }
     for (let it = 0; it < 48; it++) {
       let moved = false;
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -623,6 +631,13 @@ class GlassFloorplanCard extends HTMLElement {
     this._wireFloors();
     for (const [k, el] of Object.entries(this._roomEls)) {
       el.addEventListener('click', () => this._roomTap(k));
+      // the three dots open the room's own view instead
+      const ln = el.querySelector('.rlink');
+      if (ln) {
+        ln.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        ln.addEventListener('keydown', (ev) => ev.stopPropagation());
+        ln.addEventListener('click', (ev) => { ev.stopPropagation(); this._openLink(ln.dataset.link); });
+      }
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this._roomTap(k); } });
     }
     sr.querySelector('.scrim').addEventListener('click', () => this._closePop());
@@ -709,6 +724,11 @@ class GlassFloorplanCard extends HTMLElement {
       case 'fire-dom-event': fire(this, 'll-custom', a); return;
       default: fire(this, 'hass-action', { config: { entity: eid, tap_action: a }, action: 'tap' });
     }
+  }
+  /* a room's link: a web address opens in a new tab, everything else is a path of Home Assistant's own (a dashboard view) */
+  _openLink(link) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(link)) { window.open(link, '_blank', 'noopener'); return; }
+    this._navigate(link.startsWith('/') || link.startsWith('#') || link.startsWith('?') ? link : `/${link}`);
   }
   _navigate(path, replace) {
     const r = this._reduced; this._reduced = true; this._closePop(); this._reduced = r;
@@ -1222,10 +1242,9 @@ class GlassFloorplanCard extends HTMLElement {
     }
     if (this._m && this._sideEl) {
       // phone: the tiles under the plan in rows of up to three, Home Assistant cards across the whole width
-      const big = this._M.tiles.filter((x) => sideTiles.includes(x.id) && tileBig(x));
-      const n = sideTiles.length - big.length, cols = n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3;
-      this._sideEl.style.setProperty('--mc', cols);
-      this._sideRows = Math.ceil(n / cols) + big.reduce((a, x) => a + x.size[1], 0);
+      const n = sideTiles.length - this._M.tiles.filter((x) => sideTiles.includes(x.id) && tileBig(x)).length;
+      this._sideEl.style.setProperty('--mc', n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
+      this._sideRows = sideRows(this._M);
     }
   }
 

@@ -121,7 +121,7 @@ const STR = {
     on: 'On', off: 'Off', open: 'Open', close: 'Close', offline: 'Offline', tilted: 'Tilted', running: 'Running', ready: 'Ready', standby: 'Standby',
     playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', never: 'Never', last: 'Last',
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
-    activated: (n) => `“${n}” activated`, started: (n) => `“${n}” started`,
+    openRoomView: (n) => `Open the view of “${n}”`, activated: (n) => `“${n}” activated`, started: (n) => `“${n}” started`,
     confirmAction: (n) => `Run “${n}”?`, confirmOn: (n) => `Turn on “${n}”?`, confirmOff: (n) => `Turn off “${n}”?`, confirmUnlock: (n) => `Unlock “${n}”?`, confirmLock: (n) => `Lock “${n}”?`,
     turnOn: 'Turn on', turnOff: 'Turn off', action: 'Action', cancel: 'Cancel', tile: 'Tile', haCardHint: 'Shown in Home Assistant', button: 'Button', noButtons: 'No buttons yet',
     emptyTitle: 'No floor plan yet', emptyText: 'Open the card editor and draw your home: rooms, furniture, lamps and devices – or let a photo of your floor plan guide you.',
@@ -184,7 +184,7 @@ const STR = {
     on: 'An', off: 'Aus', open: 'Öffnen', close: 'Schließen', offline: 'Offline', tilted: 'Gekippt', running: 'Läuft', ready: 'Bereit', standby: 'Standby',
     playing: 'Spielt', paused: 'Pausiert', approx: 'ca.', min: 'Min.', all: 'Alle', none: 'Keine', now: 'Jetzt', today: 'Heute', never: 'Noch nie', last: 'Zuletzt',
     error: (m) => `Fehler: ${m}`, notReachable: (n) => `${n} ist nicht erreichbar`, notReachableShort: 'Nicht erreichbar', offOrUnreachable: 'Aus oder nicht erreichbar',
-    activated: (n) => `„${n}“ aktiviert`, started: (n) => `„${n}“ gestartet`,
+    openRoomView: (n) => `Ansicht von „${n}“ öffnen`, activated: (n) => `„${n}“ aktiviert`, started: (n) => `„${n}“ gestartet`,
     confirmAction: (n) => `„${n}“ ausführen?`, confirmOn: (n) => `„${n}“ einschalten?`, confirmOff: (n) => `„${n}“ ausschalten?`, confirmUnlock: (n) => `„${n}“ aufsperren?`, confirmLock: (n) => `„${n}“ absperren?`,
     turnOn: 'Einschalten', turnOff: 'Ausschalten', action: 'Aktion', cancel: 'Abbrechen', tile: 'Kachel', haCardHint: 'Wird in Home Assistant angezeigt', button: 'Button', noButtons: 'Noch keine Buttons',
     emptyTitle: 'Noch kein Grundriss', emptyText: 'Öffne den Karten-Editor und zeichne deine Wohnung: Räume, Möbel, Lampen und Geräte – gern mit einem Foto deines Grundrisses als Vorlage.',
@@ -599,6 +599,14 @@ function normTile(x, i) {
 const tileBtnCap = (size) => 3 * size[0] * size[1];
 /* a tile that takes a whole row of the phone's tiles under the plan */
 const tileBig = (x) => !!x.card || x.size[0] > 1 || (!!x.btns && x.size[1] > 1);
+/* phone: the rows of tiles under the plan (up to three in a row, a big tile across the whole width) */
+function sideRows(M) {
+  const st = M.widgets.side?.tiles || [];
+  if (!st.length) return 0;
+  const big = M.tiles.filter((x) => st.includes(x.id) && tileBig(x));
+  const n = st.length - big.length, cols = n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3;
+  return Math.ceil(n / cols) + big.reduce((a, x) => a + x.size[1], 0);
+}
 
 /* the sizes of the layer card: as always, small (round buttons beside the state), mini (no strip either) */
 const CARD_SIZES = ['normal', 'small', 'mini'];
@@ -716,8 +724,9 @@ const cfgRoomHas = (r, p) => { const P = cfgShape(r); return !!P && inRoomShape(
 const roomBox = (r) => { const P = cfgShape(r); return P ? polyBox(P) : null; };
 
 /* Rotates every coordinate of the model by ±90° (portrait phones) */
-function rotateModel(M, dir) {
-  const B = bboxOf(M.rooms.map((r) => r.r));
+function rotateModel(M, dir, frame) {
+  // (several floors turn about the frame they share, so they stay on top of each other)
+  const B = frame || bboxOf(M.rooms.map((r) => r.r));
   if (!B) return;
   const P = dir > 0 ? ([x, y]) => [B[0] + (B[3] - y), B[1] + (x - B[0])] : ([x, y]) => [B[0] + (y - B[1]), B[1] + (B[2] - x)];
   // and back (the editor maps pointer positions on a turned plan to the configuration)
@@ -732,14 +741,22 @@ function rotateModel(M, dir) {
   for (const e of M.ents) if (e.at) e.at = P(e.at);
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
+  if (M.frame) { M.frame = R(M.frame); M.frameRooms = M.frameRooms.map((pts) => pts.map(P)); }
   M.rot = dir;
 }
 
-function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
+function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, sideCard = false } = {}) {
   cfg = cfg || {};
+  const cfg0 = cfg;
   // several floors: the one shown (the floor plan editor passes none and draws the card's own plan)
   const floors = floor == null ? [] : floorList(cfg);
-  if (floors.length) cfg = floorConfig(cfg, floor);
+  // the floors share one frame – the box around the rooms of all of them – so the card keeps its size and the floor
+  // slider its place when another floor is shown
+  let frameRooms = null;
+  if (floors.length) {
+    frameRooms = floors.flatMap((f) => (floorConfig(cfg, f.i).rooms || []).map((r) => normPoly(r?.points)).filter(Boolean));
+    cfg = floorConfig(cfg, floor);
+  }
   const st = (id) => hass?.states?.[id];
   const ids = new Set();
   const rooms = [];
@@ -753,6 +770,8 @@ function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
       id, name: r.name ?? id, area: r.area || null, r: polyBox(pts), pts, lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
+      // `link`: the room's own view (a dashboard path like /lovelace/kitchen or a web address) – three dots in its corner open it
+      link: typeof r.link === 'string' && r.link.trim() ? r.link.trim() : null,
     });
   });
   const seen = new Set();
@@ -770,23 +789,36 @@ function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
     entrance: normSeg(cfg.entrance),
     scale: +cfg.scale > 0 ? +cfg.scale : 1,
     floors, floor: floors.length ? floor : null,
+    frame: frameRooms?.length ? polyBox(frameRooms.flat()) : null, frameRooms, sideCard,
   };
   for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
 
-  const landscape = (() => { const B = bboxOf(rooms.map((r) => r.r)); return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
+  const landscape = (() => { const B = M.frame || bboxOf(rooms.map((r) => r.r)); return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
   const mr = cfg.mobile?.rotate ?? 'auto';
   if (mobile && rooms.length) {
     const dir = mr === 'auto' ? (landscape ? 1 : 0) : +mr === 90 ? 1 : +mr === -90 || +mr === 270 ? -1 : 0;
-    if (dir) rotateModel(M, dir);
+    if (dir) rotateModel(M, dir, M.frame);
   }
   finishModel(M, hass, mobile);
+  // every floor is laid out in the same frame: the stage grows to hold what the other floors put around the plan as well
+  if (floors.length && !sub && M.frame) {
+    const all = [M, ...floors.filter((f) => f.i !== floor).map((f) => buildModel(cfg0, hass, { mobile, floor: f.i, sub: true, sideCard }))];
+    // the Home card goes beside the plan on one floor (no room for it there): on every floor, the plan keeps its size
+    const cards = all.filter((x) => x.showCard);
+    if (!sideCard && cards.some((x) => x.widgets.side?.card) && !cards.every((x) => x.widgets.side?.card)) return buildModel(cfg0, hass, { mobile, floor, sideCard: true });
+    const U = bboxOf(all.map(({ stage: S }) => [S.x, S.y, S.x + S.w, S.y + S.h]));
+    M.stage = { x: U[0], y: U[1], w: U[2] - U[0], h: U[3] - U[1] };
+    // the column beside the plan (laptop) / the rows below it (phone) are kept on every floor
+    if (!mobile && !M.widgets.side && all.some((x) => x.widgets.side)) M.widgets.side = { tiles: [], card: false };
+    M.sideRowsAll = Math.max(...all.map(sideRows));
+  }
   return M;
 }
 
 function finishModel(M, hass, mobile) {
-  const B = bboxOf(M.rooms.map((r) => r.r)) || [0, 0, 1200, 800];
+  const B = M.frame || bboxOf(M.rooms.map((r) => r.r)) || [0, 0, 1200, 800];
   M.bbox = B;
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
@@ -894,7 +926,7 @@ function placeWidgets(M, mobile) {
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
   // the layer card ("Home") can be switched off: `home_card: false` (both views) or `widgets: { card: false }` (one view)
   M.showCard = M.cfg.home_card !== false && !oc.off;
-  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan');
+  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan') && !(M.sideCard && !mobile && !oc.rect);
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -975,6 +1007,33 @@ function placeWidgets(M, mobile) {
     if (i2 > i1 && j2 > j1) mark({ i: i1, j: j1, w: i2 - i1, h: j2 - j1 });
   }
 
+  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
+  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
+  const nF = M.floors.length, fu = mobile ? 64 : 56;
+  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
+  if (needFloors && !out.floors) {
+    // placed first and in a spot that is free on every floor: it stays in the same place when another floor is shown
+    const own = occ.slice();
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
+      if ((M.frameRooms || []).some((pts) => inRoomShape(pts, p))) occ[j * nx + i] = 1;
+    }
+    sums();
+    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
+    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
+    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
+    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
+    M.fopt.corner = true;
+    if (c && near(c.i, c.j, c.w, c.h)) {
+      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
+      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
+    }
+    occ.set(own); sums();
+    if (out.floors) mark(c);
+    else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
+    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
+  }
+
   // layer card: prefers the bottom right
   let cardC = null;
   if (needCard && !out.card) {
@@ -1039,24 +1098,6 @@ function placeWidgets(M, mobile) {
       for (const k of Object.keys(out)) out[k] = before.out[k] ?? null;
     }
   }
-  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
-  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
-  const nF = M.floors.length, fu = mobile ? 64 : 56;
-  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
-  if (needFloors && !out.floors) {
-    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
-    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
-    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
-    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
-    M.fopt.corner = true;
-    if (c && near(c.i, c.j, c.w, c.h)) {
-      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
-      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
-      mark(c);
-    } else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
-    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
-  }
-
   // layer bar: upright in a free strip on the left, lying in one at the bottom
   if (needBar && !out.bar && !M.wopt.barH) {
     const c = find(BAR.w, BAR.h, (i, j, w, h) => -(i + w / 2) / nx * 3 + (i === 0 ? 2 : 0) - Math.abs((j + h / 2) / ny - 0.36));
@@ -1557,6 +1598,18 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.sel { background: linear-gradient(165deg, rgba(var(--blue), .3), rgba(var(--blue), .13)), rgba(16, 16, 20, .42); }
 .root .room.sel::after, .root .room.lit.sel::after { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(24 * var(--u)) rgba(var(--blue), .2); }
 .room.sel .badge { transform: scale(1); }
+/* a room's link: three dots in its top right corner open the room's own view */
+.rlink { position: absolute; z-index: 5; top: calc(8 * var(--u)); right: calc(8 * var(--u)); width: max(28px, calc(36 * var(--u))); height: max(24px, calc(30 * var(--u)));
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; cursor: pointer; color: rgba(235, 235, 245, .72);
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: background .2s ease, color .2s ease, transform .2s var(--snap), opacity .2s ease; -webkit-tap-highlight-color: transparent; }
+.rlink svg { width: 62%; height: 62%; fill: currentColor; }
+.rlink:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.rlink:active { transform: scale(.92); }
+.rlink:focus-visible { outline: 2px solid rgba(var(--blue), .9); outline-offset: 2px; }
+.room.hl .rl { padding-right: max(30px, calc(40 * var(--u))); }
+.room.hl .badge { margin-right: max(32px, calc(42 * var(--u))); }
+.root.bare .rlink { visibility: hidden !important; }
 .room.sel .fu { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(170, 205, 255, .3); }
 .root .room.cur::after, .root .room.lit.cur::after { animation: curpulse 2.2s ease-in-out infinite; }
 @keyframes curpulse { 0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(30 * var(--u)) rgba(var(--blue), .28); } 50% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .45), inset 0 0 calc(12 * var(--u)) rgba(var(--blue), .1); } }
@@ -2046,6 +2099,8 @@ function roomShape(R, P) {
     rl: (lb) => (lb ? `${left(bot[0], 16)};${right(bot[2], 8)};bottom:${calc(100 - fy(bot[3]) * 100, 1 - fy(bot[3]), 14, 0)}`
       : `${left(top[0], 16)};${right(top[2], 8)};top:${calc(fy(top[1]) * 100, fy(top[1]), 13, 0)}`),
     badge: `${right(bq[2], 11)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 11, 0)}`,
+    // the room's link (three dots): in the top right corner of the highest part too
+    link: `${right(bq[2], 8)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 8, 0)}`,
   };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
@@ -2243,8 +2298,9 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
       const L = r.pts.length > 4 ? roomShape(r.r, r.pts) : null;
-      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
+      const link = r.link ? `<button class="rlink" data-link="${esc(r.link)}" aria-label="${esc(t('openRoomView', r.name))}"${L ? ` style="${L.link}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button>` : '';
+      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}${link ? ' hl' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${link}${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -2508,6 +2564,11 @@ class GlassFloorplanCard extends HTMLElement {
       const b = rg.getBoundingClientRect();
       if (b.width) boxes.push([(b.left - sr.left) / sc - 3, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 3, (b.bottom - sr.top) / sc + 2]);
     }
+    // the three dots of a room's link stay free as well
+    for (const el of this.shadowRoot.querySelectorAll('.rlink')) {
+      const b = el.getBoundingClientRect();
+      if (b.width) boxes.push([(b.left - sr.left) / sc - 2, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 2, (b.bottom - sr.top) / sc + 2]);
+    }
     for (let it = 0; it < 48; it++) {
       let moved = false;
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -2592,6 +2653,13 @@ class GlassFloorplanCard extends HTMLElement {
     this._wireFloors();
     for (const [k, el] of Object.entries(this._roomEls)) {
       el.addEventListener('click', () => this._roomTap(k));
+      // the three dots open the room's own view instead
+      const ln = el.querySelector('.rlink');
+      if (ln) {
+        ln.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        ln.addEventListener('keydown', (ev) => ev.stopPropagation());
+        ln.addEventListener('click', (ev) => { ev.stopPropagation(); this._openLink(ln.dataset.link); });
+      }
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this._roomTap(k); } });
     }
     sr.querySelector('.scrim').addEventListener('click', () => this._closePop());
@@ -2678,6 +2746,11 @@ class GlassFloorplanCard extends HTMLElement {
       case 'fire-dom-event': fire(this, 'll-custom', a); return;
       default: fire(this, 'hass-action', { config: { entity: eid, tap_action: a }, action: 'tap' });
     }
+  }
+  /* a room's link: a web address opens in a new tab, everything else is a path of Home Assistant's own (a dashboard view) */
+  _openLink(link) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(link)) { window.open(link, '_blank', 'noopener'); return; }
+    this._navigate(link.startsWith('/') || link.startsWith('#') || link.startsWith('?') ? link : `/${link}`);
   }
   _navigate(path, replace) {
     const r = this._reduced; this._reduced = true; this._closePop(); this._reduced = r;
@@ -3191,10 +3264,9 @@ class GlassFloorplanCard extends HTMLElement {
     }
     if (this._m && this._sideEl) {
       // phone: the tiles under the plan in rows of up to three, Home Assistant cards across the whole width
-      const big = this._M.tiles.filter((x) => sideTiles.includes(x.id) && tileBig(x));
-      const n = sideTiles.length - big.length, cols = n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3;
-      this._sideEl.style.setProperty('--mc', cols);
-      this._sideRows = Math.ceil(n / cols) + big.reduce((a, x) => a + x.size[1], 0);
+      const n = sideTiles.length - this._M.tiles.filter((x) => sideTiles.includes(x.id) && tileBig(x)).length;
+      this._sideEl.style.setProperty('--mc', n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
+      this._sideRows = sideRows(this._M);
     }
   }
 
@@ -5399,7 +5471,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4;
     // tiles that did not fit into the plan: rows under it
-    const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
+    const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
     if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.9);
@@ -9858,7 +9930,7 @@ function cleanConfig(c0) {
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
   const floors = Array.isArray(c.floors) ? c.floors.filter((f) => f && typeof f === 'object') : [];
-  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (typeof r.link !== 'string' || !r.link.trim()) delete r.link; }
   for (const o of [c, ...floors]) if (o.underlay) { o.underlay = { ...o.underlay }; if (String(o.underlay.image || '').startsWith('data:')) delete o.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
@@ -10406,6 +10478,9 @@ Object.assign(GfcEditor.prototype, {
     name.addEventListener('change', () => { if (!r.area && this._nameMatches(i).length) this._assignArea(i, this._nameMatches(i)[0][1]); });
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
+    // the room's own view: three dots in its corner on the card open it
+    I.append(this._fieldEl(t('ed_roomLink'), this._inp(r.link || '', (v) => { if (v.trim()) r.link = v.trim(); else delete r.link; }, { placeholder: '/lovelace/kitchen' })));
+    I.append(this._el(`<p class="small">${esc(t('ed_roomLinkHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
     // the shape: its corners on the plan (drag a corner or a wall, double-click a wall for a new corner) or a ready-made
     // one in the same rectangle, turned in steps of 90°
@@ -11322,6 +11397,7 @@ Object.assign(STR.en, {
   ed_cornersHelp: (n) => `${n} corners · drag a corner or a wall to change the shape · double-click a wall for a new corner, then drag one half · double-click a corner (or select it and press Delete) to remove it`,
   ed_wallHandle: 'Drag: move the wall · double-click: new corner here', ed_cornerHandle: 'Drag: move the corner · double-click: remove it',
   ed_wallShort: 'This wall is too short for another corner', ed_cornerKeep: 'This corner cannot go – a room needs at least four corners and walls that do not cross',
+  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'A dashboard path (/lovelace/kitchen) or a web address. Three dots in the room’s top right corner open it; empty: no dots.',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
@@ -11403,6 +11479,7 @@ Object.assign(STR.de, {
   ed_cornersHelp: (n) => `${n} Ecken · Ecke oder Wand ziehen = Form ändern · Doppelklick auf eine Wand = neue Ecke, dann eine Hälfte ziehen · Doppelklick auf eine Ecke (oder auswählen und Entf) = Ecke entfernen`,
   ed_wallHandle: 'Ziehen: Wand verschieben · Doppelklick: neue Ecke hier', ed_cornerHandle: 'Ziehen: Ecke verschieben · Doppelklick: Ecke entfernen',
   ed_wallShort: 'Diese Wand ist zu kurz für eine weitere Ecke', ed_cornerKeep: 'Diese Ecke kann nicht weg – ein Raum braucht mindestens vier Ecken und Wände, die sich nicht kreuzen',
+  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Drei Punkte oben rechts im Raum öffnen ihn; leer: keine Punkte.',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',

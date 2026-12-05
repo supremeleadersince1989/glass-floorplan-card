@@ -168,6 +168,14 @@ function normTile(x, i) {
 const tileBtnCap = (size) => 3 * size[0] * size[1];
 /* a tile that takes a whole row of the phone's tiles under the plan */
 const tileBig = (x) => !!x.card || x.size[0] > 1 || (!!x.btns && x.size[1] > 1);
+/* phone: the rows of tiles under the plan (up to three in a row, a big tile across the whole width) */
+function sideRows(M) {
+  const st = M.widgets.side?.tiles || [];
+  if (!st.length) return 0;
+  const big = M.tiles.filter((x) => st.includes(x.id) && tileBig(x));
+  const n = st.length - big.length, cols = n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3;
+  return Math.ceil(n / cols) + big.reduce((a, x) => a + x.size[1], 0);
+}
 
 /* the sizes of the layer card: as always, small (round buttons beside the state), mini (no strip either) */
 const CARD_SIZES = ['normal', 'small', 'mini'];
@@ -285,8 +293,9 @@ const cfgRoomHas = (r, p) => { const P = cfgShape(r); return !!P && inRoomShape(
 const roomBox = (r) => { const P = cfgShape(r); return P ? polyBox(P) : null; };
 
 /* Rotates every coordinate of the model by ±90° (portrait phones) */
-function rotateModel(M, dir) {
-  const B = bboxOf(M.rooms.map((r) => r.r));
+function rotateModel(M, dir, frame) {
+  // (several floors turn about the frame they share, so they stay on top of each other)
+  const B = frame || bboxOf(M.rooms.map((r) => r.r));
   if (!B) return;
   const P = dir > 0 ? ([x, y]) => [B[0] + (B[3] - y), B[1] + (x - B[0])] : ([x, y]) => [B[0] + (y - B[1]), B[1] + (B[2] - x)];
   // and back (the editor maps pointer positions on a turned plan to the configuration)
@@ -301,14 +310,22 @@ function rotateModel(M, dir) {
   for (const e of M.ents) if (e.at) e.at = P(e.at);
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
+  if (M.frame) { M.frame = R(M.frame); M.frameRooms = M.frameRooms.map((pts) => pts.map(P)); }
   M.rot = dir;
 }
 
-function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
+function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, sideCard = false } = {}) {
   cfg = cfg || {};
+  const cfg0 = cfg;
   // several floors: the one shown (the floor plan editor passes none and draws the card's own plan)
   const floors = floor == null ? [] : floorList(cfg);
-  if (floors.length) cfg = floorConfig(cfg, floor);
+  // the floors share one frame – the box around the rooms of all of them – so the card keeps its size and the floor
+  // slider its place when another floor is shown
+  let frameRooms = null;
+  if (floors.length) {
+    frameRooms = floors.flatMap((f) => (floorConfig(cfg, f.i).rooms || []).map((r) => normPoly(r?.points)).filter(Boolean));
+    cfg = floorConfig(cfg, floor);
+  }
   const st = (id) => hass?.states?.[id];
   const ids = new Set();
   const rooms = [];
@@ -322,6 +339,8 @@ function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
       id, name: r.name ?? id, area: r.area || null, r: polyBox(pts), pts, lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
+      // `link`: the room's own view (a dashboard path like /lovelace/kitchen or a web address) – three dots in its corner open it
+      link: typeof r.link === 'string' && r.link.trim() ? r.link.trim() : null,
     });
   });
   const seen = new Set();
@@ -339,23 +358,36 @@ function buildModel(cfg, hass, { mobile = false, floor = null } = {}) {
     entrance: normSeg(cfg.entrance),
     scale: +cfg.scale > 0 ? +cfg.scale : 1,
     floors, floor: floors.length ? floor : null,
+    frame: frameRooms?.length ? polyBox(frameRooms.flat()) : null, frameRooms, sideCard,
   };
   for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
 
-  const landscape = (() => { const B = bboxOf(rooms.map((r) => r.r)); return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
+  const landscape = (() => { const B = M.frame || bboxOf(rooms.map((r) => r.r)); return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
   const mr = cfg.mobile?.rotate ?? 'auto';
   if (mobile && rooms.length) {
     const dir = mr === 'auto' ? (landscape ? 1 : 0) : +mr === 90 ? 1 : +mr === -90 || +mr === 270 ? -1 : 0;
-    if (dir) rotateModel(M, dir);
+    if (dir) rotateModel(M, dir, M.frame);
   }
   finishModel(M, hass, mobile);
+  // every floor is laid out in the same frame: the stage grows to hold what the other floors put around the plan as well
+  if (floors.length && !sub && M.frame) {
+    const all = [M, ...floors.filter((f) => f.i !== floor).map((f) => buildModel(cfg0, hass, { mobile, floor: f.i, sub: true, sideCard }))];
+    // the Home card goes beside the plan on one floor (no room for it there): on every floor, the plan keeps its size
+    const cards = all.filter((x) => x.showCard);
+    if (!sideCard && cards.some((x) => x.widgets.side?.card) && !cards.every((x) => x.widgets.side?.card)) return buildModel(cfg0, hass, { mobile, floor, sideCard: true });
+    const U = bboxOf(all.map(({ stage: S }) => [S.x, S.y, S.x + S.w, S.y + S.h]));
+    M.stage = { x: U[0], y: U[1], w: U[2] - U[0], h: U[3] - U[1] };
+    // the column beside the plan (laptop) / the rows below it (phone) are kept on every floor
+    if (!mobile && !M.widgets.side && all.some((x) => x.widgets.side)) M.widgets.side = { tiles: [], card: false };
+    M.sideRowsAll = Math.max(...all.map(sideRows));
+  }
   return M;
 }
 
 function finishModel(M, hass, mobile) {
-  const B = bboxOf(M.rooms.map((r) => r.r)) || [0, 0, 1200, 800];
+  const B = M.frame || bboxOf(M.rooms.map((r) => r.r)) || [0, 0, 1200, 800];
   M.bbox = B;
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
@@ -463,7 +495,7 @@ function placeWidgets(M, mobile) {
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
   // the layer card ("Home") can be switched off: `home_card: false` (both views) or `widgets: { card: false }` (one view)
   M.showCard = M.cfg.home_card !== false && !oc.off;
-  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan');
+  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan') && !(M.sideCard && !mobile && !oc.rect);
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -544,6 +576,33 @@ function placeWidgets(M, mobile) {
     if (i2 > i1 && j2 > j1) mark({ i: i1, j: j1, w: i2 - i1, h: j2 - j1 });
   }
 
+  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
+  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
+  const nF = M.floors.length, fu = mobile ? 64 : 56;
+  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
+  if (needFloors && !out.floors) {
+    // placed first and in a spot that is free on every floor: it stays in the same place when another floor is shown
+    const own = occ.slice();
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
+      if ((M.frameRooms || []).some((pts) => inRoomShape(pts, p))) occ[j * nx + i] = 1;
+    }
+    sums();
+    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
+    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
+    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
+    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
+    M.fopt.corner = true;
+    if (c && near(c.i, c.j, c.w, c.h)) {
+      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
+      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
+    }
+    occ.set(own); sums();
+    if (out.floors) mark(c);
+    else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
+    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
+  }
+
   // layer card: prefers the bottom right
   let cardC = null;
   if (needCard && !out.card) {
@@ -608,24 +667,6 @@ function placeWidgets(M, mobile) {
       for (const k of Object.keys(out)) out[k] = before.out[k] ?? null;
     }
   }
-  // floor slider: in the top left corner – in a free spot there (upright on a laptop, lying on a phone), else just
-  // outside the plan's top left corner (left of it on a laptop, above it on a phone)
-  const nF = M.floors.length, fu = mobile ? 64 : 56;
-  const FL = du(M.fopt.h ? { w: nF * fu + 12, h: bt } : { w: bt, h: nF * fu + 12 });
-  if (needFloors && !out.floors) {
-    // only a spot that touches the plan's top left corner region counts – the slider should not wander into the middle
-    const near = (i, j, w, h) => i <= nx * 0.12 && j <= ny * 0.12;
-    const c = find(FL.w, FL.h, (i, j, w, h) => (near(i, j, w, h) ? 10 : -100) - (i / nx) * 3 - (j / ny) * 3);
-    // drawn from its top left corner (its buttons have a minimum size in pixels: it may be a little larger than planned)
-    M.fopt.corner = true;
-    if (c && near(c.i, c.j, c.w, c.h)) {
-      const R = toRect(c), x1 = c.i === 0 ? R[0] : (R[0] + R[2] - FL.w) / 2, y1 = c.j === 0 ? R[1] : (R[1] + R[3] - FL.h) / 2;
-      out.floors = [x1, y1, x1 + FL.w, y1 + FL.h];
-      mark(c);
-    } else if (M.fopt.h) out.floors = [B[0], B[1] - FL.h, B[0] + FL.w, B[1]];
-    else out.floors = [B[0] - FL.w, B[1], B[0], B[1] + FL.h];
-  }
-
   // layer bar: upright in a free strip on the left, lying in one at the bottom
   if (needBar && !out.bar && !M.wopt.barH) {
     const c = find(BAR.w, BAR.h, (i, j, w, h) => -(i + w / 2) / nx * 3 + (i === 0 ? 2 : 0) - Math.abs((j + h / 2) / ny - 0.36));
