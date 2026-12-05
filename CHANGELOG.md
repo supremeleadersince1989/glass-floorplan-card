@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
+
+Everything from v0.7.0 keeps working – nothing to change in your configuration.
 
 **New**
 - **Home card optional**: `home_card: false` hides the layer card ("Home") on laptop and phone (`widgets: { card: false }` hides it in one view). In the editor: *Tiles → Layer card → Show*, or *Settings*
