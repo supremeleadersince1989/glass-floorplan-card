@@ -329,6 +329,7 @@ class GlassFloorplanCard extends HTMLElement {
       <div class="tip"></div>
     </div>
     ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
+    ${M.fnav ? this._floorNavHtml() : ''}
     ${this._m && M.rooms.length && !Wd.card && M.showCard ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
@@ -346,6 +347,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._stage = $('.stage');
     this._gcard = $('.gcard');
     this._sideEl = $('.side, .mside');
+    this._navEl = $('.floors.nav');
     this._dview = $('.dview');
     this._tview = $('.tview');
     this._shell = $('.pshell');
@@ -434,6 +436,7 @@ class GlassFloorplanCard extends HTMLElement {
     const M = this._M, ids = new Set(['sun.sun']);
     for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
+    for (const m of M.fminis || []) m.lights.forEach((l) => ids.add(l.entity));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
     M.indoor.forEach((i) => ids.add(i));
@@ -457,15 +460,19 @@ class GlassFloorplanCard extends HTMLElement {
     const cp = this._cornerPad();
     const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
-    let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
+    let avail = 0, padY;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
       const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
       // a card with rounded corners ends a little above the screen's edge, so its bottom corners show like the other cards'
       avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
-      pu = Math.min(pu, (avail - 2 * padY) / S.h);
     }
+    // the floor navigator: a column on the left of the plan, as large as the card allows (16-floors)
+    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0;
+    const NV = nav ? this._sizeNav(W, (avail || window.innerHeight * 0.8) - 2 * (padY || 16)) : { w: 0, h: 0 };
+    let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
+    if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     let u = clamp(pu * D, 0.25, 4);
     pu = u / D;
@@ -474,7 +481,9 @@ class GlassFloorplanCard extends HTMLElement {
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
     const H = avail || Math.round(sh + 2 * padY);
-    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
+    // navigator, plan and side column together in the middle of the card
+    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + NV.w + ngap, sy = Math.round((H - sh) / 2);
+    if (nav) Object.assign(nav.style, { left: `${sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -942,6 +951,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._updLights();
     this._updMarkers();
     this._updRooms();
+    this._updFloorNav();
     this._updAmbient();
     this._renderGap();
     this._updSide();
