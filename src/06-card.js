@@ -204,11 +204,6 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
-  /* the only card of a panel view: it fills the screen even where the plan is narrower than the screen is high */
-  _inPanel() {
-    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === 'hui-panel-view') return true;
-    return false;
-  }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -464,10 +459,9 @@ class GlassFloorplanCard extends HTMLElement {
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    // limited by the width (a dashboard column, a tall window): the card ends below the plan instead of leaving an empty
-    // band – a panel view (the card alone on the page) and the floor plan editor keep filling the screen
-    const fill = !!ev || this._inPanel();
-    const H = avail && fill ? avail : avail ? Math.min(avail, Math.round(sh + 2 * padY)) : Math.round(sh + 2 * padY);
+    // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
+    // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
+    const H = avail || Math.round(sh + 2 * padY);
     let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {

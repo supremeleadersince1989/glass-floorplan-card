@@ -23,14 +23,25 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._showPop((upd) => this._weatherView(upd), { from, cls: 'wide wxp', label: t('weather'), kind: 'weather' });
   },
 
-  /* visible part of the card in the window (below the Home Assistant header) */
+  /* The pop-up's area: the whole dashboard view the card is in (below Home Assistant's header, beside its sidebar), so it
+   * opens centred there and fits it, wherever the card sits – a card in a column or a section is often narrower than the
+   * screen. Without a view around it (a preview, the demo): the window below the card's top, at most 120 px down.
+   * Fixed to the window – where something around the card frames fixed elements anyway (a transform or a filter of the
+   * dashboard), the frame's offset is taken out. */
   _placeOverlay() {
-    const r = this.getBoundingClientRect();
-    if (this._hdr == null) this._hdr = Math.max(0, Math.round(r.top + (window.scrollY || 0)));
-    const left = Math.max(0, r.left), right = Math.min(window.innerWidth, r.right);
-    const top = Math.max(r.top, Math.min(this._hdr, 120)), bottom = Math.min(window.innerHeight, r.bottom);
-    const O = { left, top: Math.max(0, top), width: Math.max(0, right - left), height: Math.max(0, bottom - Math.max(0, top)) };
-    Object.assign(this._popWrap.style, { left: `${O.left}px`, top: `${O.top}px`, width: `${O.width}px`, height: `${O.height}px` });
+    const vv = window.visualViewport, VW = Math.round(vv?.width || window.innerWidth), VH = Math.round(vv?.height || window.innerHeight);
+    let view = null;
+    for (let n = this; n && !view; n = n.parentNode || n.host) if (/^hui-(sections-|masonry-|panel-|sidebar-)?view$/.test(n.localName || '')) view = n;
+    const vr = view?.getBoundingClientRect();
+    if (this._hdr == null) { const r = this.getBoundingClientRect(); this._hdr = Math.max(0, Math.round(r.top + (window.scrollY || 0))); }
+    const left = vr ? clamp(Math.round(vr.left), 0, VW) : 0, right = vr ? clamp(Math.round(vr.right), left, VW) : VW;
+    // (Home Assistant's header lies over the top of the view: the card's own top, at most 120 px down, stays below it)
+    const top = clamp(Math.max(vr ? Math.round(vr.top) : 0, Math.min(this._hdr, 120)), 0, Math.min(120, VH));
+    const O = { left, top, width: Math.max(0, right - left), height: Math.max(0, VH - top) };
+    const st = this._popWrap.style;
+    Object.assign(st, { left: `${O.left}px`, top: `${O.top}px`, width: `${O.width}px`, height: `${O.height}px` });
+    const at = this._popWrap.getBoundingClientRect();
+    if (Math.abs(at.left - O.left) > 0.5 || Math.abs(at.top - O.top) > 0.5) Object.assign(st, { left: `${2 * O.left - at.left}px`, top: `${2 * O.top - at.top}px` });
     this._O = O;
     return O;
   },
@@ -38,7 +49,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* target rectangle: centred in the visible area (phones: a sheet at the bottom) */
   _popTarget(O) {
     const pop = this._pop;
-    if (this._m) {
+    if (this._pm) {
       const m = 8, bottom = m + (this._safeB || 0);
       // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
       this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
@@ -88,7 +99,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._popKind = kind;
     const content = build(this._upd);
     pop.className = `pop ${typeof cls === 'function' ? cls() : cls}`.trim();
-    if (this._m) {
+    // a sheet from below only on a phone screen – a card that is merely narrow (a column on a tablet) opens a dialog
+    this._pm = this._m && Math.min(window.innerWidth, window.visualViewport?.width || Infinity) < 700;
+    wrap.classList.toggle('sheet', this._pm);
+    if (this._pm) {
       content.prepend(mk('i', 'grab'));
       // tiles: 4 as 2 × 2, otherwise up to 3 side by side
       content.querySelectorAll('.tiles').forEach((tl) => { const n = tl.querySelectorAll('.tile').length; tl.style.setProperty('--cols', n === 4 ? 2 : Math.min(3, Math.max(1, n))); });
@@ -98,8 +112,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     zb.append(content);
     pop.append(zb);
     this._upd.forEach((f) => f());
-    const O = this._placeOverlay();
     wrap.classList.add('open', 'vis');
+    const O = this._placeOverlay();
     const T = this._popTarget(O);
     Object.assign(pop.style, { left: `${T.l}px`, top: `${T.t}px` });
     pop.scrollTop = 0;
@@ -146,7 +160,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   _animOpen(S, T) {
     const pop = this._pop, shell = this._shell, scrim = this._scrim;
     const D = SPRINGS.morph.ms, E = ease('morph', 'cubic-bezier(.3,1.15,.4,1)');
-    if (this._m) {
+    if (this._pm) {
       const s0 = clamp(S.w / T.w, 0.22, 0.9);
       const dx = S.l + S.w / 2 - (T.l + T.w / 2), dy = S.t + S.h / 2 - (T.t + T.h / 2);
       const from = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`;
@@ -186,7 +200,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const pop = this._pop, shell = this._shell, scrim = this._scrim;
     const D = SPRINGS.close.ms, E = ease('close', 'cubic-bezier(.4, 0, .2, 1)');
     const dx = S.l + S.w / 2 - (T.l + T.w / 2), dy = S.t + S.h / 2 - (T.t + T.h / 2);
-    if (this._m) {
+    if (this._pm) {
       const s0 = clamp(S.w / T.w, 0.22, 0.9);
       const to = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`;
       pop.animate([{ opacity: 0, offset: 0.35 }, { transform: to, opacity: 0 }], { duration: D, easing: E, fill: 'forwards' });

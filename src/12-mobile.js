@@ -80,38 +80,38 @@ const STYLES_M = `
 /* in Home Assistant's card preview the bar stays inside the card */
 .m.pv .tabs.dock { position: absolute; bottom: 12px; }
 /* pop-ups as a floating glass sheet from below (slightly smaller blur radii: just as soft on a phone screen, but cheaper) */
-.m .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
-.m .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
-.m .pop { padding: 26px 20px 20px; border-radius: 32px;
+.sheet .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
+.sheet .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
+.sheet .pop { padding: 26px 20px 20px; border-radius: 32px;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); }
-.m .pop .grab { position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: rgba(255, 255, 255, .26); pointer-events: none; }
-.m .pop .ph { touch-action: none; }
-.m .ph h2 { font-size: 25px; }
-.m .ph p { font-size: 14px; }
-.m .pcols { grid-template-columns: minmax(0, 1fr) !important; gap: 0; margin-top: 18px; }
-.m .pcol + .pcol, .m .psec + .psec { margin-top: 24px; }
-.m .pfull { margin-top: 18px; }
-.m .tiles { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px; }
-.m .tiles .tdiv { display: none; }
-.m .tile { max-width: none; min-width: 0; }
-.m .tile .tb { height: 132px; border-radius: 24px; }
-.m .pop.one .tiles { grid-template-columns: 124px; justify-content: center; }
-.m .pop.one .tile { max-width: none; }
-.m .pop.one .tile .tb { height: 168px; border-radius: 28px; }
-.m .crow { flex-direction: column; align-items: stretch; gap: 14px; }
-.m .sws { justify-content: space-between; }
-.m .ks { min-width: 0; flex: none; }
-.m .wgrid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 16px; }
-.m .wdays .sec.first { margin-top: 24px; }
-.m .wbig .wi .ic { font-size: 50px; }
-.m .wbig b { font-size: 66px; }
-.m .hrs div { width: 54px; }
-.m .pbtn { height: 46px; font-size: 14.5px; }
-.m .dialw { gap: 8px; }
-.m .dial { width: 190px; height: 178px; }
-.m .dial .mid { top: 46px; }
-.m .dial .mid b { font-size: 42px; }
-.m .hvac button span { display: none; }
+.sheet .pop .grab { position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: rgba(255, 255, 255, .26); pointer-events: none; }
+.sheet .pop .ph { touch-action: none; }
+.sheet .ph h2 { font-size: 25px; }
+.sheet .ph p { font-size: 14px; }
+.sheet .pcols { grid-template-columns: minmax(0, 1fr) !important; gap: 0; margin-top: 18px; }
+.sheet .pcol + .pcol, .sheet .psec + .psec { margin-top: 24px; }
+.sheet .pfull { margin-top: 18px; }
+.sheet .tiles { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px; }
+.sheet .tiles .tdiv { display: none; }
+.sheet .tile { max-width: none; min-width: 0; }
+.sheet .tile .tb { height: 132px; border-radius: 24px; }
+.sheet .pop.one .tiles { grid-template-columns: 124px; justify-content: center; }
+.sheet .pop.one .tile { max-width: none; }
+.sheet .pop.one .tile .tb { height: 168px; border-radius: 28px; }
+.sheet .crow { flex-direction: column; align-items: stretch; gap: 14px; }
+.sheet .sws { justify-content: space-between; }
+.sheet .ks { min-width: 0; flex: none; }
+.sheet .wgrid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 16px; }
+.sheet .wdays .sec.first { margin-top: 24px; }
+.sheet .wbig .wi .ic { font-size: 50px; }
+.sheet .wbig b { font-size: 66px; }
+.sheet .hrs div { width: 54px; }
+.sheet .pbtn { height: 46px; font-size: 14.5px; }
+.sheet .dialw { gap: 8px; }
+.sheet .dial { width: 190px; height: 178px; }
+.sheet .dial .mid { top: 46px; }
+.sheet .dial .mid b { font-size: 42px; }
+.sheet .hvac button span { display: none; }
 .m .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 
 /* touch: no hover frame "stuck" after tapping */
@@ -199,7 +199,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       scrim.style.opacity = dy ? String(clamp(1 - dy / 420, 0.25, 1)) : '';
     };
     pop.addEventListener('pointerdown', (e) => {
-      if (!this._m || !this._popOpen || e.button > 0 || !e.target.closest('.ph, .grab') || e.target.closest('button')) return;
+      if (!this._pm || !this._popOpen || e.button > 0 || !e.target.closest('.ph, .grab') || e.target.closest('button')) return;
       if ([pop, shell].some((el) => el.getAnimations().some((a) => a.playState === 'running'))) return;
       st = { y: e.clientY, t: performance.now(), dy: 0, id: e.pointerId, v: 0 };
       pop.setPointerCapture(e.pointerId);

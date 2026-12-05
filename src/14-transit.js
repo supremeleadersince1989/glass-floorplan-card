@@ -602,8 +602,8 @@ const STYLES_T = `
 .tm-pc.none b { color: var(--t3); }
 .tm-pmsg { grid-column: 1 / -1; margin: 6px 0 4px; font-size: 16px; color: var(--t3); }
 /* a phone: the times below where it goes */
-.m .tm-pop { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
-.m .tm-pop > .tm-bd { grid-row: span var(--r2); }
+.sheet .tm-pop { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
+.sheet .tm-pop > .tm-bd { grid-row: span var(--r2); }
 .m .tm-pd { padding: 11px 0 5px; }
 .m .tm-pcs { grid-column: 2; justify-content: flex-start; gap: 16px; padding-bottom: 11px; }
 .m .tm-pc { align-items: flex-start; min-width: 70px; }

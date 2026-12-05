@@ -315,7 +315,7 @@ function rotateModel(M, dir, frame) {
 }
 
 /* floor_align: where a smaller floor sits in the frame of all floors ([x, y]: −1 left / top, 0 middle, 1 right / bottom);
- * not set: where it is drawn */
+ * not set: in the middle; `none`: where it is drawn */
 const FLOOR_ALIGN = {
   top_left: [-1, -1], top: [0, -1], top_right: [1, -1], left: [-1, 0], center: [0, 0], right: [1, 0],
   bottom_left: [-1, 1], bottom: [0, 1], bottom_right: [1, 1],
@@ -343,7 +343,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
   if (floors.length) {
     // `floor_align`: floors of different sizes line up at a corner (or the middle) of the frame instead of where they are drawn
     const per = floors.map((f) => (floorConfig(cfg, f.i).rooms || []).map((r) => normPoly(r?.points)).filter(Boolean));
-    const al = FLOOR_ALIGN[cfg.floor_align], all = per.flat();
+    const al = cfg.floor_align === 'none' ? null : FLOOR_ALIGN[cfg.floor_align] || FLOOR_ALIGN.center, all = per.flat();
     if (al && all.length) {
       const F = polyBox(all.flat());
       per.forEach((list, i) => {
