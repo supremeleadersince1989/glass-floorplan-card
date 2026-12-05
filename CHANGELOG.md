@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
+
+Everything from v0.12.0 keeps working – nothing to change in your configuration.
 
 **Changed**
 - **Larger floor slider with miniatures**: the floor slider is now a large glass column on the left of the card, in the middle of its height (a row above the plan on a phone). Every floor shows a miniature of its plan next to its label, and its rooms light up in the colour of their lamps, like the big plan – on the floors not shown too. A slider placed by hand (`widgets: { floors: [...] }`) stays the small one inside the plan
