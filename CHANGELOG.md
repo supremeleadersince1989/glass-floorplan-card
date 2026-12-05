@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- **The card takes its full height** (`fit: screen`, the default) on every floor, and the plan sits in its middle. Before, a plan limited by the width ended the card below it
+- **Floors are centred** in the frame shared by all floors when `floor_align` is not set. `floor_align: none` keeps each floor where it is drawn
+- **Pop-ups open centred in the dashboard view** and fit it, wherever the card sits (a card in a column or section used to centre them on itself). A narrow card on a tablet opens a dialog, not a phone sheet
+
+**Fixed**
+- With `background: glass`, pop-ups opened shifted and were cut off at the card's edge (the glass pane's blur made the card the frame of the pop-up)
+
 ## 0.10.0
 
 Everything from v0.9.0 keeps working – nothing to change in your configuration.

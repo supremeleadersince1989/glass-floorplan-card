@@ -746,7 +746,7 @@ function rotateModel(M, dir, frame) {
 }
 
 /* floor_align: where a smaller floor sits in the frame of all floors ([x, y]: −1 left / top, 0 middle, 1 right / bottom);
- * not set: where it is drawn */
+ * not set: in the middle; `none`: where it is drawn */
 const FLOOR_ALIGN = {
   top_left: [-1, -1], top: [0, -1], top_right: [1, -1], left: [-1, 0], center: [0, 0], right: [1, 0],
   bottom_left: [-1, 1], bottom: [0, 1], bottom_right: [1, 1],
@@ -774,7 +774,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
   if (floors.length) {
     // `floor_align`: floors of different sizes line up at a corner (or the middle) of the frame instead of where they are drawn
     const per = floors.map((f) => (floorConfig(cfg, f.i).rooms || []).map((r) => normPoly(r?.points)).filter(Boolean));
-    const al = FLOOR_ALIGN[cfg.floor_align], all = per.flat();
+    const al = cfg.floor_align === 'none' ? null : FLOOR_ALIGN[cfg.floor_align] || FLOOR_ALIGN.center, all = per.flat();
     if (al && all.length) {
       const F = polyBox(all.flat());
       per.forEach((list, i) => {
@@ -1336,7 +1336,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .root.nobg .bg { display: none; }
 /* background: glass – a tinted, blurred pane like the cards of glass themes (Liquid Glass): the dashboard shows through,
  * the plan's own colour wash stays faintly. Takes the theme's blur, corner radius and border colour when it sets them. */
-.root.glassbg { background: rgba(20, 25, 40, .42); border-radius: var(--ha-card-border-radius, 22px);
+.root.glassbg { background: transparent; border-radius: var(--ha-card-border-radius, 22px); }
+/* the pane is its own layer: a backdrop-filter on .root itself would make it the frame of the fixed pop-up – which then
+ * opened shifted and was cut off at the card's edge */
+.root.glassbg::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+  background: rgba(20, 25, 40, .42);
   -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4)); backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4));
   box-shadow: inset 0 0 0 var(--ha-card-border-width, 1px) var(--ha-card-border-color, rgba(255, 255, 255, .1)); }
 .root.glassbg .bg { opacity: .55; }
@@ -2257,11 +2261,6 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
-  /* the only card of a panel view: it fills the screen even where the plan is narrower than the screen is high */
-  _inPanel() {
-    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === 'hui-panel-view') return true;
-    return false;
-  }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -2517,10 +2516,9 @@ class GlassFloorplanCard extends HTMLElement {
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    // limited by the width (a dashboard column, a tall window): the card ends below the plan instead of leaving an empty
-    // band – a panel view (the card alone on the page) and the floor plan editor keep filling the screen
-    const fill = !!ev || this._inPanel();
-    const H = avail && fill ? avail : avail ? Math.min(avail, Math.round(sh + 2 * padY)) : Math.round(sh + 2 * padY);
+    // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
+    // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
+    const H = avail || Math.round(sh + 2 * padY);
     let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
@@ -3484,14 +3482,25 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._showPop((upd) => this._weatherView(upd), { from, cls: 'wide wxp', label: t('weather'), kind: 'weather' });
   },
 
-  /* visible part of the card in the window (below the Home Assistant header) */
+  /* The pop-up's area: the whole dashboard view the card is in (below Home Assistant's header, beside its sidebar), so it
+   * opens centred there and fits it, wherever the card sits – a card in a column or a section is often narrower than the
+   * screen. Without a view around it (a preview, the demo): the window below the card's top, at most 120 px down.
+   * Fixed to the window – where something around the card frames fixed elements anyway (a transform or a filter of the
+   * dashboard), the frame's offset is taken out. */
   _placeOverlay() {
-    const r = this.getBoundingClientRect();
-    if (this._hdr == null) this._hdr = Math.max(0, Math.round(r.top + (window.scrollY || 0)));
-    const left = Math.max(0, r.left), right = Math.min(window.innerWidth, r.right);
-    const top = Math.max(r.top, Math.min(this._hdr, 120)), bottom = Math.min(window.innerHeight, r.bottom);
-    const O = { left, top: Math.max(0, top), width: Math.max(0, right - left), height: Math.max(0, bottom - Math.max(0, top)) };
-    Object.assign(this._popWrap.style, { left: `${O.left}px`, top: `${O.top}px`, width: `${O.width}px`, height: `${O.height}px` });
+    const vv = window.visualViewport, VW = Math.round(vv?.width || window.innerWidth), VH = Math.round(vv?.height || window.innerHeight);
+    let view = null;
+    for (let n = this; n && !view; n = n.parentNode || n.host) if (/^hui-(sections-|masonry-|panel-|sidebar-)?view$/.test(n.localName || '')) view = n;
+    const vr = view?.getBoundingClientRect();
+    if (this._hdr == null) { const r = this.getBoundingClientRect(); this._hdr = Math.max(0, Math.round(r.top + (window.scrollY || 0))); }
+    const left = vr ? clamp(Math.round(vr.left), 0, VW) : 0, right = vr ? clamp(Math.round(vr.right), left, VW) : VW;
+    // (Home Assistant's header lies over the top of the view: the card's own top, at most 120 px down, stays below it)
+    const top = clamp(Math.max(vr ? Math.round(vr.top) : 0, Math.min(this._hdr, 120)), 0, Math.min(120, VH));
+    const O = { left, top, width: Math.max(0, right - left), height: Math.max(0, VH - top) };
+    const st = this._popWrap.style;
+    Object.assign(st, { left: `${O.left}px`, top: `${O.top}px`, width: `${O.width}px`, height: `${O.height}px` });
+    const at = this._popWrap.getBoundingClientRect();
+    if (Math.abs(at.left - O.left) > 0.5 || Math.abs(at.top - O.top) > 0.5) Object.assign(st, { left: `${2 * O.left - at.left}px`, top: `${2 * O.top - at.top}px` });
     this._O = O;
     return O;
   },
@@ -3499,7 +3508,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* target rectangle: centred in the visible area (phones: a sheet at the bottom) */
   _popTarget(O) {
     const pop = this._pop;
-    if (this._m) {
+    if (this._pm) {
       const m = 8, bottom = m + (this._safeB || 0);
       // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
       this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
@@ -3549,7 +3558,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._popKind = kind;
     const content = build(this._upd);
     pop.className = `pop ${typeof cls === 'function' ? cls() : cls}`.trim();
-    if (this._m) {
+    // a sheet from below only on a phone screen – a card that is merely narrow (a column on a tablet) opens a dialog
+    this._pm = this._m && Math.min(window.innerWidth, window.visualViewport?.width || Infinity) < 700;
+    wrap.classList.toggle('sheet', this._pm);
+    if (this._pm) {
       content.prepend(mk('i', 'grab'));
       // tiles: 4 as 2 × 2, otherwise up to 3 side by side
       content.querySelectorAll('.tiles').forEach((tl) => { const n = tl.querySelectorAll('.tile').length; tl.style.setProperty('--cols', n === 4 ? 2 : Math.min(3, Math.max(1, n))); });
@@ -3559,8 +3571,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     zb.append(content);
     pop.append(zb);
     this._upd.forEach((f) => f());
-    const O = this._placeOverlay();
     wrap.classList.add('open', 'vis');
+    const O = this._placeOverlay();
     const T = this._popTarget(O);
     Object.assign(pop.style, { left: `${T.l}px`, top: `${T.t}px` });
     pop.scrollTop = 0;
@@ -3607,7 +3619,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   _animOpen(S, T) {
     const pop = this._pop, shell = this._shell, scrim = this._scrim;
     const D = SPRINGS.morph.ms, E = ease('morph', 'cubic-bezier(.3,1.15,.4,1)');
-    if (this._m) {
+    if (this._pm) {
       const s0 = clamp(S.w / T.w, 0.22, 0.9);
       const dx = S.l + S.w / 2 - (T.l + T.w / 2), dy = S.t + S.h / 2 - (T.t + T.h / 2);
       const from = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`;
@@ -3647,7 +3659,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const pop = this._pop, shell = this._shell, scrim = this._scrim;
     const D = SPRINGS.close.ms, E = ease('close', 'cubic-bezier(.4, 0, .2, 1)');
     const dx = S.l + S.w / 2 - (T.l + T.w / 2), dy = S.t + S.h / 2 - (T.t + T.h / 2);
-    if (this._m) {
+    if (this._pm) {
       const s0 = clamp(S.w / T.w, 0.22, 0.9);
       const to = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`;
       pop.animate([{ opacity: 0, offset: 0.35 }, { transform: to, opacity: 0 }], { duration: D, easing: E, fill: 'forwards' });
@@ -5426,38 +5438,38 @@ const STYLES_M = `
 /* in Home Assistant's card preview the bar stays inside the card */
 .m.pv .tabs.dock { position: absolute; bottom: 12px; }
 /* pop-ups as a floating glass sheet from below (slightly smaller blur radii: just as soft on a phone screen, but cheaper) */
-.m .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
-.m .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
-.m .pop { padding: 26px 20px 20px; border-radius: 32px;
+.sheet .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
+.sheet .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
+.sheet .pop { padding: 26px 20px 20px; border-radius: 32px;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); }
-.m .pop .grab { position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: rgba(255, 255, 255, .26); pointer-events: none; }
-.m .pop .ph { touch-action: none; }
-.m .ph h2 { font-size: 25px; }
-.m .ph p { font-size: 14px; }
-.m .pcols { grid-template-columns: minmax(0, 1fr) !important; gap: 0; margin-top: 18px; }
-.m .pcol + .pcol, .m .psec + .psec { margin-top: 24px; }
-.m .pfull { margin-top: 18px; }
-.m .tiles { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px; }
-.m .tiles .tdiv { display: none; }
-.m .tile { max-width: none; min-width: 0; }
-.m .tile .tb { height: 132px; border-radius: 24px; }
-.m .pop.one .tiles { grid-template-columns: 124px; justify-content: center; }
-.m .pop.one .tile { max-width: none; }
-.m .pop.one .tile .tb { height: 168px; border-radius: 28px; }
-.m .crow { flex-direction: column; align-items: stretch; gap: 14px; }
-.m .sws { justify-content: space-between; }
-.m .ks { min-width: 0; flex: none; }
-.m .wgrid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 16px; }
-.m .wdays .sec.first { margin-top: 24px; }
-.m .wbig .wi .ic { font-size: 50px; }
-.m .wbig b { font-size: 66px; }
-.m .hrs div { width: 54px; }
-.m .pbtn { height: 46px; font-size: 14.5px; }
-.m .dialw { gap: 8px; }
-.m .dial { width: 190px; height: 178px; }
-.m .dial .mid { top: 46px; }
-.m .dial .mid b { font-size: 42px; }
-.m .hvac button span { display: none; }
+.sheet .pop .grab { position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: rgba(255, 255, 255, .26); pointer-events: none; }
+.sheet .pop .ph { touch-action: none; }
+.sheet .ph h2 { font-size: 25px; }
+.sheet .ph p { font-size: 14px; }
+.sheet .pcols { grid-template-columns: minmax(0, 1fr) !important; gap: 0; margin-top: 18px; }
+.sheet .pcol + .pcol, .sheet .psec + .psec { margin-top: 24px; }
+.sheet .pfull { margin-top: 18px; }
+.sheet .tiles { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px; }
+.sheet .tiles .tdiv { display: none; }
+.sheet .tile { max-width: none; min-width: 0; }
+.sheet .tile .tb { height: 132px; border-radius: 24px; }
+.sheet .pop.one .tiles { grid-template-columns: 124px; justify-content: center; }
+.sheet .pop.one .tile { max-width: none; }
+.sheet .pop.one .tile .tb { height: 168px; border-radius: 28px; }
+.sheet .crow { flex-direction: column; align-items: stretch; gap: 14px; }
+.sheet .sws { justify-content: space-between; }
+.sheet .ks { min-width: 0; flex: none; }
+.sheet .wgrid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 16px; }
+.sheet .wdays .sec.first { margin-top: 24px; }
+.sheet .wbig .wi .ic { font-size: 50px; }
+.sheet .wbig b { font-size: 66px; }
+.sheet .hrs div { width: 54px; }
+.sheet .pbtn { height: 46px; font-size: 14.5px; }
+.sheet .dialw { gap: 8px; }
+.sheet .dial { width: 190px; height: 178px; }
+.sheet .dial .mid { top: 46px; }
+.sheet .dial .mid b { font-size: 42px; }
+.sheet .hvac button span { display: none; }
 .m .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 
 /* touch: no hover frame "stuck" after tapping */
@@ -5545,7 +5557,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       scrim.style.opacity = dy ? String(clamp(1 - dy / 420, 0.25, 1)) : '';
     };
     pop.addEventListener('pointerdown', (e) => {
-      if (!this._m || !this._popOpen || e.button > 0 || !e.target.closest('.ph, .grab') || e.target.closest('button')) return;
+      if (!this._pm || !this._popOpen || e.button > 0 || !e.target.closest('.ph, .grab') || e.target.closest('button')) return;
       if ([pop, shell].some((el) => el.getAnimations().some((a) => a.playState === 'running'))) return;
       st = { y: e.clientY, t: performance.now(), dy: 0, id: e.pointerId, v: 0 };
       pop.setPointerCapture(e.pointerId);
@@ -6513,8 +6525,8 @@ const STYLES_T = `
 .tm-pc.none b { color: var(--t3); }
 .tm-pmsg { grid-column: 1 / -1; margin: 6px 0 4px; font-size: 16px; color: var(--t3); }
 /* a phone: the times below where it goes */
-.m .tm-pop { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
-.m .tm-pop > .tm-bd { grid-row: span var(--r2); }
+.sheet .tm-pop { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
+.sheet .tm-pop > .tm-bd { grid-row: span var(--r2); }
 .m .tm-pd { padding: 11px 0 5px; }
 .m .tm-pcs { grid-column: 2; justify-content: flex-start; gap: 16px; padding-bottom: 11px; }
 .m .tm-pc { align-items: flex-start; min-width: 70px; }
@@ -12711,7 +12723,7 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
-  ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this corner of the card on every floor. The editor keeps drawing each floor where it is.',
+  ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
 Object.assign(STR.de, {
@@ -12721,7 +12733,7 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
-  ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt auf jeder Etage in dieser Ecke der Karte. Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
+  ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
 
@@ -12883,8 +12895,9 @@ Object.assign(GfcEditor.prototype, {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
     })));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
-    I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || '', (v) => {
-      if (v) c.floor_align = v; else delete c.floor_align;
+    I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {
+      // the middle is the default
+      if (v && v !== 'center') c.floor_align = v; else delete c.floor_align;
     })));
     I.append(this._el(`<p class="small">${esc(t('ed_floorAlignHelp'))}</p>`));
     I.append(this._btn(`${icon('plus')}<span>${esc(t('ed_floorAdd'))}</span>`, 'wide sm', () => this._addFloor()));
