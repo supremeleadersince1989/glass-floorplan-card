@@ -1747,7 +1747,7 @@ function cleanConfig(c0) {
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
   const floors = Array.isArray(c.floors) ? c.floors.filter((f) => f && typeof f === 'object') : [];
-  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of [...(c.rooms || []), ...floors.flatMap((f) => (Array.isArray(f.rooms) ? f.rooms : []))]) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; if (typeof r.link !== 'string' || !r.link.trim()) delete r.link; }
   for (const o of [c, ...floors]) if (o.underlay) { o.underlay = { ...o.underlay }; if (String(o.underlay.image || '').startsWith('data:')) delete o.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];

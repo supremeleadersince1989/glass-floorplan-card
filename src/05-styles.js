@@ -331,6 +331,18 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.sel { background: linear-gradient(165deg, rgba(var(--blue), .3), rgba(var(--blue), .13)), rgba(16, 16, 20, .42); }
 .root .room.sel::after, .root .room.lit.sel::after { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(24 * var(--u)) rgba(var(--blue), .2); }
 .room.sel .badge { transform: scale(1); }
+/* a room's link: three dots in its top right corner open the room's own view */
+.rlink { position: absolute; z-index: 5; top: calc(8 * var(--u)); right: calc(8 * var(--u)); width: max(28px, calc(36 * var(--u))); height: max(24px, calc(30 * var(--u)));
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; cursor: pointer; color: rgba(235, 235, 245, .72);
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: background .2s ease, color .2s ease, transform .2s var(--snap), opacity .2s ease; -webkit-tap-highlight-color: transparent; }
+.rlink svg { width: 62%; height: 62%; fill: currentColor; }
+.rlink:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.rlink:active { transform: scale(.92); }
+.rlink:focus-visible { outline: 2px solid rgba(var(--blue), .9); outline-offset: 2px; }
+.room.hl .rl { padding-right: max(30px, calc(40 * var(--u))); }
+.room.hl .badge { margin-right: max(32px, calc(42 * var(--u))); }
+.root.bare .rlink { visibility: hidden !important; }
 .room.sel .fu { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(170, 205, 255, .3); }
 .root .room.cur::after, .root .room.lit.cur::after { animation: curpulse 2.2s ease-in-out infinite; }
 @keyframes curpulse { 0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(30 * var(--u)) rgba(var(--blue), .28); } 50% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .45), inset 0 0 calc(12 * var(--u)) rgba(var(--blue), .1); } }

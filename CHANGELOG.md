@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Room links**: `link: /lovelace/kitchen` (or a web address) on a room puts three dots in its top right corner – in the room's own corner also for L, T and U shapes – that open the room's view. Dashboard paths open inside Home Assistant, web addresses in a new tab. In the editor: select a room → *Link to the room's view*
+
+**Changed**
+- **Floors keep their size**: every floor is drawn in the same frame (the rooms of all floors), so the card no longer grows or shrinks and the plan keeps its scale when you switch floors
+- **The floor slider stays put**: it takes a spot that is free on every floor and no longer moves or changes size with the floor shown
+
 ## 0.8.0
 
 Everything from v0.7.0 keeps working – nothing to change in your configuration.
