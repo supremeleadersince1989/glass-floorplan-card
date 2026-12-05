@@ -34,16 +34,19 @@ Answer in the user's language. Keep the chat answers short.
 
    The user may answer in one line or skip (*“just do it”*): then use typical furniture and no device positions.
    If the user already told you all of this, don't ask – go on.
-4. **Get exact room rectangles** for clean plans with code execution:
+4. **Get exact room outlines** for clean plans with code execution:
    `python3 scripts/detect_rooms.py plan.png --cm-per-px <scale> --debug check.png`
-   It prints room rectangles and door gaps in picture pixels. Look at `check.png`, then match each rectangle to its name
-   by where the label sits, and fix or add what is missing (small closets, rooms split by text). For messy photos or
-   sketches where the script fails, read the rectangles from the picture yourself.
+   It prints each room's bounding rectangle, its `fill` and door gaps in picture pixels. Look at `check.png`, then match
+   each room to its name by where the label sits, and fix or add what is missing (small closets, rooms split by text).
+   A room with `fill` well below 0.9 (orange in `check.png`) is not a rectangle: read its corner points from the
+   picture. For messy photos or sketches where the script fails, read the corners from the picture yourself.
 5. **Write a draft** (`draft.json`, all coordinates in **picture pixels**). The format is in `reference/format.md`:
-   rooms (name, rect, furniture), windows on outer walls, doors between rooms, entrance (front door), devices, `image`
+   rooms (name, points, furniture), windows on outer walls, doors between rooms, entrance (front door), devices, `image`
    size, `cm_per_px` and `scale`.
-   - Rooms are axis-aligned rectangles. An L-shaped room is its bounding rectangle plus `cut`: the rectangle of the
-     missing corner (see `reference/format.md`).
+   - Every room is the list of its **corner points** `[[x, y], …]`, in order around the room, with horizontal and
+     vertical walls: a rectangle has 4 corners, an L 6, a T or a U 8; notches, bays and chimney corners add 2 each.
+     Trace the real outline – one room is one entry, never split an L into two rooms. A plain rectangle may be written
+     `"rect": [x1, y1, x2, y2]` in the draft. Neighbouring rooms share their wall lines.
    - **Furniture** (only for the looks, kinds in `reference/format.md`): what the plan shows, plus what the user told you.
      With typical furniture wanted, add typical pieces to every room you know nothing about – or to all rooms if the user
      gave no furniture at all (bed + wardrobe in bedrooms, sofa + TV + small table in living rooms, counter + fridge in
@@ -54,12 +57,12 @@ Answer in the user's language. Keep the chat answers short.
      `vacuum` (its station). For lamps add `icon` if the kind of lamp is clear. `at` is a point inside its room. The editor
      gives each entry to a device of the same kind in that room's area; names decide when there are several.
 6. **Build the file:** `python3 scripts/build_plan.py draft.json <home>.floorplan.json`
-   This converts to centimetres, lets neighbouring rooms share one wall line, puts windows, doors and the entrance onto the
-   walls, keeps furniture and devices inside their rooms and adds where the picture lies, so the photo lines up as a
+   This converts to centimetres, lets neighbouring rooms share one wall line, makes every wall exactly horizontal or
+   vertical, writes every room as `points`, puts windows, doors and the entrance onto the walls, keeps furniture and devices inside their rooms and adds where the picture lies, so the photo lines up as a
    template in the editor. Read its warnings and fix the draft if rooms overlap or segments were skipped.
 7. **Hand it over.** Save the file where the user can download it (the outputs folder) and reply with:
-   - one line: rooms found (names), total floor area, whether the scale was measured or estimated, how many furniture
-     pieces and device spots
+   - one line: rooms found (names, and which are not rectangular), total floor area, whether the scale was measured or
+     estimated, how many furniture pieces and device spots
    - anything uncertain (guessed rooms, unreadable parts, skewed photo)
    - the import: *edit the card → Open floor plan editor → Template → Import a floor plan file*. Rooms named like an
      area are linked by themselves; drag any other area onto its room. Then *Next* through the steps – the devices are

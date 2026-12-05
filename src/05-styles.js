@@ -332,7 +332,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.cur { background: linear-gradient(165deg, rgba(var(--blue), .22), rgba(var(--blue), .08)), rgba(16, 16, 20, .42); }
 .root[data-type="vacuum"] .room.busy { cursor: default; }
 .room.ls { box-shadow: none; }
-/* L-shaped rooms: the tile is cut to its outline (clip-path), the frame along it is the rim – the same colours as the frame
+/* Rooms that are not rectangles (L, T, U …): the tile is cut to its outline (clip-path), the frame along it is the rim – the same colours as the frame
  * of a plain room (::after), which keeps only its inner glow here */
 .room.ls::after { clip-path: inset(1.5px round calc(15 * var(--u))); }
 .room .rim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: var(--rim, rgba(255, 255, 255, .11)); transition: background .5s ease; }

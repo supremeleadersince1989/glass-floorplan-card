@@ -4,7 +4,7 @@
 
 **[⬇ Download the skill (zip)](https://github.com/michael-schroeter/glass-floorplan-card/releases/latest/download/floorplan-setup-skill.zip)** – then add it in Claude under *Settings → Capabilities → Skills*.
 
-For phone photos at an angle, hand sketches or busy listing plans, the Claude skill in [`skills/floorplan-setup`](../skills/floorplan-setup/SKILL.md) turns **just the picture** into a floor plan file. The skill reads the room names and dimensions, finds the exact rectangles with a small script, and adds windows, doors and furniture. Before it builds the file it asks three short, optional questions: where your furniture is, where your lamps and devices are, and whether to add typical furniture. Answer in one line or just say *“go”*. You never need Home Assistant data.
+For phone photos at an angle, hand sketches or busy listing plans, the Claude skill in [`skills/floorplan-setup`](../skills/floorplan-setup/SKILL.md) turns **just the picture** into a floor plan file. The skill reads the room names and dimensions, traces every room by its corner points (any shape: L, T, U, notches) with the help of a small script, and adds windows, doors and furniture. Before it builds the file it asks three short, optional questions: where your furniture is, where your lamps and devices are, and whether to add typical furniture. Answer in one line or just say *“go”*. You never need Home Assistant data.
 
 1. Install the skill once:
    - **claude.ai** (web/desktop/app): [download `floorplan-setup-skill.zip`](https://github.com/michael-schroeter/glass-floorplan-card/releases/latest/download/floorplan-setup-skill.zip) and add it under *Settings → Capabilities → Skills* (code execution must be on).

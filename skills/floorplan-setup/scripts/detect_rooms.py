@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Find rectangular rooms and door gaps in a floor plan picture.
+"""Find rooms (their bounding rectangles) and door gaps in a floor plan picture.
 
 Works best for clean plans (screenshots, architect plans, neat sketches): dark pixels are walls, letters and small
 symbols are ignored, door openings are closed by growing the walls, every enclosed area becomes a room.
 
 Usage:  python3 detect_rooms.py plan.png [--cm-per-px 1.0] [--debug out.png]
 Prints JSON with pixel coordinates of the ORIGINAL image:
-  {"image": [w, h], "rooms": [[x1, y1, x2, y2], ...], "doors": [[x1, y1, x2, y2], ...], "wall_px": n}
+  {"image": [w, h], "rooms": [[x1, y1, x2, y2], ...], "fill": [0.97, 0.74, ...], "doors": [[x1, y1, x2, y2], ...], "wall_px": n}
+fill = how much of its rectangle a room covers: well below 0.9 means it is not a rectangle (an L, T, U …) – read its
+corner points from the picture (those rooms are orange in the debug picture).
 Needs Pillow only.
 """
 import argparse, json, sys
@@ -132,13 +134,14 @@ def main():
                 outside[j] = 1
                 stack.append(j)
     inside = bytearray(0 if (grown[i] or outside[i]) else 1 for i in range(W * H))
-    rooms = []
+    rooms, fills = [], []
     min_area = W * H * 0.004
     for pix, (x1, y1, x2, y2) in components(inside, W, H, 1):
         area = (x2 - x1 + 1) * (y2 - y1 + 1)
         if len(pix) < min_area or len(pix) / area < 0.45 or area > W * H * 0.85:
             continue
         rooms.append([x1 - r, y1 - r, x2 + 1 + r, y2 + 1 + r])
+        fills.append(round(len(pix) / area, 2))
 
     # neighbours share the middle of the wall between them
     tol = r + 4
@@ -200,14 +203,15 @@ def main():
                 doors.append([seg[0] + s, seg[1], seg[0] + s + n, seg[1]] if hz else [seg[0], seg[1] + s, seg[0], seg[1] + s + n])
 
     back = lambda q: [round(v / k, 1) for v in q]
-    out = {"image": list(src.size), "rooms": [back(q) for q in rooms], "doors": [back(d) for d in doors], "wall_px": round(r / k, 1), "inverted": invert}
+    out = {"image": list(src.size), "rooms": [back(q) for q in rooms], "fill": fills, "doors": [back(d) for d in doors], "wall_px": round(r / k, 1), "inverted": invert}
     if a.debug:
         from PIL import ImageDraw
         dbg = Image.open(a.image).convert("RGB")
         dr = ImageDraw.Draw(dbg)
         for i, q in enumerate(out["rooms"]):
-            dr.rectangle(q, outline=(0, 120, 255), width=3)
-            dr.text((q[0] + 6, q[1] + 4), str(i), fill=(0, 120, 255))
+            col = (0, 120, 255) if fills[i] >= 0.9 else (255, 140, 0)
+            dr.rectangle(q, outline=col, width=3)
+            dr.text((q[0] + 6, q[1] + 4), f"{i}" if fills[i] >= 0.9 else f"{i} fill {fills[i]}", fill=col)
         for d in out["doors"]:
             dr.line(d, fill=(255, 60, 160), width=5)
         dbg.save(a.debug)

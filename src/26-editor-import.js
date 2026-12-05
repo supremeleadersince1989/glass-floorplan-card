@@ -24,11 +24,9 @@ function parsePlanText(text) {
 function readPlanData(o) {
   if (!o || typeof o !== 'object') return null;
   const rooms = (Array.isArray(o.rooms) ? o.rooms : []).map((r, i) => {
-    const rect = normRect(r?.rect);
-    if (!rect) return null;
-    const room = { id: String(r.id || slug(r.name) || `room_${i + 1}`), name: String(r.name || `Room ${i + 1}`), rect: rect.map(r0) };
-    const cut = normCut(rect, r.cut);
-    if (cut) room.cut = cut.map(r0);
+    const P = normPoly(r?.points?.map?.((p) => (normPt(p) || []).map(r0)), true);
+    if (!P) return null;
+    const room = { id: String(r.id || slug(r.name) || `room_${i + 1}`), name: String(r.name || `Room ${i + 1}`), points: P };
     if (r.area) room.area = String(r.area);
     if (r.label === 'bottom') room.label = 'bottom';
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
@@ -134,7 +132,7 @@ Object.assign(GfcEditor.prototype, {
     if (!(k > 0) || Math.abs(k - 1) < 0.001) return;
     const c = this._c, P = (p) => p && p.map((v) => r0(v * k)), R = (r) => r.map((v) => r0(v * k));
     this._change(() => {
-      for (const r of c.rooms) { r.rect = R(r.rect); if (r.cut) r.cut = R(r.cut); r.furniture = (r.furniture || []).map((f) => { const F = deep(f); setFurnRect(F, normFurn(f).r.map((v) => v * k)); return F; }); }
+      for (const r of c.rooms) { r.points = r.points.map(P); r.furniture = (r.furniture || []).map((f) => { const F = deep(f); setFurnRect(F, normFurn(f).r.map((v) => v * k)); return F; }); }
       c.windows = c.windows.map(R); c.doors = c.doors.map(R);
       if (c.entrance) c.entrance = R(c.entrance);
       for (const e of c.entities) if (e.at) e.at = P(e.at);
@@ -154,7 +152,7 @@ Object.assign(GfcEditor.prototype, {
   /* the floor plan as a file (backup, sharing, a starting point for others) */
   _exportPlan() {
     const c = cleanConfig(this._c);
-    const out = { format: GFP_FORMAT, version: 1, scale: 'measured', rooms: c.rooms || [], windows: c.windows || [], doors: c.doors || [], ...(c.entrance ? { entrance: c.entrance } : {}) };
+    const out = { format: GFP_FORMAT, version: 2, scale: 'measured', rooms: c.rooms || [], windows: c.windows || [], doors: c.doors || [], ...(c.entrance ? { entrance: c.entrance } : {}) };
     const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -183,7 +181,7 @@ Object.assign(GfcEditor.prototype, {
     }
     if (this._scaleCheck) {
       const rooms = this._c.rooms;
-      const big = rooms.slice().sort((a, b) => rectArea(b.rect) - rectArea(a.rect))[0];
+      const big = rooms.slice().sort((a, b) => roomShapeArea(cfgShape(b)) - roomShapeArea(cfgShape(a)))[0];
       if (big) {
         let pick = rooms.indexOf(big), axis = 'w';
         const box = this._el(`<b style="font-size:15px">${esc(t('ed_scaleTitle'))}</b><p class="small" style="margin:4px 0 10px">${esc(t('ed_scaleText'))}</p>`, 'ecard');
@@ -193,7 +191,7 @@ Object.assign(GfcEditor.prototype, {
         const seg = this._segEl([['w', t('ed_width')], ['h', t('ed_depth')]], axis, (v) => { axis = v; seg.querySelectorAll('button').forEach((b) => b.classList.toggle('act', b.dataset.v === v)); upd(); });
         const inp = mk('input', 'einp num');
         inp.type = 'number'; inp.step = '0.01';
-        const cur = () => { const r = rooms[pick].rect; return ((axis === 'w' ? r[2] - r[0] : r[3] - r[1]) / 100); };
+        const cur = () => { const r = roomBox(rooms[pick]); return ((axis === 'w' ? r[2] - r[0] : r[3] - r[1]) / 100); };
         const upd = () => { inp.placeholder = fmt(cur(), 2); this._s = { t: 'room', i: pick, fresh: true, quiet: true }; this._draw(); };
         sel.addEventListener('change', () => { pick = +sel.value; upd(); });
         const apply = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (v > 0.3) { this._scaleCheck = false; this._s = null; this._tool = 'rooms'; this._rescale(v / cur()); this._toast(t('ed_measured')); this._panel(); } };

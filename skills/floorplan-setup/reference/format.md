@@ -1,4 +1,4 @@
-# Glass Floorplan file format (`glass-floorplan`, version 1)
+# Glass Floorplan file format (`glass-floorplan`, version 2)
 
 A small JSON file with the floor plan only, without any Home Assistant data. Coordinates are **centimetres**, with x to the
 right and y downwards. The origin is the top-left corner of the rooms.
@@ -6,13 +6,13 @@ right and y downwards. The origin is the top-left corner of the rooms.
 ```json
 {
  "format": "glass-floorplan",
- "version": 1,
+ "version": 2,
  "scale": "measured",
  "rooms": [
-  { "name": "Living", "rect": [0, 0, 555, 425],
+  { "name": "Living", "points": [[0, 0], [555, 0], [555, 425], [0, 425]],
     "furniture": [[35, 255, 255, 345, "sofa"], [305, 205, 405, 305, "round_table"]] },
-  { "name": "Bedroom", "rect": [555, 0, 990, 425], "furniture": [[675, 35, 855, 235, "bed"]] },
-  { "name": "Kitchen", "rect": [0, 425, 375, 690], "label": "bottom" }
+  { "name": "Bedroom", "points": [[555, 0], [990, 0], [990, 425], [555, 425]], "furniture": [[675, 35, 855, 235, "bed"]] },
+  { "name": "Kitchen", "points": [[0, 425], [375, 425], [375, 560], [500, 560], [500, 690], [0, 690]], "label": "bottom" }
  ],
  "windows": [[115, 0, 415, 0], [635, 0, 895, 0]],
  "doors": [[555, 215, 555, 295], [145, 425, 235, 425]],
@@ -30,8 +30,7 @@ right and y downwards. The origin is the top-left corner of the rooms.
 |---|---|
 | `scale` | `measured` (from a printed dimension or area) or `estimated`. If estimated, the editor asks for one real length. |
 | `rooms[].name` | Room name as written in the plan, without areas or numbers |
-| `rooms[].rect` | `[x1, y1, x2, y2]` of the room. Neighbouring rooms share the same wall coordinate, with no gap and no overlap. |
-| `rooms[].cut` | Optional, L-shaped rooms: `[x1, y1, x2, y2]` of the corner of `rect` that is not part of the room (it must touch that corner). Neighbouring rooms may fill it. |
+| `rooms[].points` | The room's corners `[[x, y], …]` in order around the room (clockwise or not, any start). Any shape with horizontal and vertical walls: 4 corners for a rectangle, 6 for an L, 8 for a T or a U, more for notches and bays. One room per room – never split an L into two rooms. Neighbouring rooms share the same wall coordinates, with no gap and no overlap. |
 | `rooms[].label` | `bottom` puts the room name at the bottom (when the top-left corner is crowded) |
 | `rooms[].furniture` | `[x1, y1, x2, y2, kind]` inside the room |
 | `windows` | Segments on outer walls: `[x1, y, x2, y]` or `[x, y1, x, y2]` |
@@ -42,7 +41,9 @@ right and y downwards. The origin is the top-left corner of the rooms.
 | `entities` | Optional, only with real entity ids: `[{"entity": "light.x", "at": [x, y], "icon": "ceiling"}]` |
 
 In the draft for `scripts/build_plan.py`, the same keys hold **picture pixels**, plus `"image": [width, height]` and
-`"cm_per_px": n`. The script removes these two and computes `image_rect` itself.
+`"cm_per_px": n`. The script removes these two and computes `image_rect` itself. In the draft a plain rectangular room may
+also be written `"rect": [x1, y1, x2, y2]`; the file always gets `points`. Corners a little off (a skewed photo) are
+lined up by the script: walls come out exactly horizontal or vertical, shared walls on one line.
 
 ## Furniture kinds and typical sizes (cm)
 
