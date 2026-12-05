@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
+
+Everything from v0.8.0 keeps working – nothing to change in your configuration.
 
 **New**
 - **Room links**: `link: /lovelace/kitchen` (or a web address) on a room puts three dots in its top right corner – in the room's own corner also for L, T and U shapes – that open the room's view. Dashboard paths open inside Home Assistant, web addresses in a new tab. In the editor: select a room → *Link to the room's view*
