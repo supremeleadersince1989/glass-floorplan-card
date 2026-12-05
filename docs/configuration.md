@@ -118,7 +118,9 @@ departures:
 
 The editor writes everything for you. For reference, all coordinates are **centimetres**, with x to the right and y downwards. Rooms are stored edge to edge, and the card draws the wall gaps itself.
 
-An **L-shaped room** is its rectangle `rect` minus `cut`, a smaller rectangle in one of its corners (in the editor: select the room, *Shape* → *L-shaped*, then drag the square handle in the inside corner). Windows and doors can sit on the walls of the cut-out, and tiles may use the free corner.
+A **room is the list of its corner points** `points: [[x, y], …]`, in order around the room (clockwise or counter-clockwise, the start does not matter). Any shape with straight walls works – a rectangle has four corners, an L six, a T or a U eight, a room with a notch or a bay more. Walls run horizontally or vertically; a slanted wall between two points is drawn as a step. The glass tile, its frame, the room name, windows and doors on any of its walls, devices, the robot's routes and the tiles in the free space around it all follow the outline.
+
+In the editor, select a room: drag a **corner** or a **wall** to change the shape (they snap to the other rooms' corners), double-click a wall to put a **new corner** there – then drag one half of the wall for a step, an L or a notch – and double-click a corner (or select it and press *Delete*) to **remove** it. *Shape* in the room's settings starts from a rectangle, an L, a T or a U and turns the shape by 90°.
 
 ```yaml
 type: custom:glass-floorplan-card
@@ -127,7 +129,7 @@ rooms:
   - id: living
     name: Living room
     area: living_room     # Home Assistant area id (vacuum, auto placement)
-    rect: [0, 320, 580, 660]    # x1, y1, x2, y2
+    points: [[0, 320], [580, 320], [580, 660], [0, 660]]    # corners in order around the room
     label: bottom         # room name at the top (default) or bottom
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
@@ -135,12 +137,11 @@ rooms:
   - id: hallway
     name: Hall
     area: hallway
-    rect: [580, 420, 1180, 560]
+    points: [[580, 420], [1180, 420], [1180, 560], [580, 560]]
     helpers: [input_number.hallway_night_brightness]   # sliders in the pop-up
   - id: kitchen
     name: Kitchen
-    rect: [0, 0, 400, 320]
-    cut: [250, 0, 400, 120]   # L-shaped: this corner of rect is not part of the room
+    points: [[0, 0], [250, 0], [250, 120], [400, 120], [400, 320], [0, 320]]   # L-shaped: six corners
 windows: [[100, 660, 480, 660], [0, 400, 0, 600]]     # segments on walls
 doors: [[580, 460, 580, 540]]                         # passages between rooms
 entrance: [1180, 450, 1180, 530]                      # front door on an outer wall
@@ -188,7 +189,7 @@ tiles:                     # own tiles
 modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height) | width
-background: true           # false: no own background – the dashboard shows through
+background: true           # glass: semi-transparent, blurred (suits glass themes like Liquid Glass) | false: none – the dashboard shows through
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
   card: { rect: [0, 660, 580, 900], size: small }     # the layer card: normal | small | mini; a bare [x1, y1, x2, y2] is fine too
   bar: { direction: horizontal }                      # the layer bar: vertical (default) | horizontal

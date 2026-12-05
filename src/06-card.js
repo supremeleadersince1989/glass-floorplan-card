@@ -26,7 +26,7 @@ const PRESS_DOMAINS = ['button', 'input_button', 'scene', 'script'];
 function wallOf(M, s) {
   const tol = 6 * M.D;
   for (const r of M.rooms) {
-    for (const { s: q, side } of roomWalls(r.r, r.cut)) {
+    for (const { s: q, side } of roomWalls(r.pts)) {
       if (segH(s) !== segH(q)) continue;
       if (segH(s)) {
         const mx = (s[0] + s[2]) / 2;
@@ -39,18 +39,18 @@ function wallOf(M, s) {
   }
   return null;
 }
-/* An L-shaped room's glass tile: its outline as a clip-path (corners rounded like the tile's), the same outline as a
- * thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
+/* The glass tile of a room that is not a plain rectangle: its outline as a clip-path (corners rounded like the tile's),
+ * the same outline as a thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
  * Points are in the tile's box: a plan x at fraction f of the room lies at f·(100% + gap) − gap/2, and the tile's edge
  * half a gap further inside. */
-function lShape(R, cut) {
+function roomShape(R, P) {
   const W = R[2] - R[0], H = R[3] - R[1], RAD = 15, RIM = 1;
   const num = (v) => +v.toFixed(3);
   const calc = (pc, g, u, px) => {
     const t = [pc ? `${num(pc)}%` : '', g ? `${num(g)} * var(--gap)` : '', u ? `${num(u)} * var(--u)` : '', px ? `${num(px)}px` : ''].filter(Boolean);
     return t.length > 1 || (t[0] && t[0].includes('var(')) ? `calc(${t.join(' + ')})` : t[0] || '0px';
   };
-  const corners = roomCorners(R, cut).map((c) => ({ ...c, fx: (c.v[0] - R[0]) / W, fy: (c.v[1] - R[1]) / H }));
+  const corners = roomCorners(P).map((c) => ({ ...c, fx: (c.v[0] - R[0]) / W, fy: (c.v[1] - R[1]) / H }));
   // the outline, `t` px inside the tile's edge: corner + k·r·(sx·(1 − cos), sy·(1 − sin)) with r shrinking (convex) or
   // growing (concave) by t – in the tile's box: a corner on a wall with the room to its right is at f·100% + f·gap, else (f − 1)·gap
   const loop = (t) => corners.flatMap(({ fx, fy, sx, sy, k, vertFirst }) => {
@@ -62,15 +62,21 @@ function lShape(R, cut) {
     return out;
   });
   const O = loop(0), I = loop(RIM);
-  // the name and the badge stay out of the cut-out
-  const k = cutCorner(R, cut), [ix, iy] = cutInner(R, cut), fx = (ix - R[0]) / W, fy = (iy - R[1]) / H;
-  const fromRight = (u) => `right:${calc(100 - fx * 100, 1 - fx, u, 0)}`;
+  // the name goes into the highest part of the room that is wide enough (the lowest with the name at the bottom), the
+  // badge into the top right corner of the highest part
+  const parts = roomParts(P), wide = parts.filter((q) => q[2] - q[0] >= 0.45 * W);
+  const pick = (list, f) => list.slice().sort(f)[0];
+  const top = pick(wide.length ? wide : parts, (a, b) => a[1] - b[1] || a[0] - b[0]);
+  const bot = pick(wide.length ? wide : parts, (a, b) => b[3] - a[3] || a[0] - b[0]);
+  const bq = pick(parts, (a, b) => a[1] - b[1] || b[2] - a[2]);
+  const fx = (x) => (x - R[0]) / W, fy = (y) => (y - R[1]) / H;
+  const left = (x, u) => `left:${calc(fx(x) * 100, fx(x), u, 0)}`, right = (x, u) => `right:${calc(100 - fx(x) * 100, 1 - fx(x), u, 0)}`;
   return {
     clip: `clip-path:polygon(${O.join(',')})`,
     rim: `clip-path:polygon(evenodd,${O.join(',')},${O[0]},${I.join(',')},${I[0]})`,
-    // the name: at the top unless it says bottom – only a cut-out on that side is in its way
-    rl: (lb) => (lb ? { sw: `bottom:${calc(100 - fy * 100, 1 - fy, 14, 0)}`, se: fromRight(8) } : { nw: `top:${calc(fy * 100, fy, 13, 0)}`, ne: fromRight(8) })[k] || '',
-    badge: k === 'ne' ? fromRight(11) : '',
+    rl: (lb) => (lb ? `${left(bot[0], 16)};${right(bot[2], 8)};bottom:${calc(100 - fy(bot[3]) * 100, 1 - fy(bot[3]), 14, 0)}`
+      : `${left(top[0], 16)};${right(top[2], 8)};top:${calc(fy(top[1]) * 100, fy(top[1]), 13, 0)}`),
+    badge: `${right(bq[2], 11)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 11, 0)}`,
   };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
@@ -262,9 +268,9 @@ class GlassFloorplanCard extends HTMLElement {
         const cy = (w[1] + w[3]) / 2, d = Math.min(230 * D, (q[2] - q[0]) * 0.75);
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
-      const L = r.cut ? lShape(r.r, r.cut) : null;
+      const L = r.pts.length > 4 ? roomShape(r.r, r.pts) : null;
       return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L?.rl(r.lb) ? ` style="${L.rl(r.lb)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L?.badge ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -289,7 +295,7 @@ class GlassFloorplanCard extends HTMLElement {
       // the front door's own button is gone as well when its door opener is put on the door
       + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
     const vac = M.vac ? `<svg class="trail" viewBox="${S.x} ${S.y} ${S.w} ${S.h}" preserveAspectRatio="none"><polyline class="t1" points=""/><polyline class="t2" points=""/></svg>
-      ${M.vac.dock ? `<i class="dockm" style="${G.at(M.vac.dock)}"></i>` : ''}<div class="bot" style="${G.at(M.vac.dock || center(M.rooms[0]?.r || [0, 0, 0, 0]))}"><i class="bp"></i><i class="bd"></i></div>` : '';
+      ${M.vac.dock ? `<i class="dockm" style="${G.at(M.vac.dock)}"></i>` : ''}<div class="bot" style="${G.at(M.vac.dock || (M.rooms.length ? roomMid(M.rooms[0].pts) : [0, 0]))}"><i class="bp"></i><i class="bd"></i></div>` : '';
     // layer bar: in the plan (upright or lying), on a phone else at the bottom of the screen like a tab bar
     const Wd = M.widgets, dock = this._m && !Wd.bar, barH = dock || M.wopt.barH, cmp = { normal: '', small: ' cmp', mini: ' cmp xs' }[M.wopt.size];
     const bar = Wd.bar || this._m ? `<div class="tabs${barH ? ' h' : ''}${dock ? ' dock' : ''}" role="tablist" aria-orientation="${barH ? 'horizontal' : 'vertical'}" style="${Wd.bar ? G.at(center(Wd.bar)) : ''}"><i class="knob"></i>
@@ -297,7 +303,7 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : ''}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${this._config.background === false ? ' nobg' : this._config.background === 'glass' ? ' glassbg' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>

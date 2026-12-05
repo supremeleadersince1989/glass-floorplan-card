@@ -37,6 +37,12 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* background: false – no own background, the dashboard shows through (the glass blurs it) */
 .root.nobg { background: transparent; }
 .root.nobg .bg { display: none; }
+/* background: glass – a tinted, blurred pane like the cards of glass themes (Liquid Glass): the dashboard shows through,
+ * the plan's own colour wash stays faintly. Takes the theme's blur, corner radius and border colour when it sets them. */
+.root.glassbg { background: rgba(20, 25, 40, .42); border-radius: var(--ha-card-border-radius, 22px);
+  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4)); backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4));
+  box-shadow: inset 0 0 0 var(--ha-card-border-width, 1px) var(--ha-card-border-color, rgba(255, 255, 255, .1)); }
+.root.glassbg .bg { opacity: .55; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
@@ -332,7 +338,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.cur { background: linear-gradient(165deg, rgba(var(--blue), .22), rgba(var(--blue), .08)), rgba(16, 16, 20, .42); }
 .root[data-type="vacuum"] .room.busy { cursor: default; }
 .room.ls { box-shadow: none; }
-/* L-shaped rooms: the tile is cut to its outline (clip-path), the frame along it is the rim – the same colours as the frame
+/* Rooms that are not rectangles (L, T, U …): the tile is cut to its outline (clip-path), the frame along it is the rim – the same colours as the frame
  * of a plain room (::after), which keeps only its inner glow here */
 .room.ls::after { clip-path: inset(1.5px round calc(15 * var(--u))); }
 .room .rim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: var(--rim, rgba(255, 255, 255, .11)); transition: background .5s ease; }

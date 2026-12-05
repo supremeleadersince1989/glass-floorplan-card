@@ -160,14 +160,14 @@ Object.assign(GfcEditor.prototype, {
       try { res = detectRooms(img, u.rect); } catch (e) { this._toast(t('ed_detectFail')); return; }
       // keep rooms that are already drawn, add only new areas
       const fresh = res.rooms.filter((q) => !this._c.rooms.some((r) => {
-        const o = r.rect, ix = Math.min(o[2], q[2]) - Math.max(o[0], q[0]), iy = Math.min(o[3], q[3]) - Math.max(o[1], q[1]);
+        const o = roomBox(r) || [0, 0, 0, 0], ix = Math.min(o[2], q[2]) - Math.max(o[0], q[0]), iy = Math.min(o[3], q[3]) - Math.max(o[1], q[1]);
         return ix > 0 && iy > 0 && ix * iy > 0.3 * rectArea(q);
       }));
       if (!fresh.length) { this._toast(t(res.rooms.length ? 'ed_detectNothingNew' : 'ed_detectNone')); return; }
       fresh.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
       this._change(() => {
         const n0 = this._c.rooms.length;
-        fresh.forEach((q, i) => this._c.rooms.push({ id: this._uniqueRoomId(`room_${n0 + i + 1}`), name: `${t('ed_room')} ${n0 + i + 1}`, rect: q, furniture: [] }));
+        fresh.forEach((q, i) => this._c.rooms.push({ id: this._uniqueRoomId(`room_${n0 + i + 1}`), name: `${t('ed_room')} ${n0 + i + 1}`, points: rectPts(q), furniture: [] }));
         for (const d of res.doors) if (!this._c.doors.some((x) => segDist(x, center([d[0], d[1], d[2], d[3]])) < 30)) this._c.doors.push(d.map(r0));
         if (u.invert == null && !res.invert) u.invert = true;
         this._tool = 'rooms';

@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+**Breaking:** rooms are now defined by their corner points. `rect` and `cut` are gone – a room with only `rect` is no longer drawn. Draw the rooms again in the editor, or change `rect: [x1, y1, x2, y2]` to `points: [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]`. Floor plan files from the Claude skill need the updated skill.
+
+**New**
+- **Rooms of any shape**: `points: [[x, y], …]` lists a room's corners in order – a rectangle, an L, a T, a U, a room with a notch or a bay. The glass tile, its frame, the room name and badge, windows and doors on every wall, devices, the robot's routes (now around inside corners) and the tiles in the free space all follow the outline
+- **Corners in the editor**: select a room, drag a corner or a wall (they snap to the other rooms' corners, the changing wall lengths are shown), double-click a wall for a new corner and drag one half of it, double-click a corner or press *Delete* to remove it. *Shape* offers a rectangle, L, T and U in the room's rectangle and turns the shape by 90°
+- The example home has two L-shaped rooms
+- **Glass background**: `background: glass` gives the card a semi-transparent, blurred background that suits glass themes like Liquid Glass
 
 **Fixed**
 - **Editor**: a card with one floor showed only a small icon above the plan to add floors – it is now an *Add floor* button that adds one right away

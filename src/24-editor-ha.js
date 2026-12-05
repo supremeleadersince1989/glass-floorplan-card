@@ -47,7 +47,7 @@ function autoConfig(hass, { lang } = {}) {
     row.forEach((a, j) => {
     const W = size(a), rect = [x, y, x + W, y + H], i = r * cols + j;
     x += W;
-    rooms.push({ id: slug(a) || `room_${i + 1}`, name: h.areas[a].name, area: a, rect });
+    rooms.push({ id: slug(a) || `room_${i + 1}`, name: h.areas[a].name, area: a, points: rectPts(rect) });
     const taken = [];
     for (const id of by.get(a).filter((q) => domainOf(q) !== 'vacuum').sort()) {
       const at = freeSpot(rect, taken);
@@ -63,7 +63,7 @@ function autoConfig(hass, { lang } = {}) {
   const vac = Object.keys(h.states || {}).find((id) => domainOf(id) === 'vacuum' && h.entities?.[id]?.platform === 'roborock');
   if (vac && rooms.length) {
     const room = rooms.find((r) => r.area === areaOf(vac)) || rooms[rooms.length - 1];
-    cfg.vacuum = { entity: vac, dock: freeSpot(room, entities.filter((e) => inRect(room.rect, e.at)).map((e) => e.at)) };
+    cfg.vacuum = { entity: vac, dock: freeSpot(room, entities.filter((e) => cfgRoomHas(room, e.at)).map((e) => e.at)) };
   }
   return cfg;
 }
@@ -114,13 +114,13 @@ class GfcCardEditor extends HTMLElement {
     const h = this._hass, c = this._config;
     LANG = String(c.language && c.language !== 'auto' ? c.language : h?.locale?.language || h?.language || 'en').startsWith('de') ? 'de' : 'en';
     LOCALE = h?.locale?.language || LANG;
-    const rooms = (c.rooms || []).filter((r) => normRect(r.rect));
-    const B = bboxOf(rooms.map((r) => normRect(r.rect)));
+    const rooms = (c.rooms || []).map((r) => ({ r, P: cfgShape(r) })).filter((x) => x.P);
+    const B = bboxOf(rooms.map((x) => polyBox(x.P)));
     let svg = '';
     if (B) {
       const pad = 20, vb = `${B[0] - pad} ${B[1] - pad} ${B[2] - B[0] + 2 * pad} ${B[3] - B[1] + 2 * pad}`;
       const g = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935 * 6.5;
-      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map((r) => { const q = normRect(r.rect); return `<rect x="${q[0] + g}" y="${q[1] + g}" width="${q[2] - q[0] - 2 * g}" height="${q[3] - q[1] - 2 * g}" rx="${g * 2}" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
+      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map(({ r, P }) => { return `<path d="M${insetPoly(P, g).map((p) => p.join(' ')).join('L')}Z" stroke-linejoin="round" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
         ${(c.entities || []).filter((e) => Array.isArray(e.at)).map((e) => `<circle cx="${e.at[0]}" cy="${e.at[1]}" r="${g * 2.6}" class="mk ${domainOf(e.entity)}"/>`).join('')}</svg>`;
     }
     const nDev = (c.entities || []).filter((e) => e.at).length;
@@ -171,7 +171,7 @@ Object.assign(STR.en, {
   ed_room: 'Room', ed_open_window: 'Window', ed_open_door: 'Passage', ed_open_entrance: 'Front door',
   ed_tile_card: 'Layer card', ed_tile_weather: 'Weather', ed_tile_indoor: 'Inside', ed_tile_door: 'Front door', ed_tile_bar: 'Layer bar',
   ed_hint_measure1: 'Click the start of a wall whose length you know', ed_hint_measure2: 'Now click the end of that wall', ed_hint_measure3: 'Enter the real length on the right',
-  ed_hint_rooms: 'Drag to draw a room (also across others) · tap a room, then drag it to move · edges snap to each other', ed_hint_roomsMove: 'Drag a room to move it · drag on free space for a new room · tap a room for its settings', ed_hint_rooms0: 'Drag a rectangle to draw your first room – or start from your Home Assistant areas',
+  ed_hint_rooms: 'Drag to draw a room (also across others) · tap a room, then drag it to move · edges snap to each other', ed_hint_roomsMove: 'Drag a room to move it · drag on free space for a new room · tap a room to change its corners and settings', ed_hint_rooms0: 'Drag a rectangle to draw your first room – or start from your Home Assistant areas', ed_hint_corners: 'Drag a corner or a wall · double-click a wall: new corner · double-click a corner: remove it',
   ed_hint_open_window: 'Click on an outer wall to add a window', ed_hint_open_door: 'Click on a wall between two rooms to add a passage', ed_hint_open_entrance: 'Click on the wall with your front door',
   ed_hint_furniture: 'Drag furniture from the right into a room · R rotates · ⌫ deletes', ed_hint_devices: 'Drag to move · tap for settings · more in the list on the right',
   ed_hint_tiles: 'Drag the tiles where you like them', ed_hint_sketch: 'Drag the picture to move it, the corners to scale it',
@@ -185,10 +185,12 @@ Object.assign(STR.en, {
   ed_ulNote: 'The template is only kept in this browser and never shown on the dashboard.', ed_quick: 'Quick start', ed_fromAreas: 'Rooms from Home Assistant areas',
   ed_example: 'Load example flat', ed_exampleLoaded: 'Example loaded', ed_clear: 'Start over', ed_claudeTip: 'Tip: hard-to-read photo or sketch? The Claude skill from the project page turns it into a floor plan file for “Import”.',
   ed_noAreas: 'No areas with devices found', ed_areasDone: 'All areas already have a room', ed_areasAdded: (n) => `${n} ${pl(n, 'room', 'rooms')} added – now arrange them`,
-  ed_rooms_lead: 'Drag a rectangle on the plan for each room. Rooms snap to each other, so walls line up by themselves.', ed_rooms_empty: 'No rooms yet.',
+  ed_rooms_lead: 'Drag a rectangle on the plan for each room, then give it its real shape: drag its corners and walls, or add corners for an L, a T, a U or a notch. Rooms snap to each other, so walls line up by themselves.', ed_rooms_empty: 'No rooms yet.',
   ed_name: 'Name', ed_area: 'Home Assistant area', ed_noArea: '— none —', ed_area_help: 'Named like its area – rename it as you like. The area’s devices come into this room by themselves.', ed_area_help0: 'Pick the room’s area: it names the room and brings its devices along. Or type a name – one that fits an area links it.',
-  ed_shape: 'Shape', ed_shapeRect: 'Rectangle', ed_shapeL: 'L-shaped', ed_cutCorner: 'Cut-out corner',
-  ed_cutHelp: 'Drag the square handle in the inside corner to size the cut-out.', ed_cutHandle: 'Size of the cut-out',
+  ed_shape: 'Shape', ed_shape_rect: 'Rectangle', ed_shape_l: 'L-shaped', ed_shape_t: 'T-shaped', ed_shape_u: 'U-shaped', ed_shape_turn: 'Turn by 90°',
+  ed_cornersHelp: (n) => `${n} corners · drag a corner or a wall to change the shape · double-click a wall for a new corner, then drag one half · double-click a corner (or select it and press Delete) to remove it`,
+  ed_wallHandle: 'Drag: move the wall · double-click: new corner here', ed_cornerHandle: 'Drag: move the corner · double-click: remove it',
+  ed_wallShort: 'This wall is too short for another corner', ed_cornerKeep: 'This corner cannot go – a room needs at least four corners and walls that do not cross',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
@@ -226,7 +228,7 @@ Object.assign(STR.en, {
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: phone layout below 700 px card width.', ed_rotate_phone: 'Turn the plan on phones',
-  ed_background: 'Background', ed_bg_on: 'Shown', ed_bg_off: 'None', ed_background_help: 'None: the card has no background of its own – the dashboard shows through.',
+  ed_background: 'Background', ed_bg_on: 'Shown', ed_bg_glass: 'Glass', ed_bg_off: 'None', ed_background_help: 'Glass: a semi-transparent, blurred pane that suits glass themes like Liquid Glass. None: no background of its own. Either way the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
   ed_ha_empty: 'No floor plan yet. Open the editor and draw your home – a photo of your floor plan helps.',
@@ -250,7 +252,7 @@ Object.assign(STR.de, {
   ed_room: 'Raum', ed_open_window: 'Fenster', ed_open_door: 'Durchgang', ed_open_entrance: 'Haustür',
   ed_tile_card: 'Ebenen-Karte', ed_tile_weather: 'Wetter', ed_tile_indoor: 'Innen', ed_tile_door: 'Haustür', ed_tile_bar: 'Ebenen-Leiste',
   ed_hint_measure1: 'Klicke auf den Anfang einer Wand, deren Länge du kennst', ed_hint_measure2: 'Jetzt auf das Ende dieser Wand klicken', ed_hint_measure3: 'Rechts die echte Länge eingeben',
-  ed_hint_rooms: 'Ziehen = neuer Raum (auch über anderen) · Raum antippen, dann ziehen = verschieben · Kanten rasten ein', ed_hint_roomsMove: 'Raum ziehen = verschieben · auf freier Fläche ziehen = neuer Raum · antippen = Einstellungen', ed_hint_rooms0: 'Ziehe ein Rechteck für deinen ersten Raum – oder starte mit deinen Home-Assistant-Bereichen',
+  ed_hint_rooms: 'Ziehen = neuer Raum (auch über anderen) · Raum antippen, dann ziehen = verschieben · Kanten rasten ein', ed_hint_roomsMove: 'Raum ziehen = verschieben · auf freier Fläche ziehen = neuer Raum · antippen = Ecken und Einstellungen', ed_hint_rooms0: 'Ziehe ein Rechteck für deinen ersten Raum – oder starte mit deinen Home-Assistant-Bereichen', ed_hint_corners: 'Ecke oder Wand ziehen · Doppelklick auf Wand: neue Ecke · Doppelklick auf Ecke: entfernen',
   ed_hint_open_window: 'Klicke auf eine Außenwand, um ein Fenster zu setzen', ed_hint_open_door: 'Klicke auf die Wand zwischen zwei Räumen für einen Durchgang', ed_hint_open_entrance: 'Klicke auf die Wand mit deiner Haustür',
   ed_hint_furniture: 'Möbel von rechts in einen Raum ziehen · R dreht · ⌫ löscht', ed_hint_devices: 'Ziehen = verschieben · antippen = Einstellungen · weitere in der Liste rechts',
   ed_hint_tiles: 'Kacheln an die gewünschte Stelle ziehen', ed_hint_sketch: 'Bild ziehen zum Verschieben, Ecken ziehen zum Skalieren',
@@ -264,10 +266,12 @@ Object.assign(STR.de, {
   ed_ulNote: 'Die Vorlage bleibt nur in diesem Browser und erscheint nie im Dashboard.', ed_quick: 'Schnellstart', ed_fromAreas: 'Räume aus Home-Assistant-Bereichen',
   ed_example: 'Beispielwohnung laden', ed_exampleLoaded: 'Beispiel geladen', ed_clear: 'Neu beginnen', ed_claudeTip: 'Tipp: Schwer lesbares Foto oder Skizze? Der Claude-Skill von der Projektseite macht daraus eine Grundriss-Datei zum Importieren.',
   ed_noAreas: 'Keine Bereiche mit Geräten gefunden', ed_areasDone: 'Alle Bereiche haben schon einen Raum', ed_areasAdded: (n) => `${n} ${pl(n, 'Raum', 'Räume')} angelegt – jetzt anordnen`,
-  ed_rooms_lead: 'Ziehe für jeden Raum ein Rechteck auf. Räume rasten aneinander ein, so passen die Wände von selbst.', ed_rooms_empty: 'Noch keine Räume.',
+  ed_rooms_lead: 'Ziehe für jeden Raum ein Rechteck auf und gib ihm dann seine echte Form: Ecken und Wände ziehen oder Ecken hinzufügen – für ein L, ein T, ein U oder eine Nische. Räume rasten aneinander ein, so passen die Wände von selbst.', ed_rooms_empty: 'Noch keine Räume.',
   ed_name: 'Name', ed_area: 'Bereich in Home Assistant', ed_noArea: '— keiner —', ed_area_help: 'Heißt wie der Bereich – umbenennen geht jederzeit. Die Geräte des Bereichs kommen von selbst in diesen Raum.', ed_area_help0: 'Wähle den Bereich des Raums: Er gibt den Namen und bringt die Geräte mit. Oder tippe einen Namen – passt er zu einem Bereich, wird verknüpft.',
-  ed_shape: 'Form', ed_shapeRect: 'Rechteck', ed_shapeL: 'L-Form', ed_cutCorner: 'Ausgesparte Ecke',
-  ed_cutHelp: 'Den eckigen Griff in der Innenecke ziehen, um die Aussparung zu verändern.', ed_cutHandle: 'Größe der Aussparung',
+  ed_shape: 'Form', ed_shape_rect: 'Rechteck', ed_shape_l: 'L-Form', ed_shape_t: 'T-Form', ed_shape_u: 'U-Form', ed_shape_turn: 'Um 90° drehen',
+  ed_cornersHelp: (n) => `${n} Ecken · Ecke oder Wand ziehen = Form ändern · Doppelklick auf eine Wand = neue Ecke, dann eine Hälfte ziehen · Doppelklick auf eine Ecke (oder auswählen und Entf) = Ecke entfernen`,
+  ed_wallHandle: 'Ziehen: Wand verschieben · Doppelklick: neue Ecke hier', ed_cornerHandle: 'Ziehen: Ecke verschieben · Doppelklick: Ecke entfernen',
+  ed_wallShort: 'Diese Wand ist zu kurz für eine weitere Ecke', ed_cornerKeep: 'Diese Ecke kann nicht weg – ein Raum braucht mindestens vier Ecken und Wände, die sich nicht kreuzen',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',
@@ -305,7 +309,7 @@ Object.assign(STR.de, {
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: Handy-Ansicht unter 700 px Kartenbreite.', ed_rotate_phone: 'Plan am Handy drehen',
-  ed_background: 'Hintergrund', ed_bg_on: 'Anzeigen', ed_bg_off: 'Keiner', ed_background_help: 'Keiner: Die Karte hat keinen eigenen Hintergrund – das Dashboard scheint durch.',
+  ed_background: 'Hintergrund', ed_bg_on: 'Anzeigen', ed_bg_glass: 'Glas', ed_bg_off: 'Keiner', ed_background_help: 'Glas: eine halbdurchsichtige, weichgezeichnete Fläche, passend zu Glas-Themes wie Liquid Glass. Keiner: gar kein eigener Hintergrund. In beiden Fällen scheint das Dashboard durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',
   ed_ha_empty: 'Noch kein Grundriss. Öffne den Editor und zeichne deine Wohnung – ein Foto deines Grundrisses hilft.',

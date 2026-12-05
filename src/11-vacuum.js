@@ -242,29 +242,37 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* ---------------------------------------------------------------- Robot animation */
   _dock() {
     const V = this._M.vac;
-    return V.dock || center(this._M.rooms[this._M.rooms.length - 1]?.r || [0, 0, 0, 0]);
+    return V.dock || (this._M.rooms.length ? roomMid(this._M.rooms[this._M.rooms.length - 1].pts) : [0, 0]);
   },
   _dockApproach() {
-    const d = this._dock(), rk = this._M.roomAt(d), c = rk ? roomMid(this._M.byRoom[rk].r, this._M.byRoom[rk].cut) : d, D = this._M.D;
+    const d = this._dock(), rk = this._M.roomAt(d), c = rk ? roomMid(this._M.byRoom[rk].pts) : d, D = this._M.D;
     const len = Math.hypot(c[0] - d[0], c[1] - d[1]) || 1, k = Math.min(1, (34 * D) / len);
     return [d[0] + (c[0] - d[0]) * k, d[1] + (c[1] - d[1]) * k];
   },
 
   _route(from, toRoom, toPt) {
-    const fk = this._M.roomAt(from);
-    return [...routeBetween(this._M, fk, toRoom), [...toPt]];
+    const M = this._M, pts = [[...from], ...routeBetween(M, M.roomAt(from), toRoom), [...toPt]], out = [];
+    // inside a room the robot goes around its inside corners
+    for (let i = 1; i < pts.length; i++) {
+      const rk = M.roomAt(pts[i - 1]);
+      if (rk && rk === M.roomAt(pts[i])) out.push(...roomPath(M.byRoom[rk].pts, pts[i - 1], pts[i], M.D));
+      out.push(pts[i]);
+    }
+    return out;
   },
 
   _meander(room, flip) {
     const rm = this._M.byRoom[room], D = this._M.D;
     const m = 26 * D, step = 30 * D, pts = [];
-    // an L-shaped room: one rectangle after the other
-    for (const [a, b, c, d] of roomParts(rm.r, rm.cut)) {
+    // a room of another shape: one rectangle after the other (around the corners in between)
+    for (const [a, b, c, d] of roomParts(rm.pts)) {
       let i = 0;
+      const n = pts.length;
       if (c - a <= d - b) for (let x = a + m; x <= c - m; x += step, i++) pts.push(...(i % 2 ? [[x, d - m], [x, b + m]] : [[x, b + m], [x, d - m]]));
       else for (let y = b + m; y <= d - m; y += step, i++) pts.push(...(i % 2 ? [[c - m, y], [a + m, y]] : [[a + m, y], [c - m, y]]));
+      if (n && pts.length > n) pts.splice(n, 0, ...roomPath(rm.pts, pts[n - 1], pts[n], D));
     }
-    if (!pts.length) pts.push(center(rm.r));
+    if (!pts.length) pts.push(roomMid(rm.pts));
     return flip ? pts.reverse() : pts;
   },
 
@@ -280,7 +288,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const tgt = this._robotTarget();
     if (!this._robot) {
       const rk = this._vacRoomKey();
-      this._robot = { pos: tgt.type !== 'dock' && rk ? roomMid(this._M.byRoom[rk].r, this._M.byRoom[rk].cut) : [...this._dock()], rot: 0, path: [], mode: 'stay', key: '', flip: false, inRoom: false };
+      this._robot = { pos: tgt.type !== 'dock' && rk ? roomMid(this._M.byRoom[rk].pts) : [...this._dock()], rot: 0, path: [], mode: 'stay', key: '', flip: false, inRoom: false };
     }
     const R = this._robot;
     if (R.key !== tgt.key) {
