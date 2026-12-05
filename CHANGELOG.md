@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
+
+Nothing to change in your configuration, but two defaults are new: a smaller floor now sits centred in the shared frame (`floor_align: none` keeps the old placement), and the card always takes its full height.
 
 **Changed**
 - **The card takes its full height** (`fit: screen`, the default) on every floor, and the plan sits in its middle. Before, a plan limited by the width ended the card below it
