@@ -116,6 +116,22 @@ class GfcEditor extends HTMLElement {
       .catch(() => { this._labels = []; });
   }
 
+  /* the views of every dashboard (for a room's link): [{ dash, title, views: [{ title, path }] }] – null while loading,
+   * [] when Home Assistant does not tell (no admin, no connection) */
+  _loadViews() {
+    const h = this._hs?.();
+    if (this._viewsP || !h?.callWS) return this._viewsP;
+    const one = (d) => h.callWS(d.url_path ? { type: 'lovelace/config', url_path: d.url_path } : { type: 'lovelace/config' })
+      .then((c) => ({ dash: d.url_path || 'lovelace', title: d.title, views: (Array.isArray(c?.views) ? c.views : []).map((v, i) => ({ title: v.title || v.path || String(i + 1), path: `/${d.url_path || 'lovelace'}/${v.path ?? i}` })) }))
+      .catch(() => null);
+    this._viewsP = h.callWS({ type: 'lovelace/dashboards/list' }).catch(() => [])
+      .then((list) => Promise.all([{ url_path: null, title: t('ed_overview') }, ...(list || []).filter((d) => d?.url_path && d.mode !== 'yaml_missing')].map(one)))
+      .then((all) => all.filter((d) => d && d.views.length))
+      .catch(() => [])
+      .then((v) => { this._views = v; if (this._s?.t === 'room') this._panel(); return v; });
+    return this._viewsP;
+  }
+
   _close(save) {
     // "Done" right after linking the areas: their devices come along anyway
     if (save) this._autoDevices(true);

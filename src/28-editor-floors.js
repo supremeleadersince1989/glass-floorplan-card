@@ -57,6 +57,8 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
+  ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this corner of the card on every floor. The editor keeps drawing each floor where it is.',
+  ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
 Object.assign(STR.de, {
   ed_floors: 'Etagen', ed_floorAdd: 'Etage hinzufügen', ed_floorsLead: 'Eine Karte für mehrere Stockwerke: die Karte zeigt einen Regler zum Wechseln. Der Editor zeichnet immer eine Etage – wähle sie über dem Plan.',
@@ -65,6 +67,8 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
+  ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt auf jeder Etage in dieser Ecke der Karte. Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
+  ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
 
 const EDITOR_FLOOR_STYLES = `
@@ -224,6 +228,11 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
     })));
+    // floors of different sizes: lined up at a corner of the card (or where they are drawn)
+    I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || '', (v) => {
+      if (v) c.floor_align = v; else delete c.floor_align;
+    })));
+    I.append(this._el(`<p class="small">${esc(t('ed_floorAlignHelp'))}</p>`));
     I.append(this._btn(`${icon('plus')}<span>${esc(t('ed_floorAdd'))}</span>`, 'wide sm', () => this._addFloor()));
   },
 });

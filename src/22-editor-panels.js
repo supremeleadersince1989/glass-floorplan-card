@@ -329,8 +329,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
     // the room's own view: three dots in its corner on the card open it
-    I.append(this._fieldEl(t('ed_roomLink'), this._inp(r.link || '', (v) => { if (v.trim()) r.link = v.trim(); else delete r.link; }, { placeholder: '/lovelace/kitchen' })));
-    I.append(this._el(`<p class="small">${esc(t('ed_roomLinkHelp'))}</p>`));
+    I.append(this._linkField(r));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
     // the shape: its corners on the plan (drag a corner or a wall, double-click a wall for a new corner) or a ready-made
     // one in the same rectangle, turned in steps of 90°
@@ -353,6 +352,32 @@ Object.assign(GfcEditor.prototype, {
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
+  },
+  /* a room's link: one of Home Assistant's dashboard views from a list, or an address of your own */
+  _linkField(r) {
+    this._loadViews();
+    const V = this._views || [], CUSTOM = '\u0000own', box = mk('div', 'elink');
+    const known = V.some((d) => d.views.some((v) => v.path === r.link));
+    const own = this._inp(r.link || '', (v) => { if (v.trim()) r.link = v.trim(); else delete r.link; }, { placeholder: '/lovelace/kitchen' });
+    if (V.length) {
+      const sel = mk('select', 'esel2');
+      const opt = (v, l, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+      const custom = !!r.link && !known;
+      sel.innerHTML = opt('', t('ed_noLink'), !r.link)
+        + V.map((d) => `<optgroup label="${esc(d.title)}">${d.views.map((v) => opt(v.path, v.title, v.path === r.link)).join('')}</optgroup>`).join('')
+        + opt(CUSTOM, t('ed_ownLink'), custom);
+      own.style.marginTop = '8px';
+      own.hidden = !custom && this._ownLink !== r;
+      sel.addEventListener('change', () => {
+        this._ownLink = sel.value === CUSTOM ? r : null;
+        if (this._ownLink) { own.hidden = false; own.focus(); return; }
+        this._change(() => { if (sel.value) r.link = sel.value; else delete r.link; }, { keepSel: true });
+      });
+      box.append(sel, own);
+    } else box.append(own);
+    const f = this._fieldEl(t('ed_roomLink'), box);
+    f.append(this._el(`<p class="small">${esc(t(V.length ? 'ed_roomLinkHelp' : this._views ? 'ed_roomLinkHelp0' : 'ed_roomLinkHelp'))}</p>`));
+    return f;
   },
   /* lights, climate, covers, media … – not helpers, groups of sensors etc. */
   _isPlaceable(id) {
