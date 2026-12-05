@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+Nothing to change in your configuration, but the default look is new: the card now takes its background and corners from your theme's cards. `background: dark` (or an explicit `background: true`) keeps the old dark background.
 
 **Changed**
 - **Looks like your other cards**: by default the card now takes its background, rounded corners, rim, shadow and blur from your theme's cards (a real `ha-card` behind the plan, so themes that style cards through card-mod apply too). The plan keeps a gap to the rounded corners, and the card ends a little above the screen's bottom edge so its lower corners show. `background: dark` brings back the card's own dark background (before: the default, `true`); `glass` and `false` stay as they were. In the editor: *Settings → Background → Like your cards*
