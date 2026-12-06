@@ -157,6 +157,7 @@ tiles:                     # own tiles
     size: [1, 1]
 modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
+auto_reload: true          # after an update of the card, open dashboards reload themselves when idle; false on any card switches it off
 fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given
 home_card: true            # false hides the Home card on laptop and phone; widgets: { card: false } hides it in one view
 background: card           # card (default): like your theme's other cards – background, rounded corners, rim, blur | dark: the card's own dark background | glass: semi-transparent, blurred | false: none – the dashboard shows through

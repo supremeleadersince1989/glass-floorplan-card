@@ -95,7 +95,7 @@ Rooms named like a Home Assistant area are linked by themselves (also across lan
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=supremeleadersince1989&repository=glass-floorplan-card&category=plugin)
 
-Or in HACS: ⋮ → *Custom repositories* → `https://github.com/supremeleadersince1989/glass-floorplan-card`, category **Dashboard**. Install **Glass Floorplan Card** and reload the browser.
+Or in HACS: ⋮ → *Custom repositories* → `https://github.com/supremeleadersince1989/glass-floorplan-card`, category **Dashboard**. Install **Glass Floorplan Card** and reload the browser. After later updates you don't need to: open dashboards reload themselves once the new version is there.
 
 Then add the card to a dashboard view of type **Panel** (best) or **Sections**, and click **Open floor plan editor**.
 
