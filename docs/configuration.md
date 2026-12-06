@@ -37,6 +37,7 @@ entities: [...]
 floors:                    # from the bottom up
   - name: Basement
     short: B               # label on the slider (default: the name's initials, e.g. "Upper floor" → UF)
+    subtitle: Workshop & laundry   # under the miniature (floor_labels: subtitle shows only this)
     rooms: [...]
     windows: [...]
     doors: [...]
@@ -55,12 +56,14 @@ floors:                    # from the bottom up
 | Floor option | Meaning |
 |---|---|
 | `name`, `short`, `id` | Name (tooltip), label on the slider, id for the remembered choice (default: from the name) |
+| `subtitle` | A longer text under the floor's miniature on the slider, e.g. `Kitchen, living & office` |
 | `default` | `true`: the floor a new viewer sees first |
 | any card key | Replaces that key of the card on this floor – usually `rooms`, `windows`, `doors`, `entrance`, `entities`; also `door`, `vacuum`, `tiles`, `widgets` … (`null` removes it) |
 
 - What a floor does not set comes from the card: weather, own tiles, departures and modes are the same on every floor.
 - The floor plan editor draws every floor (see [step 8](#the-editor-step-by-step)). What a floor shares with the card's own plan, like the front door, it keeps sharing; a floor added in the editor starts with nothing of its own.
 - All floors share one frame – the box around the rooms of every floor, drawn on top of each other – so the card keeps its size and the plan its scale when you switch floors. When the Home card has no room in the plan on one floor, it sits beside the plan on every floor.
+- `floor_labels` (a card key): what the miniatures show – `both` (default: the short label beside the miniature, the subtitle under it), `subtitle` (only the subtitle under it; a floor without one shows its name) or `short` (only the label). In the editor: *Settings → Floors → Labels on the floor slider*, the subtitle under each floor's name.
 - `floor_align` (a card key, not a floor key): where a smaller floor sits in that frame – `top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`. Not set: `center`; `none` keeps each floor where it is drawn. The corner is the plan's own (as drawn on a laptop): on a phone that turns the plan, it turns with it. In the editor: *Settings → Floors → Line up the floors* (the editor keeps drawing each floor where it is).
 - The slider stays in the same place on every floor, beside the plan (it takes no room in it). Placed yourself, it is the small slider without miniatures, inside the plan: place it with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
 
@@ -133,7 +136,7 @@ rooms:
     area: living_room     # Home Assistant area id (vacuum, auto placement)
     points: [[0, 320], [580, 320], [580, 660], [0, 660]]    # corners in order around the room
     label: bottom         # room name at the top (default) or bottom
-    link: /lovelace/living-room   # three dots in the room's top right corner open this view (or a web address); the editor lists your dashboards' views
+    link: /lovelace/living-room   # a tap on the room's free space opens this view in a pop-up (a web address: in a new tab); the editor lists your dashboards' views
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
       - [100, 430, 180, 520, round_table]
@@ -216,7 +219,7 @@ mobile:
 | `reach` | Glow radius in cm |
 | `plan: false` | No button on the plan (glow and pop-up tile only) |
 | `opening` | Window and door contacts: shown on the nearest window / front door of their room automatically. `true` puts any entity there (door opener, lock, switch …), `false` keeps it a round button. |
-| `tap_action`, `hold_action`, `double_tap_action` | What tapping, holding and double tapping the button do, in [Home Assistant's action schema](https://www.home-assistant.io/dashboards/actions/): `toggle`, `more-info`, `navigate`, `url`, `perform-action`, `assist`, `fire-dom-event`, `none`, each with an optional `confirmation`. Without them: a tap switches lamps and switches, moves covers, runs scenes and opens the room for everything else; holding opens the room. A hold action also applies in the room pop-up (instead of the device page). |
+| `tap_action`, `hold_action`, `double_tap_action` | What tapping, holding and double tapping the button do, in [Home Assistant's action schema](https://www.home-assistant.io/dashboards/actions/): `toggle`, `more-info`, `navigate`, `url`, `perform-action`, `assist`, `fire-dom-event`, `none`, each with an optional `confirmation`. Without them: a tap switches lamps and switches, moves covers, runs scenes and opens Home Assistant's info dialog for everything else; holding opens the device's page. |
 
 | Tile option | Meaning |
 |---|---|

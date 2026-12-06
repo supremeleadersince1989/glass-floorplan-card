@@ -328,7 +328,7 @@ Object.assign(GfcEditor.prototype, {
     name.addEventListener('change', () => { if (!r.area && this._nameMatches(i).length) this._assignArea(i, this._nameMatches(i)[0][1]); });
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
-    // the room's own view: three dots in its corner on the card open it
+    // the room's own view: a tap on the room on the card opens it
     I.append(this._linkField(r));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
     // the shape: its corners on the plan (drag a corner or a wall, double-click a wall for a new corner) or a ready-made

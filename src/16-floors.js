@@ -13,9 +13,14 @@ function floorList(cfg) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     const name = String(f.name ?? f.short ?? i);
-    return { id, i, name, short: String(f.short ?? floorShort(name)), def: !!f.default };
+    const sub = f.subtitle == null ? '' : String(f.subtitle).trim();
+    return { id, i, name, short: String(f.short ?? floorShort(name)), sub, def: !!f.default };
   });
 }
+/* what the miniatures' labels show (floor_labels): `both` – the short label beside the miniature and the subtitle under it
+ * (the default), `subtitle` – only the subtitle under it (the floor's name where it has none), `short` – only the label */
+const FLOOR_LABELS = ['both', 'subtitle', 'short'];
+const floorLabels = (cfg) => (FLOOR_LABELS.includes(cfg?.floor_labels) ? cfg.floor_labels : 'both');
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;
@@ -26,7 +31,7 @@ function floorShort(name) {
 function floorConfig(cfg, i) {
   const f = cfg.floors[i] || {};
   const out = { ...cfg };
-  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'default'].includes(k)) out[k] = v;
+  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'subtitle', 'default'].includes(k)) out[k] = v;
   delete out.floors;
   return out;
 }
@@ -87,6 +92,13 @@ const STYLES_F = `
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 24px rgba(0, 0, 0, .28); }
 .floors.nav.h .fknob { top: 8px; bottom: 8px; left: 0; right: auto; }
 .floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
+/* the subtitle under a miniature (floor_labels), as wide as it, in up to two lines */
+.floors.nav .fcol { display: flex; flex-direction: column; align-items: center; gap: max(4px, calc(var(--fs) * .3)); flex: none; width: var(--mw); }
+.floors.nav .fcol small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: calc(var(--mw) + 12px); margin: 0 -6px;
+  font-size: max(11px, calc(var(--fs) * .56)); font-weight: 600; line-height: 1.25; letter-spacing: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.floors.nav.sub button { padding: 8px; }
+.floors.nav.sub.h button { padding: 6px; }
+.floors.nav.sub .fcol small { font-size: max(12px, calc(var(--fs) * .62)); }
 .fmini { display: block; flex: none; width: var(--mw); height: var(--mh); overflow: visible; opacity: .7; transition: opacity .35s ease; }
 .floors.nav button.act .fmini, .floors.nav button:hover .fmini { opacity: 1; }
 .fmini .mb { fill: rgba(22, 22, 28, .55); }
@@ -124,14 +136,19 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
   _floorNavHtml() {
-    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor];
+    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor], mode = floorLabels(this._config);
     const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
     // drawn when its size is known (_drawMinis): rooms with the plan's gaps and rounded corners, lamps with its glow
     const mini = (f) => `<svg class="fmini" data-f="${f.i}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>`;
     this._miniPx = null;
-    return `<div class="floors nav${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+    return `<div class="floors nav${h ? ' h' : ''}${mode === 'subtitle' ? ' sub' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
-      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(f)}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
+      ${F.map((f) => {
+        // the subtitle under the miniature, the short label beside it (floor_labels)
+        const sub = mode === 'short' ? '' : mode === 'subtitle' ? f.sub || f.name : f.sub;
+        const fig = sub ? `<span class="fcol">${mini(f)}<small>${esc(sub)}</small></span>` : mini(f);
+        return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.sub ? `${f.name} – ${f.sub}` : f.name)}">${fig}${mode === 'subtitle' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
+      }).join('')}</div>`;
   },
   /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
   _sizeNav(maxW, maxH) {
@@ -244,9 +261,11 @@ Object.assign(GlassFloorplanCard.prototype, {
       ev.preventDefault();
       this._setFloor(clamp(to, 0, n - 1));
     });
+    // the floor's name as a tooltip, where the button does not show it already
+    const shown = (b) => [...b.querySelectorAll('b, small')].map((x) => x.textContent);
     for (const b of btns) {
       const f = this._M.floors[+b.dataset.floor];
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && f.name !== f.short) this._showTip(b, f.name, null, !h); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && !shown(b).includes(f.name)) this._showTip(b, f.name, null, !h); });
       b.addEventListener('pointerleave', () => this._hideTip());
     }
     // switched floors: the knob comes from the floor shown before

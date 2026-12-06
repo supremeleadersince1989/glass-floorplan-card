@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.13.1';
+const VERSION = '0.14.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -800,7 +800,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
       id, name: r.name ?? id, area: r.area || null, r: polyBox(pts), pts, lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
-      // `link`: the room's own view (a dashboard path like /lovelace/kitchen or a web address) – three dots in its corner open it
+      // `link`: the room's own view (a dashboard path like /lovelace/kitchen or a web address) – a tap on the room opens it
       link: typeof r.link === 'string' && r.link.trim() ? r.link.trim() : null,
     });
   });
@@ -1626,18 +1626,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.sel { background: linear-gradient(165deg, rgba(var(--blue), .3), rgba(var(--blue), .13)), rgba(16, 16, 20, .42); }
 .root .room.sel::after, .root .room.lit.sel::after { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(24 * var(--u)) rgba(var(--blue), .2); }
 .room.sel .badge { transform: scale(1); }
-/* a room's link: three dots in its top right corner open the room's own view */
-.rlink { position: absolute; z-index: 5; top: calc(8 * var(--u)); right: calc(8 * var(--u)); width: max(28px, calc(36 * var(--u))); height: max(24px, calc(30 * var(--u)));
-  display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; cursor: pointer; color: rgba(235, 235, 245, .72);
-  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  transition: background .2s ease, color .2s ease, transform .2s var(--snap), opacity .2s ease; -webkit-tap-highlight-color: transparent; }
-.rlink svg { width: 62%; height: 62%; fill: currentColor; }
-.rlink:hover { background: rgba(255, 255, 255, .14); color: #fff; }
-.rlink:active { transform: scale(.92); }
-.rlink:focus-visible { outline: 2px solid rgba(var(--blue), .9); outline-offset: 2px; }
-.room.hl .rl { padding-right: max(30px, calc(40 * var(--u))); }
-.room.hl .badge { margin-right: max(32px, calc(42 * var(--u))); }
-.root.bare .rlink { visibility: hidden !important; }
+/* (a room's link: a tap on the room opens it – 17-viewpop.js) */
 .room.sel .fu { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(170, 205, 255, .3); }
 .root .room.cur::after, .root .room.lit.cur::after { animation: curpulse 2.2s ease-in-out infinite; }
 @keyframes curpulse { 0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .95), inset 0 0 calc(30 * var(--u)) rgba(var(--blue), .28); } 50% { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .45), inset 0 0 calc(12 * var(--u)) rgba(var(--blue), .1); } }
@@ -2127,8 +2116,6 @@ function roomShape(R, P) {
     rl: (lb) => (lb ? `${left(bot[0], 16)};${right(bot[2], 8)};bottom:${calc(100 - fy(bot[3]) * 100, 1 - fy(bot[3]), 14, 0)}`
       : `${left(top[0], 16)};${right(top[2], 8)};top:${calc(fy(top[1]) * 100, fy(top[1]), 13, 0)}`),
     badge: `${right(bq[2], 11)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 11, 0)}`,
-    // the room's link (three dots): in the top right corner of the highest part too
-    link: `${right(bq[2], 8)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 8, 0)}`,
   };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
@@ -2215,6 +2202,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._loadLabels();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
+    if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
 
@@ -2330,9 +2318,8 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
       const L = r.pts.length > 4 ? roomShape(r.r, r.pts) : null;
-      const link = r.link ? `<button class="rlink" data-link="${esc(r.link)}" aria-label="${esc(t('openRoomView', r.name))}"${L ? ` style="${L.link}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button>` : '';
-      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}${link ? ' hl' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${link}${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
+      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -2364,7 +2351,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -2607,11 +2594,6 @@ class GlassFloorplanCard extends HTMLElement {
       const b = rg.getBoundingClientRect();
       if (b.width) boxes.push([(b.left - sr.left) / sc - 3, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 3, (b.bottom - sr.top) / sc + 2]);
     }
-    // the three dots of a room's link stay free as well
-    for (const el of this.shadowRoot.querySelectorAll('.rlink')) {
-      const b = el.getBoundingClientRect();
-      if (b.width) boxes.push([(b.left - sr.left) / sc - 2, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 2, (b.bottom - sr.top) / sc + 2]);
-    }
     for (let it = 0; it < 48; it++) {
       let moved = false;
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -2687,8 +2669,8 @@ class GlassFloorplanCard extends HTMLElement {
         continue;
       }
       const e = M.ents.find((x) => x.entity === eid), ctx = (own) => ({ entity: e.entity, el, name: this._name(e), own });
-      const room = () => this._openRoom(e.room, { from: this._roomEls[e.room], focus: e.entity });
-      this._press(el, () => this._markerTap(e, el), () => { this._hideTip(); this._act(e.hold, ctx(room)); }, e.dbl && (() => { this._hideTip(); this._act(e.dbl, ctx()); }));
+      const page = () => this._openDevice(e.entity, el);
+      this._press(el, () => this._markerTap(e, el), () => { this._hideTip(); this._act(e.hold, ctx(page)); }, e.dbl && (() => { this._hideTip(); this._act(e.dbl, ctx()); }));
       el.addEventListener('pointerenter', () => this._showTip(el, this._name(e), this._valueText(e)));
       el.addEventListener('pointerleave', () => this._hideTip());
     }
@@ -2696,13 +2678,6 @@ class GlassFloorplanCard extends HTMLElement {
     this._wireFloors();
     for (const [k, el] of Object.entries(this._roomEls)) {
       el.addEventListener('click', () => this._roomTap(k));
-      // the three dots open the room's own view instead
-      const ln = el.querySelector('.rlink');
-      if (ln) {
-        ln.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-        ln.addEventListener('keydown', (ev) => ev.stopPropagation());
-        ln.addEventListener('click', (ev) => { ev.stopPropagation(); this._openLink(ln.dataset.link); });
-      }
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this._roomTap(k); } });
     }
     sr.querySelector('.scrim').addEventListener('click', () => this._closePop());
@@ -2728,8 +2703,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (e.kind === 'cover') { this._hideTip(); this._coverToggle(e.entity); this._ripple(el); return; }
     if (e.kind === 'media' || e.kind === 'climate' || d === 'lock' || d === 'sensor' || d === 'binary_sensor' || d === 'camera' || d === 'alarm_control_panel') {
       this._hideTip();
-      if (d === 'camera' || (!this._roomHas(e.room, this._layer()) && e.room)) { this._openDevice(e.entity, el, true); return; }
-      this._openRoom(e.room, { from: this._roomEls[e.room], focus: e.entity });
+      this._openDevice(e.entity, el, true);
       return;
     }
     if (TOGGLE_DOMAINS.includes(d) || PRESS_DOMAINS.includes(d)) { this._toggleAny(e.entity, el); return; }
@@ -2829,7 +2803,9 @@ class GlassFloorplanCard extends HTMLElement {
   _roomTap(k) {
     const L = this._layer();
     if (L.type === 'vacuum') { this._vacRoomTap(k); return; }
-    if (this._roomHas(k, L)) this._openRoom(k, { from: this._roomEls[k] });
+    // a room with a link opens it: a dashboard view in the pop-up (in place of one that is open), a web address in a new tab
+    const link = this._M.byRoom[k]?.link;
+    if (link) this._openView(link, k);
   }
 
   _call(domain, service, data, target) {
@@ -2969,7 +2945,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.classList.toggle('hid', !show);
       el.tabIndex = show ? 0 : -1;
     }
-    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L));
+    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._M.byRoom[k]?.link);
     this._placeKnob(!animate);
     this._gapKind = null;
     this._depSync();
@@ -3478,17 +3454,6 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* ---------------------------------------------------------------- Open / close
    * The pop-up grows out of the tapped element (the glass shell morphs position, size and radius, the content
    * zooms along and sharpens), the background blurs, turns matte and slightly darker. Closing runs backwards. */
-  _openRoom(k, opts = {}) {
-    const L = this._layer(), r = this._M.byRoom[k];
-    if (!r || L.type === 'vacuum' || !this._roomHas(k, L)) return;
-    let info = {};
-    this._showPop((upd) => { const v = this._roomView(k, L, upd); info = v._info || {}; return v; }, { from: opts.from, cls: () => info.cls || '', label: r.name, kind: `room:${k}` });
-    if (opts.focus) {
-      const el = this._pop.querySelector(`[data-focus="${CSS.escape(opts.focus)}"]`);
-      el?.scrollIntoView({ block: 'nearest' });
-    }
-  },
-
   _openDoor(from) {
     this._showPop((upd) => this._doorView(upd), { from, cls: 'narrow', label: this._M.door?.name || t('frontDoor'), kind: 'door' });
   },
@@ -3528,12 +3493,19 @@ Object.assign(GlassFloorplanCard.prototype, {
       // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
       this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
       pop.style.width = `${O.width - 2 * m}px`;
-      pop.style.maxHeight = `${Math.max(260, O.height - bottom - 34)}px`;
+      pop.style.maxHeight = `${Math.max(260, this._popKind.startsWith('view:') ? Math.min(O.height * 0.9, O.height - bottom - 8) : O.height - bottom - 34)}px`;
       const w = pop.offsetWidth, h = pop.offsetHeight;
       return { l: m, t: O.height - bottom - h, w, h };
     }
     // the pop-up scales with the space it opens in (the visible part of the card): larger on a big screen, smaller in a
     // small window – and a little smaller still when its content would not fit the height otherwise (it scrolls only then)
+    // a dashboard view (17): its cards at their own size, in up to 90 % of the space
+    if (this._popKind.startsWith('view:')) {
+      this._popScale(1);
+      pop.style.maxHeight = `${Math.round(O.height * 0.9)}px`;
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      return { l: Math.round((O.width - w) / 2), t: Math.round((O.height - h) / 2), w, h };
+    }
     const maxH = Math.max(240, O.height - 36);
     pop.style.maxHeight = `${maxH}px`;
     const k0 = clamp(Math.min(O.width / 1180, O.height / 840), 0.72, 2.2);
@@ -3619,6 +3591,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
+      this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();
@@ -3793,99 +3766,6 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* ---------------------------------------------------------------- Room
    * The room view collects the sections of the current layer: lights, media, front door, climate, covers,
    * devices, helpers. One section → one column; the first section on top, the others in two columns. */
-  _roomView(k, L, upd) {
-    const r = this._M.byRoom[k];
-    const v = mk('div', 'pv');
-    const head = this._head(r.name);
-    v.append(head);
-    const lights = this._roomEnts(k, L, 'light'), media = this._roomEnts(k, L, 'media'), clim = this._roomEnts(k, L, 'climate');
-    const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
-    const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
-    const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
-    const S = {};
-    if (lights.length) S.lights = () => this._lightsSection(lights, upd);
-    if (clim.length) S.climate = () => this._climateSection(clim, upd);
-    if (covers.length) S.covers = () => this._coverSection(covers, upd);
-    if (media.length) S.media = () => {
-      const w = mk('div', 'psec'), kinds = new Set(media.map((e) => this._mediaKind(e.entity)));
-      const kind = kinds.size === 1 ? [...kinds][0] : null;
-      w.append(this._secHead(t(kind === 'tv' ? 'mediaTv' : kind === 'speaker' ? 'mediaSpeaker' : 'mediaGeneric'), true));
-      media.forEach((e) => w.append(this._mediaSection(e, upd, media.length > 1)));
-      return w;
-    };
-    if (others.length) S.devices = () => this._devicesSection(others, upd);
-    if (helpers.length) S.helpers = () => this._helperSection(helpers, upd);
-    if (hasDoor) S.door = () => this._doorSection(upd);
-    const order = { light: ['lights', 'media', 'helpers', 'door', 'devices', 'climate', 'covers'], climate: ['climate', 'devices', 'lights'], cover: ['covers', 'devices', 'lights'] }[L.type]
-      || ['lights', 'climate', 'covers', 'media', 'devices', 'door', 'helpers'];
-    const keys = order.filter((x) => S[x]);
-    const secs = keys.map((x) => S[x]());
-    const tilesIn = (el) => el.querySelectorAll('.tile').length;
-    let cls = 'narrow';
-    if (secs.length === 1) {
-      const n = tilesIn(secs[0]);
-      cls = keys[0] === 'climate' && clim.filter((e) => domainOf(e.entity) === 'climate').length > 1 ? '' : n > 3 ? '' : 'narrow';
-      if (keys[0] === 'lights' && n === 1 && !secs[0].querySelector('.crow')) cls += ' one';
-      const w = mk('div', 'pfull');
-      w.append(secs[0]);
-      v.append(w);
-    } else if (secs.length === 2 && tilesIn(secs[0]) <= 4) {
-      cls = 'wide';
-      const cols = mk('div', 'pcols'), a = mk('div', 'pcol'), b = mk('div', 'pcol');
-      a.append(secs[0]); b.append(secs[1]); cols.append(a, b); v.append(cols);
-    } else {
-      cls = secs.length > 2 || tilesIn(secs[0]) > 4 ? 'wide' : '';
-      const top = mk('div', 'pfull');
-      top.append(secs[0]);
-      v.append(top);
-      if (secs.length > 1) {
-        const cols = mk('div', 'pcols'), a = mk('div', 'pcol'), b = mk('div', 'pcol');
-        secs.slice(1).forEach((s, i) => (i % 2 ? b : a).append(s));
-        cols.append(a, b);
-        if (!b.children.length) { cols.style.gridTemplateColumns = 'minmax(0, 1fr)'; cls = tilesIn(secs[0]) > 4 ? 'wide' : ''; }
-        v.append(cols);
-      }
-    }
-    upd.push(() => { head.querySelector('p').textContent = this._roomSubtitle(k, L, { lights, clim, covers, others }); });
-
-    // footer: everything off / covers up & down
-    const foot = mk('div', 'pf');
-    const offable = [...lights, ...others].map((e) => e.entity).filter((id) => TOGGLE_DOMAINS.includes(domainOf(id)));
-    if (offable.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
-      const off = mk('button', 'pbtn', `${icon('power')}<span>${esc(t('allOff'))}</span>`);
-      off.addEventListener('click', () => this._allOff(offable));
-      upd.push(() => { off.disabled = !offable.some((id) => isOn(this._st(id))); });
-      foot.append(off);
-    }
-    if (covers.length > 1 && (L.type === 'cover' || !offable.length)) {
-      const ids = covers.map((e) => e.entity);
-      const up = mk('button', 'pbtn', `${icon('up')}<span>${esc(t('openAll'))}</span>`), dn = mk('button', 'pbtn', `${icon('down')}<span>${esc(t('closeAll'))}</span>`);
-      up.addEventListener('click', () => this._coverAll(ids, true));
-      dn.addEventListener('click', () => this._coverAll(ids, false));
-      foot.append(up, dn);
-    }
-    if (foot.children.length) v.append(foot);
-    v._info = { cls };
-    return v;
-  },
-
-  _roomSubtitle(k, L, { lights, clim, covers, others }) {
-    const r = this._M.byRoom[k], parts = [];
-    if (L.type === 'climate' || (!lights.length && clim.length)) {
-      const c = this._climateOf(clim.map((e) => e.entity));
-      if (c.t != null) parts.push(`${fmt(c.t, 1)}°`);
-      if (c.h != null) parts.push(t('humidityPct', Math.round(c.h)));
-    } else if (L.type === 'cover' || (!lights.length && covers.length)) {
-      parts.push(this._roomCoverLabel(k, L) || '');
-    } else if (lights.length) {
-      const n = lights.filter((l) => isOn(this._st(l.entity))).length;
-      parts.push(n ? t('nOfLightsOn', n, lights.length) : lights.length === 1 ? t('lightOff') : t('allLightsOff'));
-      if (L.type === 'home' && clim.length) { const c = this._climateOf(clim.map((e) => e.entity)); if (c.t != null) parts.push(`${fmt(c.t, 1)}°`); }
-    } else if (others.length) parts.push(this._roomCustomLabel(k, L));
-    if (r.m2) parts.push(`${t('approx')} ${fmt(r.m2, 0)} m²`);
-    return parts.filter(Boolean).join(' · ');
-  },
-
   _secHead(title, first) { return mk('div', `sec${first ? ' first' : ''}`, `<span>${esc(title)}</span>`); },
 
   _lightsSection(lights, upd) {
@@ -7732,9 +7612,14 @@ function floorList(cfg) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     const name = String(f.name ?? f.short ?? i);
-    return { id, i, name, short: String(f.short ?? floorShort(name)), def: !!f.default };
+    const sub = f.subtitle == null ? '' : String(f.subtitle).trim();
+    return { id, i, name, short: String(f.short ?? floorShort(name)), sub, def: !!f.default };
   });
 }
+/* what the miniatures' labels show (floor_labels): `both` – the short label beside the miniature and the subtitle under it
+ * (the default), `subtitle` – only the subtitle under it (the floor's name where it has none), `short` – only the label */
+const FLOOR_LABELS = ['both', 'subtitle', 'short'];
+const floorLabels = (cfg) => (FLOOR_LABELS.includes(cfg?.floor_labels) ? cfg.floor_labels : 'both');
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;
@@ -7745,7 +7630,7 @@ function floorShort(name) {
 function floorConfig(cfg, i) {
   const f = cfg.floors[i] || {};
   const out = { ...cfg };
-  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'default'].includes(k)) out[k] = v;
+  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'subtitle', 'default'].includes(k)) out[k] = v;
   delete out.floors;
   return out;
 }
@@ -7806,6 +7691,13 @@ const STYLES_F = `
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 24px rgba(0, 0, 0, .28); }
 .floors.nav.h .fknob { top: 8px; bottom: 8px; left: 0; right: auto; }
 .floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
+/* the subtitle under a miniature (floor_labels), as wide as it, in up to two lines */
+.floors.nav .fcol { display: flex; flex-direction: column; align-items: center; gap: max(4px, calc(var(--fs) * .3)); flex: none; width: var(--mw); }
+.floors.nav .fcol small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: calc(var(--mw) + 12px); margin: 0 -6px;
+  font-size: max(11px, calc(var(--fs) * .56)); font-weight: 600; line-height: 1.25; letter-spacing: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.floors.nav.sub button { padding: 8px; }
+.floors.nav.sub.h button { padding: 6px; }
+.floors.nav.sub .fcol small { font-size: max(12px, calc(var(--fs) * .62)); }
 .fmini { display: block; flex: none; width: var(--mw); height: var(--mh); overflow: visible; opacity: .7; transition: opacity .35s ease; }
 .floors.nav button.act .fmini, .floors.nav button:hover .fmini { opacity: 1; }
 .fmini .mb { fill: rgba(22, 22, 28, .55); }
@@ -7843,14 +7735,19 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
   _floorNavHtml() {
-    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor];
+    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor], mode = floorLabels(this._config);
     const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
     // drawn when its size is known (_drawMinis): rooms with the plan's gaps and rounded corners, lamps with its glow
     const mini = (f) => `<svg class="fmini" data-f="${f.i}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>`;
     this._miniPx = null;
-    return `<div class="floors nav${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+    return `<div class="floors nav${h ? ' h' : ''}${mode === 'subtitle' ? ' sub' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
-      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(f)}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
+      ${F.map((f) => {
+        // the subtitle under the miniature, the short label beside it (floor_labels)
+        const sub = mode === 'short' ? '' : mode === 'subtitle' ? f.sub || f.name : f.sub;
+        const fig = sub ? `<span class="fcol">${mini(f)}<small>${esc(sub)}</small></span>` : mini(f);
+        return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.sub ? `${f.name} – ${f.sub}` : f.name)}">${fig}${mode === 'subtitle' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
+      }).join('')}</div>`;
   },
   /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
   _sizeNav(maxW, maxH) {
@@ -7963,9 +7860,11 @@ Object.assign(GlassFloorplanCard.prototype, {
       ev.preventDefault();
       this._setFloor(clamp(to, 0, n - 1));
     });
+    // the floor's name as a tooltip, where the button does not show it already
+    const shown = (b) => [...b.querySelectorAll('b, small')].map((x) => x.textContent);
     for (const b of btns) {
       const f = this._M.floors[+b.dataset.floor];
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && f.name !== f.short) this._showTip(b, f.name, null, !h); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && !shown(b).includes(f.name)) this._showTip(b, f.name, null, !h); });
       b.addEventListener('pointerleave', () => this._hideTip());
     }
     // switched floors: the knob comes from the floor shown before
@@ -7999,6 +7898,151 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._floor = f.id;
     this._save();
     this._rebuild();
+  },
+});
+
+/* ================================================================== A room's view in a pop-up
+ * A tap on the free space of a room with a link to a dashboard view (`link: /lovelace/kitchen`) opens that view in the
+ * card's pop-up – Home Assistant's own cards, laid out like the view (sections, masonry or panel), in up to 90 % of the
+ * screen. It takes the place of a pop-up that is open. A web address, or a view the card cannot read (a dashboard made by a
+ * strategy, one that is gone): the card goes there instead. */
+
+/* `/lovelace/kitchen` → { dash: null, view: 'kitchen' }, `/dashboard-rooms/2` → { dash: 'dashboard-rooms', view: '2' };
+ * a web address → null */
+function viewLink(link) {
+  if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link)) return null;
+  const parts = String(link).split(/[?#]/)[0].split('/').filter(Boolean);
+  if (!parts.length) return null;
+  return { dash: parts[0] === 'lovelace' ? null : parts[0], view: parts[1] ?? '0', path: `/${parts.join('/')}` };
+}
+
+Object.assign(STR.en, { openView: 'Open the whole view', viewLoading: 'Loading the view …', viewEmpty: 'This view has no cards yet.' });
+Object.assign(STR.de, { openView: 'Ganze Ansicht öffnen', viewLoading: 'Ansicht wird geladen …', viewEmpty: 'Diese Ansicht hat noch keine Karten.' });
+
+const STYLES_V = `
+/* the view pop-up: as large as the view needs, at most 90 % of the screen; Home Assistant's cards at their own size */
+.pop.viewp { width: var(--vw, 90%); max-width: 90%; padding: 22px 24px 24px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+.pop.viewp::-webkit-scrollbar { display: block; width: 8px; }
+.pop.viewp::-webkit-scrollbar-thumb { border-radius: 8px; background: rgba(255, 255, 255, .28); }
+.pop.viewp > .pz { zoom: 1; }
+.pop.viewp .ph { margin-bottom: 18px; }
+.pop.viewp .ph .acts { display: flex; gap: 8px; flex: none; }
+.vwrap { --vgap: 8px; }
+.vwrap.sections { display: grid; gap: 24px 16px; grid-template-columns: repeat(var(--vcols, 1), minmax(0, 1fr)); align-items: start; }
+.vsec { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--vgap); align-content: start; }
+.vsec > * { grid-column: span var(--c, 12); min-width: 0; }
+.vsec > .rows { height: var(--h); }
+.vsec > .rows > * { height: 100%; }
+.vwrap.masonry { column-width: 320px; column-gap: 12px; }
+.vwrap.masonry > * { display: block; break-inside: avoid; margin-bottom: 12px; }
+.vwrap.panel { height: var(--ph, 70vh); }
+.vwrap.panel > * { height: 100%; }
+.vnote { padding: 30px 0 10px; text-align: center; color: var(--t2); font-size: 14.5px; font-weight: 500; }
+.sheet .pop.viewp { width: auto; max-width: none; padding: 26px 14px 18px; }
+.sheet .vwrap.sections { grid-template-columns: minmax(0, 1fr); }
+`;
+
+Object.assign(GlassFloorplanCard.prototype, {
+  /* a dashboard's configuration, read once a minute at most */
+  _dashCfg(dash) {
+    const now = Date.now(), C = (this._dashC ||= {}), key = dash || '';
+    if (C[key] && now - C[key].at < 60e3) return C[key].p;
+    const p = Promise.resolve(this._hass?.callWS?.(dash ? { type: 'lovelace/config', url_path: dash } : { type: 'lovelace/config' }));
+    C[key] = { at: now, p };
+    p.catch(() => { delete C[key]; });
+    return p;
+  },
+
+  /* a tap on a room's free space: its view in the pop-up (in place of one that is open); the view could not be read:
+   * there, the card goes to it */
+  async _openView(link, k) {
+    const V = viewLink(link), r = this._M.byRoom[k];
+    if (!V) { this._openLink(link); return; }
+    const token = (this._viewTok = {});
+    let cfg = null;
+    try { cfg = await this._dashCfg(V.dash); } catch (e) { /* no config: go there */ }
+    if (this._viewTok !== token || !this.isConnected) return;
+    const views = Array.isArray(cfg?.views) ? cfg.views : [];
+    const view = views.find((v) => v?.path === V.view) || (/^\d+$/.test(V.view) ? views[+V.view] : null);
+    if (!view || view.strategy || !window.loadCardHelpers) { this._openLink(link); return; }
+    let helpers;
+    try { helpers = await window.loadCardHelpers(); } catch (e) { this._openLink(link); return; }
+    if (this._viewTok !== token) return;
+    const body = this._viewBody(view, helpers);
+    this._pop.style.setProperty('--vw', `${body.w}px`);
+    this._showPop(() => {
+      const v = mk('div', 'pv');
+      const head = this._head(view.title || r?.name || V.path, view.title && r?.name && r.name !== view.title ? r.name : '');
+      // next to ×: go to the whole view
+      const go = mk('button', 'x', icon('arrowR'));
+      go.setAttribute('aria-label', t('openView'));
+      go.title = t('openView');
+      go.addEventListener('click', () => this._openLink(link));
+      const x = head.querySelector('.x'), acts = mk('div', 'acts');
+      x.replaceWith(acts);
+      acts.append(go, x);
+      v.append(head, body.el);
+      return v;
+    }, { from: this._roomEls[k], cls: 'viewp', label: view.title || r?.name || '', kind: `view:${V.path}` });
+    // a card of the view that goes somewhere else takes the pop-up away
+    if (!this._onLoc) this._onLoc = () => { if (this._popOpen && this._popKind.startsWith('view:')) { const r0 = this._reduced; this._reduced = true; this._closePop(); this._reduced = r0; } };
+    window.removeEventListener('location-changed', this._onLoc);
+    window.addEventListener('location-changed', this._onLoc);
+  },
+
+  /* the view's cards, laid out like Home Assistant does: sections side by side (12 columns each), masonry columns, a
+   * panel's one card. w: the width it would like (the pop-up takes at most 90 % of the screen) */
+  _viewBody(view, helpers) {
+    const type = view.type || 'masonry', el = mk('div', `vwrap ${type === 'sections' || type === 'panel' ? type : 'masonry'}`);
+    const cards = [];
+    const make = (cfg, box) => {
+      const put = () => {
+        let c;
+        try { c = helpers.createCardElement(cfg); } catch (e) { return; }
+        c.hass = this._hass;
+        c.addEventListener('ll-rebuild', (ev) => { ev.stopPropagation(); this._viewCards = (this._viewCards || []).filter((x) => x !== c); c.remove(); put(); }, { once: true });
+        box.replaceChildren(c);
+        (this._viewCards ||= []).push(c);
+      };
+      put();
+    };
+    this._viewCards = [];
+    let w = 560;
+    if (type === 'sections') {
+      const secs = (view.sections || []).filter((s) => s && Array.isArray(s.cards));
+      const span = secs.reduce((n, s) => n + clamp(+s.column_span || 1, 1, 4), 0);
+      const cols = clamp(Math.min(span, +view.max_columns || 4), 1, 4);
+      el.style.setProperty('--vcols', cols);
+      for (const s of secs) {
+        const sec = mk('div', 'vsec');
+        sec.style.gridColumn = `span ${Math.min(cols, clamp(+s.column_span || 1, 1, 4))}`;
+        for (const cfg of s.cards) {
+          if (!cfg || typeof cfg !== 'object') continue;
+          const box = mk('div'), go = cfg.grid_options || {}, lo = cfg.layout_options || {};
+          const cw = go.columns ?? (lo.grid_columns != null ? (lo.grid_columns === 'full' ? 'full' : lo.grid_columns * 3) : null);
+          const rows = go.rows ?? lo.grid_rows;
+          box.style.setProperty('--c', cw === 'full' || cw == null ? (cfg.type === 'tile' || /entity$|button$/.test(cfg.type) ? 6 : 12) : clamp(+cw || 12, 1, 12));
+          if (typeof rows === 'number') { box.classList.add('rows'); box.style.setProperty('--h', `${rows * 56 + (rows - 1) * 8}px`); }
+          sec.append(box);
+          cards.push([cfg, box]);
+        }
+        el.append(sec);
+      }
+      w = cols * 480 + (cols - 1) * 16 + 48;
+    } else if (type === 'panel') {
+      const cfg = (view.cards || [])[0];
+      if (cfg) { const box = mk('div'); el.append(box); cards.push([cfg, box]); }
+      w = 100000;
+    } else {
+      const list = (view.cards || []).filter((c) => c && typeof c === 'object');
+      for (const cfg of list) { const box = mk('div'); el.append(box); cards.push([cfg, box]); }
+      const cols = clamp(Math.min(list.length, +view.max_columns || 4), 1, 4);
+      w = cols * 360 + (cols - 1) * 12 + 48;
+    }
+    if (!cards.length) el.replaceChildren(mk('div', 'vnote', esc(t('viewEmpty'))));
+    for (const [cfg, box] of cards) make(cfg, box);
+    return { el, w };
   },
 });
 
@@ -10681,7 +10725,7 @@ Object.assign(GfcEditor.prototype, {
     name.addEventListener('change', () => { if (!r.area && this._nameMatches(i).length) this._assignArea(i, this._nameMatches(i)[0][1]); });
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
-    // the room's own view: three dots in its corner on the card open it
+    // the room's own view: a tap on the room on the card opens it
     I.append(this._linkField(r));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
     // the shape: its corners on the plan (drag a corner or a wall, double-click a wall for a new corner) or a ready-made
@@ -11625,8 +11669,8 @@ Object.assign(STR.en, {
   ed_cornersHelp: (n) => `${n} corners · drag a corner or a wall to change the shape · double-click a wall for a new corner, then drag one half · double-click a corner (or select it and press Delete) to remove it`,
   ed_wallHandle: 'Drag: move the wall · double-click: new corner here', ed_cornerHandle: 'Drag: move the corner · double-click: remove it',
   ed_wallShort: 'This wall is too short for another corner', ed_cornerKeep: 'This corner cannot go – a room needs at least four corners and walls that do not cross',
-  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'Pick one of your dashboard views or enter an address of your own (a dashboard path like /lovelace/kitchen or a web address). Three dots in the room’s top right corner open it; no link: no dots.',
-  ed_roomLinkHelp0: 'A dashboard path (/lovelace/kitchen) or a web address. Three dots in the room’s top right corner open it; empty: no dots.', ed_noLink: 'No link', ed_ownLink: 'Own address …', ed_overview: 'Overview',
+  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'Pick one of your dashboard views or enter an address of your own (a dashboard path like /lovelace/kitchen or a web address). A tap on the room opens a dashboard view in a pop-up (a web address in a new tab); no link: the room does nothing on a tap.',
+  ed_roomLinkHelp0: 'A dashboard path (/lovelace/kitchen) or a web address. A tap on the room opens it (a dashboard view in a pop-up); empty: the room does nothing on a tap.', ed_noLink: 'No link', ed_ownLink: 'Own address …', ed_overview: 'Overview',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
@@ -11708,8 +11752,8 @@ Object.assign(STR.de, {
   ed_cornersHelp: (n) => `${n} Ecken · Ecke oder Wand ziehen = Form ändern · Doppelklick auf eine Wand = neue Ecke, dann eine Hälfte ziehen · Doppelklick auf eine Ecke (oder auswählen und Entf) = Ecke entfernen`,
   ed_wallHandle: 'Ziehen: Wand verschieben · Doppelklick: neue Ecke hier', ed_cornerHandle: 'Ziehen: Ecke verschieben · Doppelklick: Ecke entfernen',
   ed_wallShort: 'Diese Wand ist zu kurz für eine weitere Ecke', ed_cornerKeep: 'Diese Ecke kann nicht weg – ein Raum braucht mindestens vier Ecken und Wände, die sich nicht kreuzen',
-  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Wähle eine Ansicht deiner Dashboards oder gib eine eigene Adresse ein (ein Dashboard-Pfad wie /lovelace/kueche oder eine Webadresse). Drei Punkte oben rechts im Raum öffnen sie; ohne Link: keine Punkte.',
-  ed_roomLinkHelp0: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Drei Punkte oben rechts im Raum öffnen ihn; leer: keine Punkte.', ed_noLink: 'Kein Link', ed_ownLink: 'Eigene Adresse …', ed_overview: 'Übersicht',
+  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Wähle eine Ansicht deiner Dashboards oder gib eine eigene Adresse ein (ein Dashboard-Pfad wie /lovelace/kueche oder eine Webadresse). Ein Tipp auf den Raum öffnet eine Dashboard-Ansicht als Pop-up (eine Webadresse in einem neuen Tab); ohne Link reagiert der Raum nicht auf Tippen.',
+  ed_roomLinkHelp0: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Ein Tipp auf den Raum öffnet ihn (eine Dashboard-Ansicht als Pop-up); leer: der Raum reagiert nicht auf Tippen.', ed_noLink: 'Kein Link', ed_ownLink: 'Eigene Adresse …', ed_overview: 'Übersicht',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',
@@ -12743,7 +12787,7 @@ Object.assign(STR.en, {
   ed_arrangeFor: 'Arranging for', ed_viewsApart: 'Laptop and phone are arranged separately – what you change here is only for this view.',
   ed_cardAndBar: 'Layer card & layer bar', ed_infoTiles: 'Tiles', ed_placedByYou: 'placed by you',
   ed_cardWhat: 'The overview of the layer shown, with “Mode” and “All off”.', ed_barWhat: 'Switches between the layers.',
-  ed_cardShow: 'Show', ed_cardHide: 'Hidden', ed_cardHidden: 'Hidden', ed_cardHiddenHelp: 'The plan uses the space instead. Lamps and devices still switch from the plan and the room pop-ups.',
+  ed_cardShow: 'Show', ed_cardHide: 'Hidden', ed_cardHidden: 'Hidden', ed_cardHiddenHelp: 'The plan uses the space instead. Lamps and devices still switch from the plan.',
   ed_cardSize: 'Size', ed_card_normal: 'Normal', ed_card_small: 'Small', ed_card_mini: 'Smaller',
   ed_cardHelp: 'Small: the state with round buttons for mode and “All off”. Smaller: without the strip below as well. With little room the card leaves out what it can do without, so everything stays legible.',
   ed_place: 'Place', ed_placeBelow: 'Below the plan', ed_placeBottom: 'Bottom of the screen', ed_placePlan: 'In the plan',
@@ -12785,7 +12829,7 @@ Object.assign(STR.de, {
   ed_arrangeFor: 'Anordnen für', ed_viewsApart: 'Laptop und Handy werden getrennt angeordnet – was du hier änderst, gilt nur für diese Ansicht.',
   ed_cardAndBar: 'Ebenen-Karte & Ebenen-Leiste', ed_infoTiles: 'Kacheln', ed_placedByYou: 'von dir platziert',
   ed_cardWhat: 'Die Übersicht der gezeigten Ebene, mit „Mode“ und „Alle aus“.', ed_barWhat: 'Wechselt zwischen den Ebenen.',
-  ed_cardShow: 'Anzeigen', ed_cardHide: 'Ausgeblendet', ed_cardHidden: 'Ausgeblendet', ed_cardHiddenHelp: 'Der Plan nutzt den Platz stattdessen. Lampen und Geräte schalten weiter im Plan und in den Raum-Pop-ups.',
+  ed_cardShow: 'Anzeigen', ed_cardHide: 'Ausgeblendet', ed_cardHidden: 'Ausgeblendet', ed_cardHiddenHelp: 'Der Plan nutzt den Platz stattdessen. Lampen und Geräte schalten weiter im Plan.',
   ed_cardSize: 'Größe', ed_card_normal: 'Normal', ed_card_small: 'Klein', ed_card_mini: 'Kleiner',
   ed_cardHelp: 'Klein: der Zustand mit runden Knöpfen für Mode und „Alle aus“. Kleiner: zusätzlich ohne den Streifen darunter. Bei wenig Platz lässt die Karte weg, was sie nicht braucht – so bleibt alles lesbar.',
   ed_place: 'Platz', ed_placeBelow: 'Unter dem Plan', ed_placeBottom: 'Unten am Bildschirm', ed_placePlan: 'Im Plan',
@@ -12867,6 +12911,8 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
+  ed_floorSub: 'Subtitle under the miniature (optional)', ed_floorLabels: 'Labels on the floor slider',
+  ed_fl_both: 'Label and subtitle', ed_fl_subtitle: 'Only the subtitle', ed_fl_short: 'Only the label',
   ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
@@ -12877,6 +12923,8 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
+  ed_floorSub: 'Untertitel unter der Miniatur (optional)', ed_floorLabels: 'Beschriftung im Etagenregler',
+  ed_fl_both: 'Kürzel und Untertitel', ed_fl_subtitle: 'Nur der Untertitel', ed_fl_short: 'Nur das Kürzel',
   ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
@@ -12897,6 +12945,8 @@ const EDITOR_FLOOR_STYLES = `
 .efrow .einp { min-width: 0; }
 .efrow .einp.nm { flex: 1; }
 .efrow .einp.sh { flex: none; width: 54px; text-align: center; }
+.efrow { flex-wrap: wrap; }
+.efrow .einp.sub { flex: 1 0 100%; }
 .efrow .ebtn.icon { flex: none; width: 32px; height: 32px; }
 .efirst { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 8px; font-size: 12px; color: var(--t3); }
 @media (max-width: 699px), (max-height: 499px) { .efloors { left: 10px; top: 10px; } }
@@ -13031,12 +13081,21 @@ Object.assign(GfcEditor.prototype, {
         Object.assign(this._btn(icon('up'), 'icon', () => this._moveFloor(i, 1)), { title: t('ed_floorUp'), disabled: i === F.length - 1 }),
         Object.assign(this._btn(icon('down'), 'icon', () => this._moveFloor(i, -1)), { title: t('ed_floorDown'), disabled: i === 0 }),
         Object.assign(this._btn(icon('trash'), 'icon', () => this._delFloor(i)), { title: t('ed_floorDel') }));
+      // a longer subtitle, under the floor's miniature on the card
+      const sub = this._inp(f.subtitle ?? '', (v) => { if (v.trim()) f.subtitle = v.trim(); else delete f.subtitle; }, { placeholder: t('ed_floorSub') });
+      sub.classList.add('sub');
+      sub.title = t('ed_floorSub');
+      row.append(sub);
       row.addEventListener('click', (e) => { if (e.target === row) this._goFloor(i); });
       I.append(row);
     }
     const first = F.findIndex((f) => f.default);
     I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
+    })));
+    // what the miniatures on the card show: the label and the subtitle, only the subtitle, only the label
+    I.append(this._fieldEl(t('ed_floorLabels'), this._drop(FLOOR_LABELS.map((k) => [k, t(`ed_fl_${k}`)]), floorLabels(c), (v) => {
+      if (v && v !== 'both') c.floor_labels = v; else delete c.floor_labels;
     })));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
     I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {

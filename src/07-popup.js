@@ -4,17 +4,6 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* ---------------------------------------------------------------- Open / close
    * The pop-up grows out of the tapped element (the glass shell morphs position, size and radius, the content
    * zooms along and sharpens), the background blurs, turns matte and slightly darker. Closing runs backwards. */
-  _openRoom(k, opts = {}) {
-    const L = this._layer(), r = this._M.byRoom[k];
-    if (!r || L.type === 'vacuum' || !this._roomHas(k, L)) return;
-    let info = {};
-    this._showPop((upd) => { const v = this._roomView(k, L, upd); info = v._info || {}; return v; }, { from: opts.from, cls: () => info.cls || '', label: r.name, kind: `room:${k}` });
-    if (opts.focus) {
-      const el = this._pop.querySelector(`[data-focus="${CSS.escape(opts.focus)}"]`);
-      el?.scrollIntoView({ block: 'nearest' });
-    }
-  },
-
   _openDoor(from) {
     this._showPop((upd) => this._doorView(upd), { from, cls: 'narrow', label: this._M.door?.name || t('frontDoor'), kind: 'door' });
   },
@@ -54,12 +43,19 @@ Object.assign(GlassFloorplanCard.prototype, {
       // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
       this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
       pop.style.width = `${O.width - 2 * m}px`;
-      pop.style.maxHeight = `${Math.max(260, O.height - bottom - 34)}px`;
+      pop.style.maxHeight = `${Math.max(260, this._popKind.startsWith('view:') ? Math.min(O.height * 0.9, O.height - bottom - 8) : O.height - bottom - 34)}px`;
       const w = pop.offsetWidth, h = pop.offsetHeight;
       return { l: m, t: O.height - bottom - h, w, h };
     }
     // the pop-up scales with the space it opens in (the visible part of the card): larger on a big screen, smaller in a
     // small window – and a little smaller still when its content would not fit the height otherwise (it scrolls only then)
+    // a dashboard view (17): its cards at their own size, in up to 90 % of the space
+    if (this._popKind.startsWith('view:')) {
+      this._popScale(1);
+      pop.style.maxHeight = `${Math.round(O.height * 0.9)}px`;
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      return { l: Math.round((O.width - w) / 2), t: Math.round((O.height - h) / 2), w, h };
+    }
     const maxH = Math.max(240, O.height - 36);
     pop.style.maxHeight = `${maxH}px`;
     const k0 = clamp(Math.min(O.width / 1180, O.height / 840), 0.72, 2.2);
@@ -145,6 +141,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
+      this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();
@@ -319,99 +316,6 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* ---------------------------------------------------------------- Room
    * The room view collects the sections of the current layer: lights, media, front door, climate, covers,
    * devices, helpers. One section → one column; the first section on top, the others in two columns. */
-  _roomView(k, L, upd) {
-    const r = this._M.byRoom[k];
-    const v = mk('div', 'pv');
-    const head = this._head(r.name);
-    v.append(head);
-    const lights = this._roomEnts(k, L, 'light'), media = this._roomEnts(k, L, 'media'), clim = this._roomEnts(k, L, 'climate');
-    const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
-    const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
-    const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
-    const S = {};
-    if (lights.length) S.lights = () => this._lightsSection(lights, upd);
-    if (clim.length) S.climate = () => this._climateSection(clim, upd);
-    if (covers.length) S.covers = () => this._coverSection(covers, upd);
-    if (media.length) S.media = () => {
-      const w = mk('div', 'psec'), kinds = new Set(media.map((e) => this._mediaKind(e.entity)));
-      const kind = kinds.size === 1 ? [...kinds][0] : null;
-      w.append(this._secHead(t(kind === 'tv' ? 'mediaTv' : kind === 'speaker' ? 'mediaSpeaker' : 'mediaGeneric'), true));
-      media.forEach((e) => w.append(this._mediaSection(e, upd, media.length > 1)));
-      return w;
-    };
-    if (others.length) S.devices = () => this._devicesSection(others, upd);
-    if (helpers.length) S.helpers = () => this._helperSection(helpers, upd);
-    if (hasDoor) S.door = () => this._doorSection(upd);
-    const order = { light: ['lights', 'media', 'helpers', 'door', 'devices', 'climate', 'covers'], climate: ['climate', 'devices', 'lights'], cover: ['covers', 'devices', 'lights'] }[L.type]
-      || ['lights', 'climate', 'covers', 'media', 'devices', 'door', 'helpers'];
-    const keys = order.filter((x) => S[x]);
-    const secs = keys.map((x) => S[x]());
-    const tilesIn = (el) => el.querySelectorAll('.tile').length;
-    let cls = 'narrow';
-    if (secs.length === 1) {
-      const n = tilesIn(secs[0]);
-      cls = keys[0] === 'climate' && clim.filter((e) => domainOf(e.entity) === 'climate').length > 1 ? '' : n > 3 ? '' : 'narrow';
-      if (keys[0] === 'lights' && n === 1 && !secs[0].querySelector('.crow')) cls += ' one';
-      const w = mk('div', 'pfull');
-      w.append(secs[0]);
-      v.append(w);
-    } else if (secs.length === 2 && tilesIn(secs[0]) <= 4) {
-      cls = 'wide';
-      const cols = mk('div', 'pcols'), a = mk('div', 'pcol'), b = mk('div', 'pcol');
-      a.append(secs[0]); b.append(secs[1]); cols.append(a, b); v.append(cols);
-    } else {
-      cls = secs.length > 2 || tilesIn(secs[0]) > 4 ? 'wide' : '';
-      const top = mk('div', 'pfull');
-      top.append(secs[0]);
-      v.append(top);
-      if (secs.length > 1) {
-        const cols = mk('div', 'pcols'), a = mk('div', 'pcol'), b = mk('div', 'pcol');
-        secs.slice(1).forEach((s, i) => (i % 2 ? b : a).append(s));
-        cols.append(a, b);
-        if (!b.children.length) { cols.style.gridTemplateColumns = 'minmax(0, 1fr)'; cls = tilesIn(secs[0]) > 4 ? 'wide' : ''; }
-        v.append(cols);
-      }
-    }
-    upd.push(() => { head.querySelector('p').textContent = this._roomSubtitle(k, L, { lights, clim, covers, others }); });
-
-    // footer: everything off / covers up & down
-    const foot = mk('div', 'pf');
-    const offable = [...lights, ...others].map((e) => e.entity).filter((id) => TOGGLE_DOMAINS.includes(domainOf(id)));
-    if (offable.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
-      const off = mk('button', 'pbtn', `${icon('power')}<span>${esc(t('allOff'))}</span>`);
-      off.addEventListener('click', () => this._allOff(offable));
-      upd.push(() => { off.disabled = !offable.some((id) => isOn(this._st(id))); });
-      foot.append(off);
-    }
-    if (covers.length > 1 && (L.type === 'cover' || !offable.length)) {
-      const ids = covers.map((e) => e.entity);
-      const up = mk('button', 'pbtn', `${icon('up')}<span>${esc(t('openAll'))}</span>`), dn = mk('button', 'pbtn', `${icon('down')}<span>${esc(t('closeAll'))}</span>`);
-      up.addEventListener('click', () => this._coverAll(ids, true));
-      dn.addEventListener('click', () => this._coverAll(ids, false));
-      foot.append(up, dn);
-    }
-    if (foot.children.length) v.append(foot);
-    v._info = { cls };
-    return v;
-  },
-
-  _roomSubtitle(k, L, { lights, clim, covers, others }) {
-    const r = this._M.byRoom[k], parts = [];
-    if (L.type === 'climate' || (!lights.length && clim.length)) {
-      const c = this._climateOf(clim.map((e) => e.entity));
-      if (c.t != null) parts.push(`${fmt(c.t, 1)}°`);
-      if (c.h != null) parts.push(t('humidityPct', Math.round(c.h)));
-    } else if (L.type === 'cover' || (!lights.length && covers.length)) {
-      parts.push(this._roomCoverLabel(k, L) || '');
-    } else if (lights.length) {
-      const n = lights.filter((l) => isOn(this._st(l.entity))).length;
-      parts.push(n ? t('nOfLightsOn', n, lights.length) : lights.length === 1 ? t('lightOff') : t('allLightsOff'));
-      if (L.type === 'home' && clim.length) { const c = this._climateOf(clim.map((e) => e.entity)); if (c.t != null) parts.push(`${fmt(c.t, 1)}°`); }
-    } else if (others.length) parts.push(this._roomCustomLabel(k, L));
-    if (r.m2) parts.push(`${t('approx')} ${fmt(r.m2, 0)} m²`);
-    return parts.filter(Boolean).join(' · ');
-  },
-
   _secHead(title, first) { return mk('div', `sec${first ? ' first' : ''}`, `<span>${esc(title)}</span>`); },
 
   _lightsSection(lights, upd) {

@@ -77,8 +77,6 @@ function roomShape(R, P) {
     rl: (lb) => (lb ? `${left(bot[0], 16)};${right(bot[2], 8)};bottom:${calc(100 - fy(bot[3]) * 100, 1 - fy(bot[3]), 14, 0)}`
       : `${left(top[0], 16)};${right(top[2], 8)};top:${calc(fy(top[1]) * 100, fy(top[1]), 13, 0)}`),
     badge: `${right(bq[2], 11)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 11, 0)}`,
-    // the room's link (three dots): in the top right corner of the highest part too
-    link: `${right(bq[2], 8)};top:${calc(fy(bq[1]) * 100, fy(bq[1]), 8, 0)}`,
   };
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
@@ -165,6 +163,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._loadLabels();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
+    if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
 
@@ -280,9 +279,8 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? v : v - d, cy - len / 2, side === 'l' ? v + d : v, cy + len / 2])}"></i>`;
       }).join('');
       const L = r.pts.length > 4 ? roomShape(r.r, r.pts) : null;
-      const link = r.link ? `<button class="rlink" data-link="${esc(r.link)}" aria-label="${esc(t('openRoomView', r.name))}"${L ? ` style="${L.link}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button>` : '';
-      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}${link ? ' hl' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${link}${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
+      return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -314,7 +312,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -557,11 +555,6 @@ class GlassFloorplanCard extends HTMLElement {
       const b = rg.getBoundingClientRect();
       if (b.width) boxes.push([(b.left - sr.left) / sc - 3, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 3, (b.bottom - sr.top) / sc + 2]);
     }
-    // the three dots of a room's link stay free as well
-    for (const el of this.shadowRoot.querySelectorAll('.rlink')) {
-      const b = el.getBoundingClientRect();
-      if (b.width) boxes.push([(b.left - sr.left) / sc - 2, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 2, (b.bottom - sr.top) / sc + 2]);
-    }
     for (let it = 0; it < 48; it++) {
       let moved = false;
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -637,8 +630,8 @@ class GlassFloorplanCard extends HTMLElement {
         continue;
       }
       const e = M.ents.find((x) => x.entity === eid), ctx = (own) => ({ entity: e.entity, el, name: this._name(e), own });
-      const room = () => this._openRoom(e.room, { from: this._roomEls[e.room], focus: e.entity });
-      this._press(el, () => this._markerTap(e, el), () => { this._hideTip(); this._act(e.hold, ctx(room)); }, e.dbl && (() => { this._hideTip(); this._act(e.dbl, ctx()); }));
+      const page = () => this._openDevice(e.entity, el);
+      this._press(el, () => this._markerTap(e, el), () => { this._hideTip(); this._act(e.hold, ctx(page)); }, e.dbl && (() => { this._hideTip(); this._act(e.dbl, ctx()); }));
       el.addEventListener('pointerenter', () => this._showTip(el, this._name(e), this._valueText(e)));
       el.addEventListener('pointerleave', () => this._hideTip());
     }
@@ -646,13 +639,6 @@ class GlassFloorplanCard extends HTMLElement {
     this._wireFloors();
     for (const [k, el] of Object.entries(this._roomEls)) {
       el.addEventListener('click', () => this._roomTap(k));
-      // the three dots open the room's own view instead
-      const ln = el.querySelector('.rlink');
-      if (ln) {
-        ln.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-        ln.addEventListener('keydown', (ev) => ev.stopPropagation());
-        ln.addEventListener('click', (ev) => { ev.stopPropagation(); this._openLink(ln.dataset.link); });
-      }
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this._roomTap(k); } });
     }
     sr.querySelector('.scrim').addEventListener('click', () => this._closePop());
@@ -678,8 +664,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (e.kind === 'cover') { this._hideTip(); this._coverToggle(e.entity); this._ripple(el); return; }
     if (e.kind === 'media' || e.kind === 'climate' || d === 'lock' || d === 'sensor' || d === 'binary_sensor' || d === 'camera' || d === 'alarm_control_panel') {
       this._hideTip();
-      if (d === 'camera' || (!this._roomHas(e.room, this._layer()) && e.room)) { this._openDevice(e.entity, el, true); return; }
-      this._openRoom(e.room, { from: this._roomEls[e.room], focus: e.entity });
+      this._openDevice(e.entity, el, true);
       return;
     }
     if (TOGGLE_DOMAINS.includes(d) || PRESS_DOMAINS.includes(d)) { this._toggleAny(e.entity, el); return; }
@@ -779,7 +764,9 @@ class GlassFloorplanCard extends HTMLElement {
   _roomTap(k) {
     const L = this._layer();
     if (L.type === 'vacuum') { this._vacRoomTap(k); return; }
-    if (this._roomHas(k, L)) this._openRoom(k, { from: this._roomEls[k] });
+    // a room with a link opens it: a dashboard view in the pop-up (in place of one that is open), a web address in a new tab
+    const link = this._M.byRoom[k]?.link;
+    if (link) this._openView(link, k);
   }
 
   _call(domain, service, data, target) {
@@ -919,7 +906,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.classList.toggle('hid', !show);
       el.tabIndex = show ? 0 : -1;
     }
-    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L));
+    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._M.byRoom[k]?.link);
     this._placeKnob(!animate);
     this._gapKind = null;
     this._depSync();
