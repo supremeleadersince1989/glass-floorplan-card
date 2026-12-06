@@ -1,8 +1,8 @@
 /* ================================================================== A room's view in a pop-up
  * A tap on the free space of a room with a link to a dashboard view (`link: /lovelace/kitchen`) opens that view in the
  * card's pop-up – Home Assistant's own cards, laid out like the view (sections, masonry or panel), in up to 90 % of the
- * screen. It takes the place of a pop-up that is open. A web address, a view the card cannot read (a dashboard made by a
- * strategy, one that is gone) or `room_tap: room` keep the old ways: the room's own pop-up, or going to the view. */
+ * screen. It takes the place of a pop-up that is open. A web address, or a view the card cannot read (a dashboard made by a
+ * strategy, one that is gone): the card goes there instead. */
 
 /* `/lovelace/kitchen` → { dash: null, view: 'kitchen' }, `/dashboard-rooms/2` → { dash: 'dashboard-rooms', view: '2' };
  * a web address → null */
@@ -12,14 +12,16 @@ function viewLink(link) {
   if (!parts.length) return null;
   return { dash: parts[0] === 'lovelace' ? null : parts[0], view: parts[1] ?? '0', path: `/${parts.join('/')}` };
 }
-const viewTapOn = (cfg) => cfg?.room_tap !== 'room';
 
 Object.assign(STR.en, { openView: 'Open the whole view', viewLoading: 'Loading the view …', viewEmpty: 'This view has no cards yet.' });
 Object.assign(STR.de, { openView: 'Ganze Ansicht öffnen', viewLoading: 'Ansicht wird geladen …', viewEmpty: 'Diese Ansicht hat noch keine Karten.' });
 
 const STYLES_V = `
 /* the view pop-up: as large as the view needs, at most 90 % of the screen; Home Assistant's cards at their own size */
-.pop.viewp { width: var(--vw, 90%); max-width: 90%; padding: 22px 24px 24px; }
+.pop.viewp { width: var(--vw, 90%); max-width: 90%; padding: 22px 24px 24px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+.pop.viewp::-webkit-scrollbar { display: block; width: 8px; }
+.pop.viewp::-webkit-scrollbar-thumb { border-radius: 8px; background: rgba(255, 255, 255, .28); }
 .pop.viewp > .pz { zoom: 1; }
 .pop.viewp .ph { margin-bottom: 18px; }
 .pop.viewp .ph .acts { display: flex; gap: 8px; flex: none; }
@@ -50,7 +52,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   /* a tap on a room's free space: its view in the pop-up (in place of one that is open); the view could not be read:
-   * there, the way the three dots go */
+   * there, the card goes to it */
   async _openView(link, k) {
     const V = viewLink(link), r = this._M.byRoom[k];
     if (!V) { this._openLink(link); return; }

@@ -369,7 +369,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
       id, name: r.name ?? id, area: r.area || null, r: polyBox(pts), pts, lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
-      // `link`: the room's own view (a dashboard path like /lovelace/kitchen or a web address) – three dots in its corner open it
+      // `link`: the room's own view (a dashboard path like /lovelace/kitchen or a web address) – a tap on the room opens it
       link: typeof r.link === 'string' && r.link.trim() ? r.link.trim() : null,
     });
   });

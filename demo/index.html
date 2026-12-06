@@ -121,7 +121,7 @@ function mount() {
   card.setConfig(config);
   card.hass = sim.hass();
   window.__card = card;
-  if (P.get('open')) setTimeout(() => (P.get('open') === 'weather' ? card._openWeather() : card._openRoom(P.get('open'))), 700);
+  if (P.get('open')) setTimeout(() => (P.get('open') === 'weather' ? card._openWeather() : card._roomTap(P.get('open'))), 700);
 }
 function start() {
   config = P.get('blank') === '1' ? { type: 'custom:glass-floorplan-card', language: LANG } : GFC_EXAMPLE(LANG);

@@ -136,7 +136,7 @@ rooms:
     area: living_room     # Home Assistant area id (vacuum, auto placement)
     points: [[0, 320], [580, 320], [580, 660], [0, 660]]    # corners in order around the room
     label: bottom         # room name at the top (default) or bottom
-    link: /lovelace/living-room   # a tap on the room's free space opens this view in a pop-up, the three dots in its top right corner go there (or to a web address); the editor lists your dashboards' views
+    link: /lovelace/living-room   # a tap on the room's free space opens this view in a pop-up (a web address: in a new tab); the editor lists your dashboards' views
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
       - [100, 430, 180, 520, round_table]
@@ -195,7 +195,6 @@ tiles:                     # own tiles
 modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given
-room_tap: view             # view (default): a tap on the free space of a room linked to a dashboard view opens that view in a pop-up (up to 90 % of the screen) | room: the room's own pop-up, as before
 home_card: true            # false hides the layer card ("Home") on laptop and phone; widgets: { card: false } hides it in one view
 background: card           # card (default): like your theme's other cards – background, rounded corners, rim, blur | dark: the card's own dark background | glass: semi-transparent, blurred | false: none – the dashboard shows through
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
@@ -220,7 +219,7 @@ mobile:
 | `reach` | Glow radius in cm |
 | `plan: false` | No button on the plan (glow and pop-up tile only) |
 | `opening` | Window and door contacts: shown on the nearest window / front door of their room automatically. `true` puts any entity there (door opener, lock, switch …), `false` keeps it a round button. |
-| `tap_action`, `hold_action`, `double_tap_action` | What tapping, holding and double tapping the button do, in [Home Assistant's action schema](https://www.home-assistant.io/dashboards/actions/): `toggle`, `more-info`, `navigate`, `url`, `perform-action`, `assist`, `fire-dom-event`, `none`, each with an optional `confirmation`. Without them: a tap switches lamps and switches, moves covers, runs scenes and opens the room for everything else; holding opens the room. A hold action also applies in the room pop-up (instead of the device page). |
+| `tap_action`, `hold_action`, `double_tap_action` | What tapping, holding and double tapping the button do, in [Home Assistant's action schema](https://www.home-assistant.io/dashboards/actions/): `toggle`, `more-info`, `navigate`, `url`, `perform-action`, `assist`, `fire-dom-event`, `none`, each with an optional `confirmation`. Without them: a tap switches lamps and switches, moves covers, runs scenes and opens Home Assistant's info dialog for everything else; holding opens the device's page. |
 
 | Tile option | Meaning |
 |---|---|

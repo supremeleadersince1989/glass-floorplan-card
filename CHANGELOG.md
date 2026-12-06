@@ -2,11 +2,15 @@
 
 ## 0.14.0
 
-Everything from v0.13.1 keeps working – nothing to change in your configuration. One default is new: a tap on a room linked to a dashboard view opens that view (`room_tap: room` keeps the room's own pop-up).
+Nothing to change in your configuration, but tapping a room works differently now: the room pop-up and the three dots in the rooms' corners are gone. A tap on a room with a `link` opens that link – a dashboard view in a pop-up.
 
 **New**
 - **Floor subtitles**: every floor can have a longer `subtitle`, shown under its miniature on the floor slider. `floor_labels: subtitle` shows only the subtitle (no short label), `short` only the label. In the editor: *Settings → Floors*
-- **A room's view in a pop-up**: a tap on the free space of a room with a `link` to a dashboard view opens that view's cards in the card's pop-up – sections, masonry or panel, at most 90 % of the screen – in place of a pop-up that is open. The arrow in its header goes to the whole view; the three dots still go there directly. A web address, or a view made by a strategy, opens as before. In the editor: *Settings → Tap on a linked room*
+- **A room's view in a pop-up**: a tap on the free space of a room with a `link` to a dashboard view opens that view's cards in the card's pop-up – sections, masonry or panel, at most 90 % of the screen, scrolling when the view is taller – in place of a pop-up that is open. The arrow in its header goes to the whole view. A web address opens in a new tab; a view made by a strategy is opened directly
+
+**Removed**
+- **The room pop-up**: a tap on a room without a link does nothing. A device on the plan that opened its room now opens Home Assistant's info dialog (holding it: the device's page)
+- **The three dots** in the top right corner of linked rooms
 
 ## 0.13.1
 
