@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Dashboards pick up updates by themselves**: after an update of the card (HACS or a new file in `/www`), every open dashboard – browser, wall tablet, the companion app – reloads once the new version is there, so there is no need to refresh by hand or clear the cache. The card looks every 10 minutes and whenever the page comes back to the foreground. It waits while a pop-up, the floor plan editor or the dashboard editor is open and until nobody has touched the screen for 30 seconds, and reloads at most once per version, so a stubborn cache can't cause a reload loop. `auto_reload: false` switches it off
+- The first update to benefit is the one after this version: a dashboard still running 0.14.1 or older needs one last manual refresh
+
 ## 0.14.1
 
 Nothing to change in your configuration (`floor_labels: subtitle` from v0.14.0 keeps working as `name`).

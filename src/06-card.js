@@ -106,6 +106,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (!config || typeof config !== 'object') throw new Error('Invalid configuration');
     this._config = JSON.parse(JSON.stringify(config));
     this._restore();
+    if (this._config.auto_reload === false) UPD.off = true;
     if (this._built) this._rebuild();
   }
   getCardSize() { return 12; }
@@ -151,11 +152,13 @@ class GlassFloorplanCard extends HTMLElement {
     this._wiredKey = false;
     this._depStop();
     this._tmStop();
+    updUnwatch(this);
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    updWatch(this);
     this._useLang();
     if (!this._built) this._build();
     else if (first) this._rebuild();

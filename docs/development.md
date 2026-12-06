@@ -34,6 +34,7 @@ python3 tools/build.py 0.2.0    # with a version
 | `src/15-openings.js` | window and door contacts on the plan |
 | `src/16-floors.js` | floors and the floor slider with its miniatures |
 | `src/17-viewpop.js` | a room's dashboard view in the pop-up |
+| `src/18-autoreload.js` | reloads open dashboards after an update of the card |
 | `src/20-…28-editor*.js` | floor plan editor, example home, room detection, card editor for Home Assistant, import, actions and own tiles, floors |
 | `skills/floorplan-setup/` | the Claude skill (packed into `dist/floorplan-setup-skill.zip` by the build) |
 | `demo/` | demo page with simulated `hass` and stand-in cards for the room views |
