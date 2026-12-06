@@ -26,13 +26,13 @@ def build(version):
 
 
 def pack_skill():
-    # fixed dates and order: the zip only changes when the skill does
+    # fixed dates and order, stored without compression: the zip only changes when the skill does (same bytes on every machine)
     files = sorted(f for f in SKILL.rglob("*") if f.is_file() and "__pycache__" not in f.parts)
-    with zipfile.ZipFile(SKILL_ZIP, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(SKILL_ZIP, "w", zipfile.ZIP_STORED) as z:
         for f in files:
             info = zipfile.ZipInfo(str(f.relative_to(SKILL.parent)), date_time=(2026, 1, 1, 0, 0, 0))
             info.external_attr = 0o644 << 16
-            z.writestr(info, f.read_bytes(), zipfile.ZIP_DEFLATED)
+            z.writestr(info, f.read_bytes())
     print(f"packed {SKILL_ZIP.relative_to(ROOT)} ({len(files)} files)")
 
 
