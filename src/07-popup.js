@@ -220,14 +220,19 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   /* the shell follows the content when its size changes (e.g. the volume slider appears) */
+  /* the pop-up follows its content: Home Assistant's cards (a view, 17) draw themselves only after they are put in, often
+   * while the pop-up still opens – then it catches up once the opening has run */
   _watchPop() {
     this._popRO?.disconnect();
-    let first = true;
+    const pop = this._pop;
     this._popRO = new ResizeObserver(() => {
-      if (first) { first = false; return; }
-      this._syncPop(true);
+      if (!this._popOpen || this._syncWait) return;
+      const run = [pop, this._shell].flatMap((el) => el.getAnimations()).filter((an) => an.playState === 'running');
+      if (!run.length) { this._syncPop(true); return; }
+      this._syncWait = Promise.all(run.map((an) => an.finished.catch(() => {}))).then(() => { this._syncWait = null; requestAnimationFrame(() => this._syncPop(true)); });
     });
-    this._popRO.observe(this._pop);
+    this._popRO.observe(pop);
+    if (pop.firstElementChild) this._popRO.observe(pop.firstElementChild);
   },
 
   _syncPop(animate) {
@@ -237,6 +242,9 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (shell.getAnimations().some((an) => an.playState === 'running')) return;
     const T = this._popTarget(O);
     const from = { l: pop.offsetLeft, t: pop.offsetTop };
+    // nothing moved: nothing to do
+    const sh = shell.style;
+    if (Math.abs(from.l - T.l) < 1 && Math.abs(from.t - T.t) < 1 && Math.abs(parseFloat(sh.width) - T.w) < 1 && Math.abs(parseFloat(sh.height) - T.h) < 1) return;
     Object.assign(pop.style, { left: `${T.l}px`, top: `${T.t}px` });
     const prev = { l: parseFloat(shell.style.left), t: parseFloat(shell.style.top), w: parseFloat(shell.style.width), h: parseFloat(shell.style.height) };
     this._setShell(T, 32);

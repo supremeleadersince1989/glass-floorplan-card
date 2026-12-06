@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1
+
+Nothing to change in your configuration (`floor_labels: subtitle` from v0.14.0 keeps working as `name`).
+
+**Changed**
+- **Floor names under the miniatures**: instead of a separate subtitle, the floor slider shows the floor's name under its miniature. `floor_labels: name` shows only the name, `both` the short label beside it too, `short` (the default) only the label. The floor key `subtitle` is gone. In the editor: *Settings → Floors → Labels on the floor slider*
+
+**Fixed**
+- **The view pop-up grows with its cards**: Home Assistant's cards draw themselves a moment after the pop-up opens, and the glass panel kept the size of the header while the cards spilled out below it. It now grows to fit them, up to 90 % of the screen, and scrolls beyond that
+
 ## 0.14.0
 
 Nothing to change in your configuration, but tapping a room works differently now: the room pop-up and the three dots in the rooms' corners are gone. A tap on a room with a `link` opens that link – a dashboard view in a pop-up.

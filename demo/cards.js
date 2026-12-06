@@ -34,7 +34,9 @@
     constructor() { super(); this.attachShadow({ mode: 'open' }); }
     setConfig(c) { this._c = c; }
     getGridOptions() { return { columns: this._c.type === 'tile' ? 6 : 12 }; }
-    set hass(h) { this._h = h; this._draw(); }
+    // like Home Assistant's cards: drawn only after they are put on the page, a moment later
+    set hass(h) { this._h = h; if (this._drawn) this._draw(); }
+    connectedCallback() { if (!this._drawn) setTimeout(() => { this._drawn = true; if (this._h) this._draw(); }, 250); }
     _toggle(id) {
       const d = id.split('.')[0];
       if (['light', 'switch'].includes(d)) this._h.callService(d, 'toggle', { entity_id: id });
