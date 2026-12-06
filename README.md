@@ -105,6 +105,10 @@ Then add the card to a dashboard view of type **Panel** (best) or **Sections**, 
 Copy [`dist/glass-floorplan-card.js`](dist/glass-floorplan-card.js) to `/config/www/` and add it under *Settings → Dashboards → ⋮ → Resources* as `/local/glass-floorplan-card.js` (*JavaScript module*).
 </details>
 
+## Credits
+
+This project is a fork of [**glass-floorplan-card**](https://github.com/michael-schroeter/glass-floorplan-card) by [Michael Schroeter](https://github.com/michael-schroeter), who created the card: the glass plan, the lamp glow, the editor and the Claude skill all started there. This fork continues it from v0.5.0 on with floors, rooms of any shape, room views in a pop-up and more (see the [changelog](CHANGELOG.md)). Both are MIT licensed.
+
 ## More
 
 - [Configuration reference](docs/configuration.md): all options, floors, room views, modes, YAML
@@ -116,4 +120,4 @@ English and German.
 
 ---
 
-<sub>Built with Claude. It started as a private dashboard and became this card. All pictures show the made-up demo home with simulated devices. · [MIT License](LICENSE)</sub>
+<sub>Built with Claude. It started as a private dashboard and became this card. Forked from [michael-schroeter/glass-floorplan-card](https://github.com/michael-schroeter/glass-floorplan-card). All pictures show the made-up demo home with simulated devices. · [MIT License](LICENSE)</sub>
