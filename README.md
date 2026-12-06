@@ -37,7 +37,7 @@ Window and door contacts sit on their window: an open window glows orange and it
 
 ## Every floor of your house
 
-One card for the whole house. The **floor slider** on the left shows a miniature of every floor, with its rooms lit in the colour of their lamps – even on the floors you are not looking at. Give each floor a short label and a subtitle like *Kids, studio & bath*. Tap a floor, drag the knob or use the arrow keys; every floor keeps the same frame and scale.
+One card for the whole house. The **floor slider** on the left shows a miniature of every floor, with its rooms lit in the colour of their lamps – even on the floors you are not looking at. Each floor shows its short label beside the miniature, its name under it, or both. Tap a floor, drag the knob or use the arrow keys; every floor keeps the same frame and scale.
 
 <img src="docs/images/upper-2x.jpg" alt="The upper floor shown: the kids room, studio and landing lit, the miniatures on the slider glowing" width="49.6%"> <img src="docs/images/cold-2x.jpg" alt="A cold day: unlit rooms tinted blue by their temperature, thermostats heating in orange" width="49.6%">
 
@@ -79,9 +79,9 @@ You never write coordinates. Pick whatever you have at hand:
 
 <p align="center"><sub><b>Rooms</b> of any shape, each with its area and its view &nbsp;·&nbsp; <b>Devices</b> are already in their rooms</sub></p>
 
-<img src="docs/images/editor-floors-2x.jpg" alt="Settings: three floors with their labels and subtitles, the floor shown first, the labels on the slider and how smaller floors line up" width="100%">
+<img src="docs/images/editor-floors-2x.jpg" alt="Settings: three floors with their names and short labels, the floor shown first, the labels on the slider and how smaller floors line up" width="100%">
 
-<p align="center"><sub><b>Floors</b>: names, labels, subtitles and order under <i>Settings</i>; pick the floor to draw above the plan.</sub></p>
+<p align="center"><sub><b>Floors</b>: names, labels and order under <i>Settings</i>; pick the floor to draw above the plan.</sub></p>
 
 Rooms named like a Home Assistant area are linked by themselves (also across languages, *Living* ↔ *Wohnzimmer*) and take its name; drag any other area onto its room. **Next** takes you through furniture (one click for typical pieces), windows and doors to your devices, which are in their rooms already. Click **Done**. The editor always shows the real card at the real size of your screen.
 
