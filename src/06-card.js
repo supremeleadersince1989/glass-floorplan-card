@@ -165,6 +165,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._loadLabels();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
+    if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
 
@@ -314,7 +315,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -779,6 +780,9 @@ class GlassFloorplanCard extends HTMLElement {
   _roomTap(k) {
     const L = this._layer();
     if (L.type === 'vacuum') { this._vacRoomTap(k); return; }
+    // a room linked to a dashboard view opens that view (in place of a pop-up that is open)
+    const link = this._M.byRoom[k]?.link;
+    if (viewTapOn(this._config) && viewLink(link)) { this._openView(link, k); return; }
     if (this._roomHas(k, L)) this._openRoom(k, { from: this._roomEls[k] });
   }
 
@@ -919,7 +923,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.classList.toggle('hid', !show);
       el.tabIndex = show ? 0 : -1;
     }
-    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L));
+    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L) && !(viewTapOn(this._config) && viewLink(this._M.byRoom[k]?.link)));
     this._placeKnob(!animate);
     this._gapKind = null;
     this._depSync();

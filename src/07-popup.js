@@ -54,12 +54,19 @@ Object.assign(GlassFloorplanCard.prototype, {
       // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
       this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
       pop.style.width = `${O.width - 2 * m}px`;
-      pop.style.maxHeight = `${Math.max(260, O.height - bottom - 34)}px`;
+      pop.style.maxHeight = `${Math.max(260, this._popKind.startsWith('view:') ? Math.min(O.height * 0.9, O.height - bottom - 8) : O.height - bottom - 34)}px`;
       const w = pop.offsetWidth, h = pop.offsetHeight;
       return { l: m, t: O.height - bottom - h, w, h };
     }
     // the pop-up scales with the space it opens in (the visible part of the card): larger on a big screen, smaller in a
     // small window – and a little smaller still when its content would not fit the height otherwise (it scrolls only then)
+    // a dashboard view (17): its cards at their own size, in up to 90 % of the space
+    if (this._popKind.startsWith('view:')) {
+      this._popScale(1);
+      pop.style.maxHeight = `${Math.round(O.height * 0.9)}px`;
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      return { l: Math.round((O.width - w) / 2), t: Math.round((O.height - h) / 2), w, h };
+    }
     const maxH = Math.max(240, O.height - 36);
     pop.style.maxHeight = `${maxH}px`;
     const k0 = clamp(Math.min(O.width / 1180, O.height / 840), 0.72, 2.2);
@@ -145,6 +152,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
+      this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();

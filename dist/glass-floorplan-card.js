@@ -2215,6 +2215,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._loadLabels();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
+    if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
 
@@ -2364,7 +2365,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -2829,6 +2830,9 @@ class GlassFloorplanCard extends HTMLElement {
   _roomTap(k) {
     const L = this._layer();
     if (L.type === 'vacuum') { this._vacRoomTap(k); return; }
+    // a room linked to a dashboard view opens that view (in place of a pop-up that is open)
+    const link = this._M.byRoom[k]?.link;
+    if (viewTapOn(this._config) && viewLink(link)) { this._openView(link, k); return; }
     if (this._roomHas(k, L)) this._openRoom(k, { from: this._roomEls[k] });
   }
 
@@ -2969,7 +2973,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.classList.toggle('hid', !show);
       el.tabIndex = show ? 0 : -1;
     }
-    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L));
+    for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L) && !(viewTapOn(this._config) && viewLink(this._M.byRoom[k]?.link)));
     this._placeKnob(!animate);
     this._gapKind = null;
     this._depSync();
@@ -3528,12 +3532,19 @@ Object.assign(GlassFloorplanCard.prototype, {
       // a larger phone or a small tablet draws the sheet's content a little larger, a small phone a little smaller
       this._popScale(clamp((O.width - 2 * m) / 374, 0.86, 1.4));
       pop.style.width = `${O.width - 2 * m}px`;
-      pop.style.maxHeight = `${Math.max(260, O.height - bottom - 34)}px`;
+      pop.style.maxHeight = `${Math.max(260, this._popKind.startsWith('view:') ? Math.min(O.height * 0.9, O.height - bottom - 8) : O.height - bottom - 34)}px`;
       const w = pop.offsetWidth, h = pop.offsetHeight;
       return { l: m, t: O.height - bottom - h, w, h };
     }
     // the pop-up scales with the space it opens in (the visible part of the card): larger on a big screen, smaller in a
     // small window – and a little smaller still when its content would not fit the height otherwise (it scrolls only then)
+    // a dashboard view (17): its cards at their own size, in up to 90 % of the space
+    if (this._popKind.startsWith('view:')) {
+      this._popScale(1);
+      pop.style.maxHeight = `${Math.round(O.height * 0.9)}px`;
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      return { l: Math.round((O.width - w) / 2), t: Math.round((O.height - h) / 2), w, h };
+    }
     const maxH = Math.max(240, O.height - 36);
     pop.style.maxHeight = `${maxH}px`;
     const k0 = clamp(Math.min(O.width / 1180, O.height / 840), 0.72, 2.2);
@@ -3619,6 +3630,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
+      this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();
@@ -7732,9 +7744,14 @@ function floorList(cfg) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     const name = String(f.name ?? f.short ?? i);
-    return { id, i, name, short: String(f.short ?? floorShort(name)), def: !!f.default };
+    const sub = f.subtitle == null ? '' : String(f.subtitle).trim();
+    return { id, i, name, short: String(f.short ?? floorShort(name)), sub, def: !!f.default };
   });
 }
+/* what the miniatures' labels show (floor_labels): `both` – the short label beside the miniature and the subtitle under it
+ * (the default), `subtitle` – only the subtitle under it (the floor's name where it has none), `short` – only the label */
+const FLOOR_LABELS = ['both', 'subtitle', 'short'];
+const floorLabels = (cfg) => (FLOOR_LABELS.includes(cfg?.floor_labels) ? cfg.floor_labels : 'both');
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;
@@ -7745,7 +7762,7 @@ function floorShort(name) {
 function floorConfig(cfg, i) {
   const f = cfg.floors[i] || {};
   const out = { ...cfg };
-  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'default'].includes(k)) out[k] = v;
+  for (const [k, v] of Object.entries(f)) if (!['id', 'name', 'short', 'subtitle', 'default'].includes(k)) out[k] = v;
   delete out.floors;
   return out;
 }
@@ -7806,6 +7823,13 @@ const STYLES_F = `
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 24px rgba(0, 0, 0, .28); }
 .floors.nav.h .fknob { top: 8px; bottom: 8px; left: 0; right: auto; }
 .floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
+/* the subtitle under a miniature (floor_labels), as wide as it, in up to two lines */
+.floors.nav .fcol { display: flex; flex-direction: column; align-items: center; gap: max(4px, calc(var(--fs) * .3)); flex: none; width: var(--mw); }
+.floors.nav .fcol small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: calc(var(--mw) + 12px); margin: 0 -6px;
+  font-size: max(11px, calc(var(--fs) * .56)); font-weight: 600; line-height: 1.25; letter-spacing: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.floors.nav.sub button { padding: 8px; }
+.floors.nav.sub.h button { padding: 6px; }
+.floors.nav.sub .fcol small { font-size: max(12px, calc(var(--fs) * .62)); }
 .fmini { display: block; flex: none; width: var(--mw); height: var(--mh); overflow: visible; opacity: .7; transition: opacity .35s ease; }
 .floors.nav button.act .fmini, .floors.nav button:hover .fmini { opacity: 1; }
 .fmini .mb { fill: rgba(22, 22, 28, .55); }
@@ -7843,14 +7867,19 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
   _floorNavHtml() {
-    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor];
+    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor], mode = floorLabels(this._config);
     const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
     // drawn when its size is known (_drawMinis): rooms with the plan's gaps and rounded corners, lamps with its glow
     const mini = (f) => `<svg class="fmini" data-f="${f.i}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>`;
     this._miniPx = null;
-    return `<div class="floors nav${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+    return `<div class="floors nav${h ? ' h' : ''}${mode === 'subtitle' ? ' sub' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
-      ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${mini(f)}<b>${esc(f.short)}</b></button>`).join('')}</div>`;
+      ${F.map((f) => {
+        // the subtitle under the miniature, the short label beside it (floor_labels)
+        const sub = mode === 'short' ? '' : mode === 'subtitle' ? f.sub || f.name : f.sub;
+        const fig = sub ? `<span class="fcol">${mini(f)}<small>${esc(sub)}</small></span>` : mini(f);
+        return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.sub ? `${f.name} – ${f.sub}` : f.name)}">${fig}${mode === 'subtitle' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
+      }).join('')}</div>`;
   },
   /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
   _sizeNav(maxW, maxH) {
@@ -7963,9 +7992,11 @@ Object.assign(GlassFloorplanCard.prototype, {
       ev.preventDefault();
       this._setFloor(clamp(to, 0, n - 1));
     });
+    // the floor's name as a tooltip, where the button does not show it already
+    const shown = (b) => [...b.querySelectorAll('b, small')].map((x) => x.textContent);
     for (const b of btns) {
       const f = this._M.floors[+b.dataset.floor];
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && f.name !== f.short) this._showTip(b, f.name, null, !h); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this._m && !drag && !shown(b).includes(f.name)) this._showTip(b, f.name, null, !h); });
       b.addEventListener('pointerleave', () => this._hideTip());
     }
     // switched floors: the knob comes from the floor shown before
@@ -7999,6 +8030,149 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._floor = f.id;
     this._save();
     this._rebuild();
+  },
+});
+
+/* ================================================================== A room's view in a pop-up
+ * A tap on the free space of a room with a link to a dashboard view (`link: /lovelace/kitchen`) opens that view in the
+ * card's pop-up – Home Assistant's own cards, laid out like the view (sections, masonry or panel), in up to 90 % of the
+ * screen. It takes the place of a pop-up that is open. A web address, a view the card cannot read (a dashboard made by a
+ * strategy, one that is gone) or `room_tap: room` keep the old ways: the room's own pop-up, or going to the view. */
+
+/* `/lovelace/kitchen` → { dash: null, view: 'kitchen' }, `/dashboard-rooms/2` → { dash: 'dashboard-rooms', view: '2' };
+ * a web address → null */
+function viewLink(link) {
+  if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link)) return null;
+  const parts = String(link).split(/[?#]/)[0].split('/').filter(Boolean);
+  if (!parts.length) return null;
+  return { dash: parts[0] === 'lovelace' ? null : parts[0], view: parts[1] ?? '0', path: `/${parts.join('/')}` };
+}
+const viewTapOn = (cfg) => cfg?.room_tap !== 'room';
+
+Object.assign(STR.en, { openView: 'Open the whole view', viewLoading: 'Loading the view …', viewEmpty: 'This view has no cards yet.' });
+Object.assign(STR.de, { openView: 'Ganze Ansicht öffnen', viewLoading: 'Ansicht wird geladen …', viewEmpty: 'Diese Ansicht hat noch keine Karten.' });
+
+const STYLES_V = `
+/* the view pop-up: as large as the view needs, at most 90 % of the screen; Home Assistant's cards at their own size */
+.pop.viewp { width: var(--vw, 90%); max-width: 90%; padding: 22px 24px 24px; }
+.pop.viewp > .pz { zoom: 1; }
+.pop.viewp .ph { margin-bottom: 18px; }
+.pop.viewp .ph .acts { display: flex; gap: 8px; flex: none; }
+.vwrap { --vgap: 8px; }
+.vwrap.sections { display: grid; gap: 24px 16px; grid-template-columns: repeat(var(--vcols, 1), minmax(0, 1fr)); align-items: start; }
+.vsec { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--vgap); align-content: start; }
+.vsec > * { grid-column: span var(--c, 12); min-width: 0; }
+.vsec > .rows { height: var(--h); }
+.vsec > .rows > * { height: 100%; }
+.vwrap.masonry { column-width: 320px; column-gap: 12px; }
+.vwrap.masonry > * { display: block; break-inside: avoid; margin-bottom: 12px; }
+.vwrap.panel { height: var(--ph, 70vh); }
+.vwrap.panel > * { height: 100%; }
+.vnote { padding: 30px 0 10px; text-align: center; color: var(--t2); font-size: 14.5px; font-weight: 500; }
+.sheet .pop.viewp { width: auto; max-width: none; padding: 26px 14px 18px; }
+.sheet .vwrap.sections { grid-template-columns: minmax(0, 1fr); }
+`;
+
+Object.assign(GlassFloorplanCard.prototype, {
+  /* a dashboard's configuration, read once a minute at most */
+  _dashCfg(dash) {
+    const now = Date.now(), C = (this._dashC ||= {}), key = dash || '';
+    if (C[key] && now - C[key].at < 60e3) return C[key].p;
+    const p = Promise.resolve(this._hass?.callWS?.(dash ? { type: 'lovelace/config', url_path: dash } : { type: 'lovelace/config' }));
+    C[key] = { at: now, p };
+    p.catch(() => { delete C[key]; });
+    return p;
+  },
+
+  /* a tap on a room's free space: its view in the pop-up (in place of one that is open); the view could not be read:
+   * there, the way the three dots go */
+  async _openView(link, k) {
+    const V = viewLink(link), r = this._M.byRoom[k];
+    if (!V) { this._openLink(link); return; }
+    const token = (this._viewTok = {});
+    let cfg = null;
+    try { cfg = await this._dashCfg(V.dash); } catch (e) { /* no config: go there */ }
+    if (this._viewTok !== token || !this.isConnected) return;
+    const views = Array.isArray(cfg?.views) ? cfg.views : [];
+    const view = views.find((v) => v?.path === V.view) || (/^\d+$/.test(V.view) ? views[+V.view] : null);
+    if (!view || view.strategy || !window.loadCardHelpers) { this._openLink(link); return; }
+    let helpers;
+    try { helpers = await window.loadCardHelpers(); } catch (e) { this._openLink(link); return; }
+    if (this._viewTok !== token) return;
+    const body = this._viewBody(view, helpers);
+    this._pop.style.setProperty('--vw', `${body.w}px`);
+    this._showPop(() => {
+      const v = mk('div', 'pv');
+      const head = this._head(view.title || r?.name || V.path, view.title && r?.name && r.name !== view.title ? r.name : '');
+      // next to ×: go to the whole view
+      const go = mk('button', 'x', icon('arrowR'));
+      go.setAttribute('aria-label', t('openView'));
+      go.title = t('openView');
+      go.addEventListener('click', () => this._openLink(link));
+      const x = head.querySelector('.x'), acts = mk('div', 'acts');
+      x.replaceWith(acts);
+      acts.append(go, x);
+      v.append(head, body.el);
+      return v;
+    }, { from: this._roomEls[k], cls: 'viewp', label: view.title || r?.name || '', kind: `view:${V.path}` });
+    // a card of the view that goes somewhere else takes the pop-up away
+    if (!this._onLoc) this._onLoc = () => { if (this._popOpen && this._popKind.startsWith('view:')) { const r0 = this._reduced; this._reduced = true; this._closePop(); this._reduced = r0; } };
+    window.removeEventListener('location-changed', this._onLoc);
+    window.addEventListener('location-changed', this._onLoc);
+  },
+
+  /* the view's cards, laid out like Home Assistant does: sections side by side (12 columns each), masonry columns, a
+   * panel's one card. w: the width it would like (the pop-up takes at most 90 % of the screen) */
+  _viewBody(view, helpers) {
+    const type = view.type || 'masonry', el = mk('div', `vwrap ${type === 'sections' || type === 'panel' ? type : 'masonry'}`);
+    const cards = [];
+    const make = (cfg, box) => {
+      const put = () => {
+        let c;
+        try { c = helpers.createCardElement(cfg); } catch (e) { return; }
+        c.hass = this._hass;
+        c.addEventListener('ll-rebuild', (ev) => { ev.stopPropagation(); this._viewCards = (this._viewCards || []).filter((x) => x !== c); c.remove(); put(); }, { once: true });
+        box.replaceChildren(c);
+        (this._viewCards ||= []).push(c);
+      };
+      put();
+    };
+    this._viewCards = [];
+    let w = 560;
+    if (type === 'sections') {
+      const secs = (view.sections || []).filter((s) => s && Array.isArray(s.cards));
+      const span = secs.reduce((n, s) => n + clamp(+s.column_span || 1, 1, 4), 0);
+      const cols = clamp(Math.min(span, +view.max_columns || 4), 1, 4);
+      el.style.setProperty('--vcols', cols);
+      for (const s of secs) {
+        const sec = mk('div', 'vsec');
+        sec.style.gridColumn = `span ${Math.min(cols, clamp(+s.column_span || 1, 1, 4))}`;
+        for (const cfg of s.cards) {
+          if (!cfg || typeof cfg !== 'object') continue;
+          const box = mk('div'), go = cfg.grid_options || {}, lo = cfg.layout_options || {};
+          const cw = go.columns ?? (lo.grid_columns != null ? (lo.grid_columns === 'full' ? 'full' : lo.grid_columns * 3) : null);
+          const rows = go.rows ?? lo.grid_rows;
+          box.style.setProperty('--c', cw === 'full' || cw == null ? (cfg.type === 'tile' || /entity$|button$/.test(cfg.type) ? 6 : 12) : clamp(+cw || 12, 1, 12));
+          if (typeof rows === 'number') { box.classList.add('rows'); box.style.setProperty('--h', `${rows * 56 + (rows - 1) * 8}px`); }
+          sec.append(box);
+          cards.push([cfg, box]);
+        }
+        el.append(sec);
+      }
+      w = cols * 480 + (cols - 1) * 16 + 48;
+    } else if (type === 'panel') {
+      const cfg = (view.cards || [])[0];
+      if (cfg) { const box = mk('div'); el.append(box); cards.push([cfg, box]); }
+      w = 100000;
+    } else {
+      const list = (view.cards || []).filter((c) => c && typeof c === 'object');
+      for (const cfg of list) { const box = mk('div'); el.append(box); cards.push([cfg, box]); }
+      const cols = clamp(Math.min(list.length, +view.max_columns || 4), 1, 4);
+      w = cols * 360 + (cols - 1) * 12 + 48;
+    }
+    if (!cards.length) el.replaceChildren(mk('div', 'vnote', esc(t('viewEmpty'))));
+    for (const [cfg, box] of cards) make(cfg, box);
+    return { el, w };
   },
 });
 
@@ -11350,6 +11524,8 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['dark', t('ed_bg_dark')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', { off: false, glass: 'glass', dark: 'dark' }[v] ?? 'card', 'card')))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
+    I.append(this._fieldEl(t('ed_roomTap'), this._segEl([['view', t('ed_rt_view')], ['room', t('ed_rt_room')]], c.room_tap === 'room' ? 'room' : 'view', (v) => this._change(() => set('room_tap', v, 'view')))));
+    I.append(this._el(`<p class="small">${esc(t('ed_roomTap_help'))}</p>`));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
     I.append(this._el(`<p class="small">${esc(t('ed_modes_help'))}</p>`));
   },
@@ -11603,6 +11779,8 @@ Object.assign(STR.en, {
   ed_summary: (r, d) => `${r} ${pl(r, 'room', 'rooms')} · ${d} ${pl(d, 'device', 'devices')}`,
   ed_tool_sketch: 'Template', ed_tool_rooms: 'Rooms', ed_tool_furniture: 'Furniture', ed_tool_openings: 'Windows & doors', ed_tool_devices: 'Devices', ed_tool_layers: 'Layers', ed_tool_tiles: 'Tiles', ed_tool_settings: 'Settings',
   ed_room: 'Room', ed_open_window: 'Window', ed_open_door: 'Passage', ed_open_entrance: 'Front door',
+  ed_roomTap: 'Tap on a linked room', ed_rt_view: 'Its view as a pop-up', ed_rt_room: 'The room pop-up',
+  ed_roomTap_help: 'A room linked to a dashboard view opens that view in a pop-up when you tap its free space (up to 90 % of the screen). The three dots still go to the view.',
   ed_tile_card: 'Layer card', ed_tile_weather: 'Weather', ed_tile_indoor: 'Inside', ed_tile_door: 'Front door', ed_tile_bar: 'Layer bar',
   ed_hint_measure1: 'Click the start of a wall whose length you know', ed_hint_measure2: 'Now click the end of that wall', ed_hint_measure3: 'Enter the real length on the right',
   ed_hint_rooms: 'Drag to draw a room (also across others) · tap a room, then drag it to move · edges snap to each other', ed_hint_roomsMove: 'Drag a room to move it · drag on free space for a new room · tap a room to change its corners and settings', ed_hint_rooms0: 'Drag a rectangle to draw your first room – or start from your Home Assistant areas', ed_hint_corners: 'Drag a corner or a wall · double-click a wall: new corner · double-click a corner: remove it',
@@ -11625,7 +11803,7 @@ Object.assign(STR.en, {
   ed_cornersHelp: (n) => `${n} corners · drag a corner or a wall to change the shape · double-click a wall for a new corner, then drag one half · double-click a corner (or select it and press Delete) to remove it`,
   ed_wallHandle: 'Drag: move the wall · double-click: new corner here', ed_cornerHandle: 'Drag: move the corner · double-click: remove it',
   ed_wallShort: 'This wall is too short for another corner', ed_cornerKeep: 'This corner cannot go – a room needs at least four corners and walls that do not cross',
-  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'Pick one of your dashboard views or enter an address of your own (a dashboard path like /lovelace/kitchen or a web address). Three dots in the room’s top right corner open it; no link: no dots.',
+  ed_roomLink: 'Link to the room’s view', ed_roomLinkHelp: 'Pick one of your dashboard views or enter an address of your own (a dashboard path like /lovelace/kitchen or a web address). A tap on the room opens a dashboard view in a pop-up, the three dots in its top right corner go there; no link: no dots.',
   ed_roomLinkHelp0: 'A dashboard path (/lovelace/kitchen) or a web address. Three dots in the room’s top right corner open it; empty: no dots.', ed_noLink: 'No link', ed_ownLink: 'Own address …', ed_overview: 'Overview',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
@@ -11686,6 +11864,8 @@ Object.assign(STR.de, {
   ed_summary: (r, d) => `${r} ${pl(r, 'Raum', 'Räume')} · ${d} ${pl(d, 'Gerät', 'Geräte')}`,
   ed_tool_sketch: 'Vorlage', ed_tool_rooms: 'Räume', ed_tool_furniture: 'Möbel', ed_tool_openings: 'Fenster & Türen', ed_tool_devices: 'Geräte', ed_tool_layers: 'Ebenen', ed_tool_tiles: 'Kacheln', ed_tool_settings: 'Optionen',
   ed_room: 'Raum', ed_open_window: 'Fenster', ed_open_door: 'Durchgang', ed_open_entrance: 'Haustür',
+  ed_roomTap: 'Tippen auf einen verlinkten Raum', ed_rt_view: 'Seine Ansicht als Pop-up', ed_rt_room: 'Das Raum-Pop-up',
+  ed_roomTap_help: 'Ein Raum mit Link zu einer Dashboard-Ansicht öffnet diese als Pop-up, wenn du auf seine freie Fläche tippst (bis zu 90 % des Bildschirms). Die drei Punkte führen weiter zur Ansicht.',
   ed_tile_card: 'Ebenen-Karte', ed_tile_weather: 'Wetter', ed_tile_indoor: 'Innen', ed_tile_door: 'Haustür', ed_tile_bar: 'Ebenen-Leiste',
   ed_hint_measure1: 'Klicke auf den Anfang einer Wand, deren Länge du kennst', ed_hint_measure2: 'Jetzt auf das Ende dieser Wand klicken', ed_hint_measure3: 'Rechts die echte Länge eingeben',
   ed_hint_rooms: 'Ziehen = neuer Raum (auch über anderen) · Raum antippen, dann ziehen = verschieben · Kanten rasten ein', ed_hint_roomsMove: 'Raum ziehen = verschieben · auf freier Fläche ziehen = neuer Raum · antippen = Ecken und Einstellungen', ed_hint_rooms0: 'Ziehe ein Rechteck für deinen ersten Raum – oder starte mit deinen Home-Assistant-Bereichen', ed_hint_corners: 'Ecke oder Wand ziehen · Doppelklick auf Wand: neue Ecke · Doppelklick auf Ecke: entfernen',
@@ -11708,7 +11888,7 @@ Object.assign(STR.de, {
   ed_cornersHelp: (n) => `${n} Ecken · Ecke oder Wand ziehen = Form ändern · Doppelklick auf eine Wand = neue Ecke, dann eine Hälfte ziehen · Doppelklick auf eine Ecke (oder auswählen und Entf) = Ecke entfernen`,
   ed_wallHandle: 'Ziehen: Wand verschieben · Doppelklick: neue Ecke hier', ed_cornerHandle: 'Ziehen: Ecke verschieben · Doppelklick: Ecke entfernen',
   ed_wallShort: 'Diese Wand ist zu kurz für eine weitere Ecke', ed_cornerKeep: 'Diese Ecke kann nicht weg – ein Raum braucht mindestens vier Ecken und Wände, die sich nicht kreuzen',
-  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Wähle eine Ansicht deiner Dashboards oder gib eine eigene Adresse ein (ein Dashboard-Pfad wie /lovelace/kueche oder eine Webadresse). Drei Punkte oben rechts im Raum öffnen sie; ohne Link: keine Punkte.',
+  ed_roomLink: 'Link zur Raumansicht', ed_roomLinkHelp: 'Wähle eine Ansicht deiner Dashboards oder gib eine eigene Adresse ein (ein Dashboard-Pfad wie /lovelace/kueche oder eine Webadresse). Ein Tipp auf den Raum öffnet eine Dashboard-Ansicht als Pop-up, die drei Punkte oben rechts führen hin; ohne Link: keine Punkte.',
   ed_roomLinkHelp0: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Drei Punkte oben rechts im Raum öffnen ihn; leer: keine Punkte.', ed_noLink: 'Kein Link', ed_ownLink: 'Eigene Adresse …', ed_overview: 'Übersicht',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
@@ -12867,6 +13047,8 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
+  ed_floorSub: 'Subtitle under the miniature (optional)', ed_floorLabels: 'Labels on the floor slider',
+  ed_fl_both: 'Label and subtitle', ed_fl_subtitle: 'Only the subtitle', ed_fl_short: 'Only the label',
   ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
@@ -12877,6 +13059,8 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
+  ed_floorSub: 'Untertitel unter der Miniatur (optional)', ed_floorLabels: 'Beschriftung im Etagenregler',
+  ed_fl_both: 'Kürzel und Untertitel', ed_fl_subtitle: 'Nur der Untertitel', ed_fl_short: 'Nur das Kürzel',
   ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
@@ -12897,6 +13081,8 @@ const EDITOR_FLOOR_STYLES = `
 .efrow .einp { min-width: 0; }
 .efrow .einp.nm { flex: 1; }
 .efrow .einp.sh { flex: none; width: 54px; text-align: center; }
+.efrow { flex-wrap: wrap; }
+.efrow .einp.sub { flex: 1 0 100%; }
 .efrow .ebtn.icon { flex: none; width: 32px; height: 32px; }
 .efirst { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 8px; font-size: 12px; color: var(--t3); }
 @media (max-width: 699px), (max-height: 499px) { .efloors { left: 10px; top: 10px; } }
@@ -13031,12 +13217,21 @@ Object.assign(GfcEditor.prototype, {
         Object.assign(this._btn(icon('up'), 'icon', () => this._moveFloor(i, 1)), { title: t('ed_floorUp'), disabled: i === F.length - 1 }),
         Object.assign(this._btn(icon('down'), 'icon', () => this._moveFloor(i, -1)), { title: t('ed_floorDown'), disabled: i === 0 }),
         Object.assign(this._btn(icon('trash'), 'icon', () => this._delFloor(i)), { title: t('ed_floorDel') }));
+      // a longer subtitle, under the floor's miniature on the card
+      const sub = this._inp(f.subtitle ?? '', (v) => { if (v.trim()) f.subtitle = v.trim(); else delete f.subtitle; }, { placeholder: t('ed_floorSub') });
+      sub.classList.add('sub');
+      sub.title = t('ed_floorSub');
+      row.append(sub);
       row.addEventListener('click', (e) => { if (e.target === row) this._goFloor(i); });
       I.append(row);
     }
     const first = F.findIndex((f) => f.default);
     I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
+    })));
+    // what the miniatures on the card show: the label and the subtitle, only the subtitle, only the label
+    I.append(this._fieldEl(t('ed_floorLabels'), this._drop(FLOOR_LABELS.map((k) => [k, t(`ed_fl_${k}`)]), floorLabels(c), (v) => {
+      if (v && v !== 'both') c.floor_labels = v; else delete c.floor_labels;
     })));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
     I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {

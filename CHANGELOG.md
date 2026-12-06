@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+Everything from v0.13.1 keeps working – nothing to change in your configuration. One default is new: a tap on a room linked to a dashboard view opens that view (`room_tap: room` keeps the room's own pop-up).
+
+**New**
+- **Floor subtitles**: every floor can have a longer `subtitle`, shown under its miniature on the floor slider. `floor_labels: subtitle` shows only the subtitle (no short label), `short` only the label. In the editor: *Settings → Floors*
+- **A room's view in a pop-up**: a tap on the free space of a room with a `link` to a dashboard view opens that view's cards in the card's pop-up – sections, masonry or panel, at most 90 % of the screen – in place of a pop-up that is open. The arrow in its header goes to the whole view; the three dots still go there directly. A web address, or a view made by a strategy, opens as before. In the editor: *Settings → Tap on a linked room*
+
 ## 0.13.1
 
 Visual polish – nothing to change in your configuration.

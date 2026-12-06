@@ -298,9 +298,25 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
       // dashboards and their views (the editor offers them as a room's link)
       if (msg.type === 'lovelace/dashboards/list') return Promise.resolve([{ url_path: 'dashboard-rooms', title: N('Rooms', 'Räume'), mode: 'storage' }, { url_path: 'dashboard-energy', title: N('Energy', 'Energie'), mode: 'storage' }]);
       if (msg.type === 'lovelace/config') {
-        const v = (path, en, de) => ({ path, title: N(en, de) });
+        const v = (path, en, de, more) => ({ path, title: N(en, de), ...more });
+        // a few views with cards (a tap on a linked room opens them in the card's pop-up; demo/cards.js draws them)
+        const tile = (entity, cols) => ({ type: 'tile', entity, ...(cols ? { grid_options: { columns: cols } } : {}) });
+        const head = (en, de) => ({ type: 'heading', heading: N(en, de) });
+        const sec = (...cards) => ({ type: 'grid', cards });
         const views = {
-          undefined: [v('home', 'Home', 'Zuhause'), v('kitchen', 'Kitchen', 'Küche'), v('living-room', 'Living room', 'Wohnzimmer'), v('office', 'Office', 'Büro'), v('guest-room', 'Guest room', 'Gästezimmer'), v('workshop', 'Workshop', 'Werkstatt'), v('studio', 'Studio', 'Atelier')],
+          undefined: [v('home', 'Home', 'Zuhause'),
+            v('kitchen', 'Kitchen', 'Küche', { type: 'sections', sections: [
+              sec(head('Lights', 'Licht'), tile('light.kitchen_ceiling'), tile('light.kitchen_counter'), tile('light.dining_pendant'), tile('switch.coffee_machine')),
+              sec(head('Climate', 'Klima'), tile('sensor.kitchen_temperature'), tile('sensor.kitchen_humidity'), tile('cover.kitchen', 12),
+                { type: 'markdown', content: N('Dishwasher done at **14:20** · fridge door closed.', 'Spülmaschine fertig um **14:20** · Kühlschrank zu.') })] }),
+            v('living-room', 'Living room', 'Wohnzimmer', { cards: [
+              { type: 'entities', title: N('Lights', 'Licht'), entities: ['light.living_room_ceiling', 'light.living_room_floor_lamp', 'light.living_room_tv_strip'] },
+              { type: 'entities', title: N('Blinds', 'Rollos'), entities: ['cover.living_room_left', 'cover.living_room_right'] },
+              { type: 'thermostat', entity: 'climate.living_room' }, { type: 'media-control', entity: 'media_player.living_room_tv' }] }),
+            v('office', 'Office', 'Büro', { type: 'sections', sections: [
+              sec(head('Office', 'Büro'), tile('light.office_ceiling'), tile('light.office_desk'), tile('climate.office'), tile('cover.office'))] }),
+            v('guest-room', 'Guest room', 'Gästezimmer'), v('workshop', 'Workshop', 'Werkstatt'),
+            v('studio', 'Studio', 'Atelier', { type: 'sections', sections: [sec(head('Studio', 'Atelier'), tile('light.studio_lamp', 12))] })],
           'dashboard-rooms': [v('bedroom', 'Bedroom', 'Schlafzimmer'), v('bath', 'Bath', 'Bad'), v('hall', 'Hall', 'Flur'), v('kids', 'Kids room', 'Kinderzimmer')],
           'dashboard-energy': [v('today', 'Today', 'Heute'), v('history', 'History', 'Verlauf')],
         }[msg.url_path];
