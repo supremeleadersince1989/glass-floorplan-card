@@ -120,7 +120,7 @@ class GfcCardEditor extends HTMLElement {
     if (B) {
       const pad = 20, vb = `${B[0] - pad} ${B[1] - pad} ${B[2] - B[0] + 2 * pad} ${B[3] - B[1] + 2 * pad}`;
       const g = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935 * 6.5;
-      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map(({ r, P }) => { return `<path d="M${insetPoly(P, g).map((p) => p.join(' ')).join('L')}Z" stroke-linejoin="round" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
+      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map(({ r, P }) => { return `<path d="M${insetPoly(P, g).map((p) => p.join(' ')).join('L')}Z" stroke-linejoin="round" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}"${f.angle ? ` transform="rotate(${f.angle} ${center(f.r).join(' ')})"` : ''} class="fu"/>`).join('')}`; }).join('')}
         ${(c.entities || []).filter((e) => Array.isArray(e.at)).map((e) => `<circle cx="${e.at[0]}" cy="${e.at[1]}" r="${g * 2.6}" class="mk ${domainOf(e.entity)}"/>`).join('')}</svg>`;
     }
     const nDev = (c.entities || []).filter((e) => e.at).length;
@@ -173,7 +173,7 @@ Object.assign(STR.en, {
   ed_hint_measure1: 'Click the start of a wall whose length you know', ed_hint_measure2: 'Now click the end of that wall', ed_hint_measure3: 'Enter the real length on the right',
   ed_hint_rooms: 'Drag to draw a room (also across others) · tap a room, then drag it to move · edges snap to each other', ed_hint_roomsMove: 'Drag a room to move it · drag on free space for a new room · tap a room to change its corners and settings', ed_hint_rooms0: 'Drag a rectangle to draw your first room – or start from your Home Assistant areas', ed_hint_corners: 'Drag a corner or a wall · double-click a wall: new corner · double-click a corner: remove it',
   ed_hint_open_window: 'Click on an outer wall to add a window', ed_hint_open_door: 'Click on a wall between two rooms to add a passage', ed_hint_open_entrance: 'Click on the wall with your front door',
-  ed_hint_furniture: 'Drag furniture from the right into a room · R rotates · ⌫ deletes', ed_hint_devices: 'Drag to move · tap for settings · more in the list on the right',
+  ed_hint_furniture: 'Drag furniture from the right into a room · R turns by 45° (⇧R back) · ⌫ deletes', ed_hint_devices: 'Drag to move · tap for settings · more in the list on the right',
   ed_hint_tiles: 'Drag the tiles where you like them', ed_hint_sketch: 'Drag the picture to move it, the corners to scale it',
   ed_needRoom: 'Draw a room first', ed_placed: (n) => `${n} ${pl(n, 'device', 'devices')} placed`, ed_ulNotStored: 'The picture is too large to keep in this browser',
   ed_ulLoaded: 'Template loaded – now set its size and trace the rooms', ed_measured: 'Scale set', ed_prev_laptop: 'Laptop', ed_prev_phone: 'Phone',
@@ -195,7 +195,7 @@ Object.assign(STR.en, {
   ed_roomLinkHelp0: 'A dashboard path (/lovelace/kitchen) or a web address. A tap on the room opens it (a dashboard view in a pop-up); empty: the room does nothing on a tap.', ed_noLink: 'No link', ed_ownLink: 'Own address …', ed_overview: 'Overview',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
-  ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
+  ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R turns it by 45°.',
   ed_kind: 'Kind', ed_widthCm: 'Width (cm)', ed_depthCm: 'Depth (cm)', ed_rotate: 'Rotate', ed_moreFurniture: 'Add more',
   ed_open_lead_window: 'Hover over an outer wall and click – the window snaps onto the wall. Windows let daylight in, show your covers and – with a contact – whether they are open.',
   ed_open_lead_door: 'Click on the wall between two rooms. Passages are drawn as glass bridges and show the vacuum its way.',
@@ -256,7 +256,7 @@ Object.assign(STR.de, {
   ed_hint_measure1: 'Klicke auf den Anfang einer Wand, deren Länge du kennst', ed_hint_measure2: 'Jetzt auf das Ende dieser Wand klicken', ed_hint_measure3: 'Rechts die echte Länge eingeben',
   ed_hint_rooms: 'Ziehen = neuer Raum (auch über anderen) · Raum antippen, dann ziehen = verschieben · Kanten rasten ein', ed_hint_roomsMove: 'Raum ziehen = verschieben · auf freier Fläche ziehen = neuer Raum · antippen = Ecken und Einstellungen', ed_hint_rooms0: 'Ziehe ein Rechteck für deinen ersten Raum – oder starte mit deinen Home-Assistant-Bereichen', ed_hint_corners: 'Ecke oder Wand ziehen · Doppelklick auf Wand: neue Ecke · Doppelklick auf Ecke: entfernen',
   ed_hint_open_window: 'Klicke auf eine Außenwand, um ein Fenster zu setzen', ed_hint_open_door: 'Klicke auf die Wand zwischen zwei Räumen für einen Durchgang', ed_hint_open_entrance: 'Klicke auf die Wand mit deiner Haustür',
-  ed_hint_furniture: 'Möbel von rechts in einen Raum ziehen · R dreht · ⌫ löscht', ed_hint_devices: 'Ziehen = verschieben · antippen = Einstellungen · weitere in der Liste rechts',
+  ed_hint_furniture: 'Möbel von rechts in einen Raum ziehen · R dreht um 45° (⇧R zurück) · ⌫ löscht', ed_hint_devices: 'Ziehen = verschieben · antippen = Einstellungen · weitere in der Liste rechts',
   ed_hint_tiles: 'Kacheln an die gewünschte Stelle ziehen', ed_hint_sketch: 'Bild ziehen zum Verschieben, Ecken ziehen zum Skalieren',
   ed_needRoom: 'Zeichne zuerst einen Raum', ed_placed: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} platziert`, ed_ulNotStored: 'Das Bild ist zu groß, um es in diesem Browser zu behalten',
   ed_ulLoaded: 'Vorlage geladen – jetzt Maßstab setzen und Räume nachzeichnen', ed_measured: 'Maßstab gesetzt', ed_prev_laptop: 'Laptop', ed_prev_phone: 'Handy',
@@ -278,7 +278,7 @@ Object.assign(STR.de, {
   ed_roomLinkHelp0: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Ein Tipp auf den Raum öffnet ihn (eine Dashboard-Ansicht als Pop-up); leer: der Raum reagiert nicht auf Tippen.', ed_noLink: 'Kein Link', ed_ownLink: 'Eigene Adresse …', ed_overview: 'Übersicht',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
-  ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',
+  ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht um 45°.',
   ed_kind: 'Art', ed_widthCm: 'Breite (cm)', ed_depthCm: 'Tiefe (cm)', ed_rotate: 'Drehen', ed_moreFurniture: 'Weitere hinzufügen',
   ed_open_lead_window: 'Mit der Maus über eine Außenwand fahren und klicken – das Fenster rastet auf der Wand ein. Fenster lassen Tageslicht herein, zeigen die Rollläden und – mit Kontakt – ob sie offen sind.',
   ed_open_lead_door: 'Auf die Wand zwischen zwei Räumen klicken. Durchgänge erscheinen als Glasbrücken und zeigen dem Saugroboter den Weg.',

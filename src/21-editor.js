@@ -705,7 +705,7 @@ class GfcEditor extends HTMLElement {
       const Fu = normFurn(f);
       if (!Fu) return;
       const on = sel?.t === 'furn' && sel.r === ri && sel.i === fi;
-      html += `<div class="efu${Fu.circle ? ' c' : ''}${on ? ' sel' : ''}" data-k="furn" data-r="${ri}" data-i="${fi}" style="${this._boxPx(Fu.r)};--fr:${(Fu.rad * z * 1.3).toFixed(1)}"></div>`;
+      html += `<div class="efu${Fu.circle ? ' c' : ''}${on ? ' sel' : ''}" data-k="furn" data-r="${ri}" data-i="${fi}" style="${this._boxPx(Fu.r)};--fr:${(Fu.rad * z * 1.3).toFixed(1)}${Fu.angle ? `;transform:rotate(${Fu.angle}deg)` : ''}"></div>`;
     }));
     // windows, passages, front door – own class names: the card's styles are loaded here too, and its .win / .pas
     // (translate by half the size, glow, no pointer events) would shift upright handles by half their length
@@ -768,14 +768,16 @@ class GfcEditor extends HTMLElement {
       const cur = Math.abs(dx) < 2 ? 'ns' : Math.abs(dy) < 2 ? 'ew' : dx * dy > 0 ? 'nwse' : 'nesw';
       return `<i class="ehd ${cur}" data-k="hd" data-h="${name}"${extra} style="left:${x}px;top:${y}px"></i>`;
     };
-    const rectHandles = (R, list = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'], raw) => {
+    // (a turned piece of furniture: the frame and its handles turn with it)
+    const rectHandles = (R, list = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'], raw, ang = 0) => {
       const q = this._rectS(R, raw), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2, mx = (R[0] + R[2]) / 2, my = (R[1] + R[3]) / 2;
       const Pp = { n: [mx, R[1]], s: [mx, R[3]], e: [R[2], my], w: [R[0], my], nw: [R[0], R[1]], ne: [R[2], R[1]], sw: [R[0], R[3]], se: [R[2], R[3]] };
-      return `<i class="esel" style="${this._boxPx(R, raw)}"></i>${list.map((k) => hd(Pp[k], k, cx, cy, '', raw)).join('')}`;
+      const T = (pt) => (ang ? turnPt(pt, [mx, my], ang) : pt);
+      return `<i class="esel" style="${this._boxPx(R, raw)}${ang ? `;transform:rotate(${ang}deg)` : ''}"></i>${list.map((k) => hd(T(Pp[k]), k, cx, cy, '', raw)).join('')}`;
     };
     if (so && !sel.quiet) {
       if (sel.t === 'room') html += sel.fresh ? this._selShape(so, ';opacity:.55') : this._selShape(so) + this._cornerHandles(so, sel);
-      else if (sel.t === 'furn') html += rectHandles(normFurn(so).r);
+      else if (sel.t === 'furn') { const F = normFurn(so); html += rectHandles(F.r, undefined, undefined, F.angle); }
       // a tile in the plan can be resized; the layer bar has its own size, outside the plan only the place counts
       else if (sel.t === 'wid') { const q = this._widBox(sel.k); html += sel.k !== 'bar' && card?._M?.widgets[sel.k] ? rectHandles(so, undefined, true) : q ? `<i class="esel" style="${pxBox(q)}"></i>` : ''; }
       else if (sel.t === 'ul') html += rectHandles(so.rect, ['nw', 'ne', 'sw', 'se']);
@@ -783,7 +785,7 @@ class GfcEditor extends HTMLElement {
         const s = normSeg(so), q = this._rectS(s), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
         html += hd([s[0], s[1]], segH(s) ? 'w' : 'n', cx, cy, ' data-end="0"') + hd([s[2], s[3]], segH(s) ? 'e' : 's', cx, cy, ' data-end="1"');
       }
-    } else if (so && sel.quiet && sel.t === 'furn') html += `<i class="esel" style="${this._boxPx(normFurn(so).r)}"></i>`;
+    } else if (so && sel.quiet && sel.t === 'furn') { const F = normFurn(so); html += `<i class="esel" style="${this._boxPx(F.r)}${F.angle ? `;transform:rotate(${F.angle}deg)` : ''}"></i>`; }
     else if (so && sel.quiet && sel.t === 'room') html += this._selShape(so, ';opacity:.55');
     if (sel?.t === 'room' && so && !sel.fresh && roomBox(so)) {
       // its size – while a wall or a corner is dragged: the length of the walls that change
@@ -795,9 +797,9 @@ class GfcEditor extends HTMLElement {
       }
     }
     if (sel?.t === 'furn' && so) {
-      const q = this._rectS(normFurn(so).r), R = normFurn(so).r, below = q[1] < 56;
+      const F = normFurn(so), q = this._rectS(furnBox(F)), R = F.r, below = q[1] < 56;
       html += `<div class="efloat" style="left:${(q[0] + q[2]) / 2}px;top:${below ? q[3] + 14 : q[1] - 14}px;transform:translate(-50%, ${below ? '0' : '-100%'})">
-        <span>${esc(t(`furn_${normFurn(so).kind}`))} · ${r0(R[2] - R[0])} × ${r0(R[3] - R[1])}</span>
+        <span>${esc(t(`furn_${F.kind}`))} · ${r0(R[2] - R[0])} × ${r0(R[3] - R[1])}${F.angle ? ` · ${F.angle}°` : ''}</span>
         <button data-act="rot" title="${esc(t('ed_rotate'))} (R)">${icon('rotate')}</button><button data-act="dup" title="${esc(t('ed_duplicate'))}">${icon('copy')}</button><button data-act="del" data-del="sel" title="${esc(t('ed_delete'))}">${icon('trash')}</button></div>`;
     }
     if (this._drawRect) {
@@ -1130,6 +1132,7 @@ class GfcEditor extends HTMLElement {
       this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] };
       return;
     }
+    if (s.t === 'furn' && normFurn(d.orig).angle) { this._resizeTurned(d, p); return; }
     const orig = s.t === 'furn' ? normFurn(d.orig).r : s.t === 'ul' ? d.orig.rect : d.orig;
     let [a, b, cc, dd] = orig;
     const min = s.t === 'furn' ? 10 : 40;
@@ -1151,6 +1154,19 @@ class GfcEditor extends HTMLElement {
     const R = [a, b, cc, dd].map(r0);
     if (s.t === 'furn') setFurnRect(this._selObj(), R);
     else if (s.t === 'wid') this._widSet(s.k, { rect: R });
+  }
+
+  /* a turned piece: the pointer is turned back into the piece's own frame, the opposite side stays where it is */
+  _resizeTurned(d, p) {
+    const F = normFurn(d.orig), h = d.h, c0 = center(F.r), q = turnPt(p, c0, -F.angle), rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
+    let [a, b, cc, dd] = F.r;
+    if (h.includes('w')) a = cc - Math.max(10, rd(cc - q[0]));
+    if (h.includes('e')) cc = a + Math.max(10, rd(q[0] - a));
+    if (h.includes('n')) b = dd - Math.max(10, rd(dd - q[1]));
+    if (h.includes('s')) dd = b + Math.max(10, rd(q[1] - b));
+    // the new middle, back on the plan
+    const [mx, my] = turnPt(center([a, b, cc, dd]), c0, F.angle), w = cc - a, hh = dd - b;
+    setFurnRect(this._selObj(), [mx - w / 2, my - hh / 2, mx + w / 2, my + hh / 2]);
   }
 
   _up(e, cancel) {
@@ -1217,7 +1233,7 @@ class GfcEditor extends HTMLElement {
       return;
     }
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
-    if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
+    if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(e.shiftKey); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
@@ -1307,11 +1323,18 @@ class GfcEditor extends HTMLElement {
       this._tool = 'furniture';
     });
   }
-  _rotateFurn() {
+  /* R / the turn button: an eighth of a turn clockwise. A quarter turn swaps width and depth (as before) – the angle
+   * stays below 90°, so a piece stood straight again has no angle in its configuration */
+  _rotateFurn(back) {
     const f = this._selObj();
     if (!f) return;
-    const [a, b, c, d] = normFurn(f).r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
-    this._change(() => setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)), { keepSel: true });
+    const F = normFurn(f), [a, b, c, d] = F.r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
+    // (round pieces only swap width and depth)
+    let ang = F.circle ? 90 : F.angle + (back ? -45 : 45);
+    this._change(() => {
+      if (ang >= 90 || ang < 0) { ang += ang < 0 ? 90 : -90; setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)); }
+      setFurnAngle(f, ang);
+    }, { keepSel: true });
   }
   _deleteSel() {
     const s = this._s, c = this._c;
@@ -1794,6 +1817,20 @@ function planId(c) {
 function shiftFurn(f, dx, dy) {
   if (Array.isArray(f)) return [r0(f[0] + dx), r0(f[1] + dy), r0(f[2] + dx), r0(f[3] + dy), ...f.slice(4)];
   return { ...f, rect: [r0(f.rect[0] + dx), r0(f.rect[1] + dy), r0(f.rect[2] + dx), r0(f.rect[3] + dy)] };
+}
+/* the angle of a piece (0: none in the configuration) – in a list it goes right after the kind */
+function setFurnAngle(f, deg) {
+  if (!f) return;
+  const v = normAngle(deg);
+  if (!Array.isArray(f)) { if (v) f.angle = v; else delete f.angle; return; }
+  let ki = furnKindAt(f);
+  if (ki < 0) {
+    if (!v) return;
+    ki = typeof f[4] === 'number' || f[4] === 'c' ? 5 : 4;
+    f[ki] = f[4] === 'c' ? 'round_table' : 'block';
+  }
+  f.length = ki + 1;
+  if (v) f.push(v);
 }
 function setFurnRect(f, R) {
   if (!f) return;

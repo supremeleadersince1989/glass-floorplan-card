@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -540,9 +540,14 @@ function normSeg(a) {
   return [x, Math.min(y1, y2), x, Math.max(y1, y2)];
 }
 const segH = (s) => s[1] === s[3];
+/* A piece of furniture: [x1, y1, x2, y2, kind] or [x1, y1, x2, y2, radius, kind] (a number after the kind: its angle),
+ * or { rect, kind, radius, angle }. The rectangle is the piece itself, unturned; `angle` (degrees, clockwise) turns it
+ * about its middle. A piece looks the same after half a turn, so the angle is kept between 0 and 180. */
+const furnKindAt = (f) => (typeof f[5] === 'string' ? 5 : typeof f[4] === 'string' ? 4 : -1);
+const normAngle = (a) => { const v = ((+a % 180) + 180) % 180; return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0; };
 function normFurn(f) {
   if (!f) return null;
-  let rect, kind = 'block', rad = null, circle = false;
+  let rect, kind = 'block', rad = null, circle = false, angle = 0;
   if (Array.isArray(f)) {
     rect = normRect(f);
     const k = f[4];
@@ -550,15 +555,29 @@ function normFurn(f) {
     else if (typeof k === 'number') rad = k;
     else if (typeof k === 'string') kind = k;
     if (typeof f[5] === 'string') kind = f[5];
+    const ki = furnKindAt(f);
+    if (ki > 0 && typeof f[ki + 1] === 'number') angle = normAngle(f[ki + 1]);
   } else {
     rect = normRect(f.rect);
     kind = f.kind || 'block';
     if (f.radius != null) rad = +f.radius;
+    if (f.angle != null) angle = normAngle(f.angle);
   }
   if (!rect) return null;
   const def = FURN_KINDS[kind] || FURN_KINDS.block;
   if (def.c) circle = true;
-  return { r: rect, kind, rad: rad ?? def.r ?? 8, circle };
+  return { r: rect, kind, rad: rad ?? def.r ?? 8, circle, angle: circle ? 0 : angle };
+}
+/* turns a point about c by deg degrees (clockwise on the plan: y points down) */
+function turnPt([x, y], [cx, cy], deg) {
+  const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a), dx = x - cx, dy = y - cy;
+  return [cx + dx * co - dy * si, cy + dx * si + dy * co];
+}
+/* the space a piece takes on the plan (its turned corners' box) */
+function furnBox(F) {
+  if (!F.angle) return F.r;
+  const c = center(F.r);
+  return bboxOf([[F.r[0], F.r[1]], [F.r[2], F.r[1]], [F.r[2], F.r[3]], [F.r[0], F.r[3]]].map((p) => { const q = turnPt(p, c, F.angle); return [...q, ...q]; }));
 }
 /* Home Assistant's action schema (tap_action / hold_action / double_tap_action): { action: toggle | more-info | navigate | url |
  * perform-action | assist | fire-dom-event | none, … } – a plain string is the action alone; missing or "default" = the card's own */
@@ -2300,7 +2319,7 @@ class GlassFloorplanCard extends HTMLElement {
     });
 
     const rooms = M.rooms.map((r) => {
-      const furn = r.furn.map((f) => `<i class="fu${f.circle ? ' c' : ''} ${esc(f.kind)}" style="${inRoom(r.r, f.r)}${f.circle ? '' : `;--fr:${f.rad}`}"></i>`).join('');
+      const furn = r.furn.map((f) => `<i class="fu${f.circle ? ' c' : ''} ${esc(f.kind)}" style="${inRoom(r.r, f.r)}${f.circle ? '' : `;--fr:${f.rad}`}${f.angle ? `;transform:rotate(${f.angle}deg)` : ''}"></i>`).join('');
       // lamps: spots get a small halo + light cones, all others a round glow
       const glows = lights.filter((l) => l.room === r.id).map((l) => {
         const rr = (l.reach / D).toFixed(1);
@@ -9344,7 +9363,7 @@ class GfcEditor extends HTMLElement {
       const Fu = normFurn(f);
       if (!Fu) return;
       const on = sel?.t === 'furn' && sel.r === ri && sel.i === fi;
-      html += `<div class="efu${Fu.circle ? ' c' : ''}${on ? ' sel' : ''}" data-k="furn" data-r="${ri}" data-i="${fi}" style="${this._boxPx(Fu.r)};--fr:${(Fu.rad * z * 1.3).toFixed(1)}"></div>`;
+      html += `<div class="efu${Fu.circle ? ' c' : ''}${on ? ' sel' : ''}" data-k="furn" data-r="${ri}" data-i="${fi}" style="${this._boxPx(Fu.r)};--fr:${(Fu.rad * z * 1.3).toFixed(1)}${Fu.angle ? `;transform:rotate(${Fu.angle}deg)` : ''}"></div>`;
     }));
     // windows, passages, front door – own class names: the card's styles are loaded here too, and its .win / .pas
     // (translate by half the size, glow, no pointer events) would shift upright handles by half their length
@@ -9407,14 +9426,16 @@ class GfcEditor extends HTMLElement {
       const cur = Math.abs(dx) < 2 ? 'ns' : Math.abs(dy) < 2 ? 'ew' : dx * dy > 0 ? 'nwse' : 'nesw';
       return `<i class="ehd ${cur}" data-k="hd" data-h="${name}"${extra} style="left:${x}px;top:${y}px"></i>`;
     };
-    const rectHandles = (R, list = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'], raw) => {
+    // (a turned piece of furniture: the frame and its handles turn with it)
+    const rectHandles = (R, list = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'], raw, ang = 0) => {
       const q = this._rectS(R, raw), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2, mx = (R[0] + R[2]) / 2, my = (R[1] + R[3]) / 2;
       const Pp = { n: [mx, R[1]], s: [mx, R[3]], e: [R[2], my], w: [R[0], my], nw: [R[0], R[1]], ne: [R[2], R[1]], sw: [R[0], R[3]], se: [R[2], R[3]] };
-      return `<i class="esel" style="${this._boxPx(R, raw)}"></i>${list.map((k) => hd(Pp[k], k, cx, cy, '', raw)).join('')}`;
+      const T = (pt) => (ang ? turnPt(pt, [mx, my], ang) : pt);
+      return `<i class="esel" style="${this._boxPx(R, raw)}${ang ? `;transform:rotate(${ang}deg)` : ''}"></i>${list.map((k) => hd(T(Pp[k]), k, cx, cy, '', raw)).join('')}`;
     };
     if (so && !sel.quiet) {
       if (sel.t === 'room') html += sel.fresh ? this._selShape(so, ';opacity:.55') : this._selShape(so) + this._cornerHandles(so, sel);
-      else if (sel.t === 'furn') html += rectHandles(normFurn(so).r);
+      else if (sel.t === 'furn') { const F = normFurn(so); html += rectHandles(F.r, undefined, undefined, F.angle); }
       // a tile in the plan can be resized; the layer bar has its own size, outside the plan only the place counts
       else if (sel.t === 'wid') { const q = this._widBox(sel.k); html += sel.k !== 'bar' && card?._M?.widgets[sel.k] ? rectHandles(so, undefined, true) : q ? `<i class="esel" style="${pxBox(q)}"></i>` : ''; }
       else if (sel.t === 'ul') html += rectHandles(so.rect, ['nw', 'ne', 'sw', 'se']);
@@ -9422,7 +9443,7 @@ class GfcEditor extends HTMLElement {
         const s = normSeg(so), q = this._rectS(s), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
         html += hd([s[0], s[1]], segH(s) ? 'w' : 'n', cx, cy, ' data-end="0"') + hd([s[2], s[3]], segH(s) ? 'e' : 's', cx, cy, ' data-end="1"');
       }
-    } else if (so && sel.quiet && sel.t === 'furn') html += `<i class="esel" style="${this._boxPx(normFurn(so).r)}"></i>`;
+    } else if (so && sel.quiet && sel.t === 'furn') { const F = normFurn(so); html += `<i class="esel" style="${this._boxPx(F.r)}${F.angle ? `;transform:rotate(${F.angle}deg)` : ''}"></i>`; }
     else if (so && sel.quiet && sel.t === 'room') html += this._selShape(so, ';opacity:.55');
     if (sel?.t === 'room' && so && !sel.fresh && roomBox(so)) {
       // its size – while a wall or a corner is dragged: the length of the walls that change
@@ -9434,9 +9455,9 @@ class GfcEditor extends HTMLElement {
       }
     }
     if (sel?.t === 'furn' && so) {
-      const q = this._rectS(normFurn(so).r), R = normFurn(so).r, below = q[1] < 56;
+      const F = normFurn(so), q = this._rectS(furnBox(F)), R = F.r, below = q[1] < 56;
       html += `<div class="efloat" style="left:${(q[0] + q[2]) / 2}px;top:${below ? q[3] + 14 : q[1] - 14}px;transform:translate(-50%, ${below ? '0' : '-100%'})">
-        <span>${esc(t(`furn_${normFurn(so).kind}`))} · ${r0(R[2] - R[0])} × ${r0(R[3] - R[1])}</span>
+        <span>${esc(t(`furn_${F.kind}`))} · ${r0(R[2] - R[0])} × ${r0(R[3] - R[1])}${F.angle ? ` · ${F.angle}°` : ''}</span>
         <button data-act="rot" title="${esc(t('ed_rotate'))} (R)">${icon('rotate')}</button><button data-act="dup" title="${esc(t('ed_duplicate'))}">${icon('copy')}</button><button data-act="del" data-del="sel" title="${esc(t('ed_delete'))}">${icon('trash')}</button></div>`;
     }
     if (this._drawRect) {
@@ -9769,6 +9790,7 @@ class GfcEditor extends HTMLElement {
       this._guides = { x: sx.guide ? [sx.v] : [], y: sy.guide ? [sy.v] : [] };
       return;
     }
+    if (s.t === 'furn' && normFurn(d.orig).angle) { this._resizeTurned(d, p); return; }
     const orig = s.t === 'furn' ? normFurn(d.orig).r : s.t === 'ul' ? d.orig.rect : d.orig;
     let [a, b, cc, dd] = orig;
     const min = s.t === 'furn' ? 10 : 40;
@@ -9790,6 +9812,19 @@ class GfcEditor extends HTMLElement {
     const R = [a, b, cc, dd].map(r0);
     if (s.t === 'furn') setFurnRect(this._selObj(), R);
     else if (s.t === 'wid') this._widSet(s.k, { rect: R });
+  }
+
+  /* a turned piece: the pointer is turned back into the piece's own frame, the opposite side stays where it is */
+  _resizeTurned(d, p) {
+    const F = normFurn(d.orig), h = d.h, c0 = center(F.r), q = turnPt(p, c0, -F.angle), rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
+    let [a, b, cc, dd] = F.r;
+    if (h.includes('w')) a = cc - Math.max(10, rd(cc - q[0]));
+    if (h.includes('e')) cc = a + Math.max(10, rd(q[0] - a));
+    if (h.includes('n')) b = dd - Math.max(10, rd(dd - q[1]));
+    if (h.includes('s')) dd = b + Math.max(10, rd(q[1] - b));
+    // the new middle, back on the plan
+    const [mx, my] = turnPt(center([a, b, cc, dd]), c0, F.angle), w = cc - a, hh = dd - b;
+    setFurnRect(this._selObj(), [mx - w / 2, my - hh / 2, mx + w / 2, my + hh / 2]);
   }
 
   _up(e, cancel) {
@@ -9856,7 +9891,7 @@ class GfcEditor extends HTMLElement {
       return;
     }
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
-    if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
+    if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(e.shiftKey); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
@@ -9946,11 +9981,18 @@ class GfcEditor extends HTMLElement {
       this._tool = 'furniture';
     });
   }
-  _rotateFurn() {
+  /* R / the turn button: an eighth of a turn clockwise. A quarter turn swaps width and depth (as before) – the angle
+   * stays below 90°, so a piece stood straight again has no angle in its configuration */
+  _rotateFurn(back) {
     const f = this._selObj();
     if (!f) return;
-    const [a, b, c, d] = normFurn(f).r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
-    this._change(() => setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)), { keepSel: true });
+    const F = normFurn(f), [a, b, c, d] = F.r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
+    // (round pieces only swap width and depth)
+    let ang = F.circle ? 90 : F.angle + (back ? -45 : 45);
+    this._change(() => {
+      if (ang >= 90 || ang < 0) { ang += ang < 0 ? 90 : -90; setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)); }
+      setFurnAngle(f, ang);
+    }, { keepSel: true });
   }
   _deleteSel() {
     const s = this._s, c = this._c;
@@ -10433,6 +10475,20 @@ function planId(c) {
 function shiftFurn(f, dx, dy) {
   if (Array.isArray(f)) return [r0(f[0] + dx), r0(f[1] + dy), r0(f[2] + dx), r0(f[3] + dy), ...f.slice(4)];
   return { ...f, rect: [r0(f.rect[0] + dx), r0(f.rect[1] + dy), r0(f.rect[2] + dx), r0(f.rect[3] + dy)] };
+}
+/* the angle of a piece (0: none in the configuration) – in a list it goes right after the kind */
+function setFurnAngle(f, deg) {
+  if (!f) return;
+  const v = normAngle(deg);
+  if (!Array.isArray(f)) { if (v) f.angle = v; else delete f.angle; return; }
+  let ki = furnKindAt(f);
+  if (ki < 0) {
+    if (!v) return;
+    ki = typeof f[4] === 'number' || f[4] === 'c' ? 5 : 4;
+    f[ki] = f[4] === 'c' ? 'round_table' : 'block';
+  }
+  f.length = ki + 1;
+  if (v) f.push(v);
 }
 function setFurnRect(f, R) {
   if (!f) return;
@@ -11820,7 +11876,7 @@ class GfcCardEditor extends HTMLElement {
     if (B) {
       const pad = 20, vb = `${B[0] - pad} ${B[1] - pad} ${B[2] - B[0] + 2 * pad} ${B[3] - B[1] + 2 * pad}`;
       const g = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935 * 6.5;
-      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map(({ r, P }) => { return `<path d="M${insetPoly(P, g).map((p) => p.join(' ')).join('L')}Z" stroke-linejoin="round" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
+      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map(({ r, P }) => { return `<path d="M${insetPoly(P, g).map((p) => p.join(' ')).join('L')}Z" stroke-linejoin="round" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}"${f.angle ? ` transform="rotate(${f.angle} ${center(f.r).join(' ')})"` : ''} class="fu"/>`).join('')}`; }).join('')}
         ${(c.entities || []).filter((e) => Array.isArray(e.at)).map((e) => `<circle cx="${e.at[0]}" cy="${e.at[1]}" r="${g * 2.6}" class="mk ${domainOf(e.entity)}"/>`).join('')}</svg>`;
     }
     const nDev = (c.entities || []).filter((e) => e.at).length;
@@ -11873,7 +11929,7 @@ Object.assign(STR.en, {
   ed_hint_measure1: 'Click the start of a wall whose length you know', ed_hint_measure2: 'Now click the end of that wall', ed_hint_measure3: 'Enter the real length on the right',
   ed_hint_rooms: 'Drag to draw a room (also across others) · tap a room, then drag it to move · edges snap to each other', ed_hint_roomsMove: 'Drag a room to move it · drag on free space for a new room · tap a room to change its corners and settings', ed_hint_rooms0: 'Drag a rectangle to draw your first room – or start from your Home Assistant areas', ed_hint_corners: 'Drag a corner or a wall · double-click a wall: new corner · double-click a corner: remove it',
   ed_hint_open_window: 'Click on an outer wall to add a window', ed_hint_open_door: 'Click on a wall between two rooms to add a passage', ed_hint_open_entrance: 'Click on the wall with your front door',
-  ed_hint_furniture: 'Drag furniture from the right into a room · R rotates · ⌫ deletes', ed_hint_devices: 'Drag to move · tap for settings · more in the list on the right',
+  ed_hint_furniture: 'Drag furniture from the right into a room · R turns by 45° (⇧R back) · ⌫ deletes', ed_hint_devices: 'Drag to move · tap for settings · more in the list on the right',
   ed_hint_tiles: 'Drag the tiles where you like them', ed_hint_sketch: 'Drag the picture to move it, the corners to scale it',
   ed_needRoom: 'Draw a room first', ed_placed: (n) => `${n} ${pl(n, 'device', 'devices')} placed`, ed_ulNotStored: 'The picture is too large to keep in this browser',
   ed_ulLoaded: 'Template loaded – now set its size and trace the rooms', ed_measured: 'Scale set', ed_prev_laptop: 'Laptop', ed_prev_phone: 'Phone',
@@ -11895,7 +11951,7 @@ Object.assign(STR.en, {
   ed_roomLinkHelp0: 'A dashboard path (/lovelace/kitchen) or a web address. A tap on the room opens it (a dashboard view in a pop-up); empty: the room does nothing on a tap.', ed_noLink: 'No link', ed_ownLink: 'Own address …', ed_overview: 'Overview',
   ed_label: 'Room name', ed_top: 'Top', ed_bottom: 'Bottom', ed_width: 'Width (m)', ed_depth: 'Depth (m)', ed_area_m2: (v) => `Floor area ≈ ${v} m²`,
   ed_duplicate: 'Duplicate', ed_delete: 'Delete',
-  ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R rotates.',
+  ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R turns it by 45°.',
   ed_kind: 'Kind', ed_widthCm: 'Width (cm)', ed_depthCm: 'Depth (cm)', ed_rotate: 'Rotate', ed_moreFurniture: 'Add more',
   ed_open_lead_window: 'Hover over an outer wall and click – the window snaps onto the wall. Windows let daylight in, show your covers and – with a contact – whether they are open.',
   ed_open_lead_door: 'Click on the wall between two rooms. Passages are drawn as glass bridges and show the vacuum its way.',
@@ -11956,7 +12012,7 @@ Object.assign(STR.de, {
   ed_hint_measure1: 'Klicke auf den Anfang einer Wand, deren Länge du kennst', ed_hint_measure2: 'Jetzt auf das Ende dieser Wand klicken', ed_hint_measure3: 'Rechts die echte Länge eingeben',
   ed_hint_rooms: 'Ziehen = neuer Raum (auch über anderen) · Raum antippen, dann ziehen = verschieben · Kanten rasten ein', ed_hint_roomsMove: 'Raum ziehen = verschieben · auf freier Fläche ziehen = neuer Raum · antippen = Ecken und Einstellungen', ed_hint_rooms0: 'Ziehe ein Rechteck für deinen ersten Raum – oder starte mit deinen Home-Assistant-Bereichen', ed_hint_corners: 'Ecke oder Wand ziehen · Doppelklick auf Wand: neue Ecke · Doppelklick auf Ecke: entfernen',
   ed_hint_open_window: 'Klicke auf eine Außenwand, um ein Fenster zu setzen', ed_hint_open_door: 'Klicke auf die Wand zwischen zwei Räumen für einen Durchgang', ed_hint_open_entrance: 'Klicke auf die Wand mit deiner Haustür',
-  ed_hint_furniture: 'Möbel von rechts in einen Raum ziehen · R dreht · ⌫ löscht', ed_hint_devices: 'Ziehen = verschieben · antippen = Einstellungen · weitere in der Liste rechts',
+  ed_hint_furniture: 'Möbel von rechts in einen Raum ziehen · R dreht um 45° (⇧R zurück) · ⌫ löscht', ed_hint_devices: 'Ziehen = verschieben · antippen = Einstellungen · weitere in der Liste rechts',
   ed_hint_tiles: 'Kacheln an die gewünschte Stelle ziehen', ed_hint_sketch: 'Bild ziehen zum Verschieben, Ecken ziehen zum Skalieren',
   ed_needRoom: 'Zeichne zuerst einen Raum', ed_placed: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} platziert`, ed_ulNotStored: 'Das Bild ist zu groß, um es in diesem Browser zu behalten',
   ed_ulLoaded: 'Vorlage geladen – jetzt Maßstab setzen und Räume nachzeichnen', ed_measured: 'Maßstab gesetzt', ed_prev_laptop: 'Laptop', ed_prev_phone: 'Handy',
@@ -11978,7 +12034,7 @@ Object.assign(STR.de, {
   ed_roomLinkHelp0: 'Ein Dashboard-Pfad (/lovelace/kueche) oder eine Webadresse. Ein Tipp auf den Raum öffnet ihn (eine Dashboard-Ansicht als Pop-up); leer: der Raum reagiert nicht auf Tippen.', ed_noLink: 'Kein Link', ed_ownLink: 'Eigene Adresse …', ed_overview: 'Übersicht',
   ed_label: 'Raumname', ed_top: 'Oben', ed_bottom: 'Unten', ed_width: 'Breite (m)', ed_depth: 'Tiefe (m)', ed_area_m2: (v) => `Fläche ≈ ${v} m²`,
   ed_duplicate: 'Duplizieren', ed_delete: 'Löschen',
-  ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht.',
+  ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht um 45°.',
   ed_kind: 'Art', ed_widthCm: 'Breite (cm)', ed_depthCm: 'Tiefe (cm)', ed_rotate: 'Drehen', ed_moreFurniture: 'Weitere hinzufügen',
   ed_open_lead_window: 'Mit der Maus über eine Außenwand fahren und klicken – das Fenster rastet auf der Wand ein. Fenster lassen Tageslicht herein, zeigen die Rollläden und – mit Kontakt – ob sie offen sind.',
   ed_open_lead_door: 'Auf die Wand zwischen zwei Räumen klicken. Durchgänge erscheinen als Glasbrücken und zeigen dem Saugroboter den Weg.',
