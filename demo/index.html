@@ -71,7 +71,7 @@
 <!-- ?v= changes with the files, so a browser does not keep an old simulator -->
 <script src="transit.js?v=3"></script>
 <script src="hass.js?v=7"></script>
-<script src="cards.js?v=1"></script>
+<script src="cards.js?v=2"></script>
 <script>
 const P = new URLSearchParams(location.search);
 const SCENE = P.get('scene') || 'evening';
@@ -127,7 +127,7 @@ function start() {
   config = P.get('blank') === '1' ? { type: 'custom:glass-floorplan-card', language: LANG } : GFC_EXAMPLE(LANG);
   if (P.get('blank') !== '1') try { const saved = JSON.parse(localStorage.getItem(`gfc-demo-config-2-${LANG}`) || 'null'); if (saved && P.get('reset') !== '1') config = saved; } catch (e) { /* ignore */ }
   if (P.get('floors') === '1' && P.get('blank') !== '1') config.floors = demoFloors();
-  // ?labels=subtitle|short: what the floor miniatures show
+  // ?labels=name|both: what the floor miniatures show
   if (P.get('labels')) config.floor_labels = P.get('labels');
   // a few rooms link to their own view: a tap on the room opens it in the card's pop-up (demo/cards.js draws its cards)
   for (const r of [...(config.rooms || []), ...(config.floors || []).flatMap((f) => f.rooms || [])]) if (DEMO_LINKS[r.id] && !('link' in r)) r.link = DEMO_LINKS[r.id];
@@ -148,7 +148,7 @@ function demoFloors() {
   const N = (en, d) => (LANG === 'de' ? d : en);
   const other = { door: null, vacuum: null, entrance: null };
   return [
-    { id: 'basement', name: N('Basement', 'Keller'), short: N('B', 'KG'), subtitle: N('Workshop & laundry', 'Werkstatt & Waschküche'), ...other,
+    { id: 'basement', name: N('Basement', 'Keller'), short: N('B', 'KG'), ...other,
       rooms: [
         { id: 'workshop', name: N('Workshop', 'Werkstatt'), area: 'workshop', points: [[0, 0], [580, 0], [580, 420], [0, 420]], furniture: [[20, 20, 300, 90, 'counter'], [420, 20, 560, 56, 'shelf']] },
         { id: 'laundry', name: N('Laundry', 'Waschküche'), area: 'laundry', points: [[580, 0], [940, 0], [940, 420], [580, 420]], furniture: [[600, 20, 660, 80, 'washer'], [670, 20, 730, 80, 'washer'], [860, 20, 920, 80, 'sink']] },
@@ -157,8 +157,8 @@ function demoFloors() {
       ],
       windows: [[120, 0, 460, 0], [680, 0, 840, 0]], doors: [[300, 420, 400, 420], [580, 200, 580, 300], [580, 560, 580, 660]],
       entities: [{ entity: 'light.workshop_ceiling', at: [290, 220], icon: 'ceiling' }, { entity: 'light.laundry_ceiling', at: [760, 220], icon: 'ceiling' }, { entity: 'light.storage_ceiling', at: [290, 600], icon: 'ceiling' }] },
-    { id: 'ground', name: N('Ground floor', 'Erdgeschoss'), short: N('GF', 'EG'), subtitle: N('Living & kitchen', 'Wohnen & Küche'), default: true },
-    { id: 'upper', name: N('Upper floor', 'Obergeschoss'), short: N('UF', 'OG'), subtitle: N('Kids, studio & bath', 'Kinder, Atelier & Bad'), ...other,
+    { id: 'ground', name: N('Ground floor', 'Erdgeschoss'), short: N('GF', 'EG'), default: true },
+    { id: 'upper', name: N('Upper floor', 'Obergeschoss'), short: N('UF', 'OG'), ...other,
       rooms: [
         { id: 'kids_room', name: N('Kids room', 'Kinderzimmer'), area: 'kids_room', points: [[0, 0], [520, 0], [520, 440], [0, 440]], furniture: [[30, 30, 130, 230, 'bed_single'], [300, 360, 500, 420, 'wardrobe'], [180, 140, 380, 280, 'rug']] },
         { id: 'studio', name: N('Studio', 'Atelier'), area: 'studio', points: [[520, 0], [1000, 0], [1000, 440], [520, 440]], furniture: [[560, 30, 760, 100, 'desk'], [640, 108, 686, 154, 'chair'], [800, 260, 980, 340, 'sofa'], [920, 30, 970, 80, 'plant']] },

@@ -57,8 +57,8 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
-  ed_floorSub: 'Subtitle under the miniature (optional)', ed_floorLabels: 'Labels on the floor slider',
-  ed_fl_both: 'Label and subtitle', ed_fl_subtitle: 'Only the subtitle', ed_fl_short: 'Only the label',
+  ed_floorLabels: 'Labels on the floor slider',
+  ed_fl_short: 'Short label beside', ed_fl_name: 'Name under the miniature', ed_fl_both: 'Both',
   ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
@@ -69,8 +69,8 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
-  ed_floorSub: 'Untertitel unter der Miniatur (optional)', ed_floorLabels: 'Beschriftung im Etagenregler',
-  ed_fl_both: 'Kürzel und Untertitel', ed_fl_subtitle: 'Nur der Untertitel', ed_fl_short: 'Nur das Kürzel',
+  ed_floorLabels: 'Beschriftung im Etagenregler',
+  ed_fl_short: 'Kürzel daneben', ed_fl_name: 'Name unter der Miniatur', ed_fl_both: 'Beides',
   ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
@@ -91,8 +91,6 @@ const EDITOR_FLOOR_STYLES = `
 .efrow .einp { min-width: 0; }
 .efrow .einp.nm { flex: 1; }
 .efrow .einp.sh { flex: none; width: 54px; text-align: center; }
-.efrow { flex-wrap: wrap; }
-.efrow .einp.sub { flex: 1 0 100%; }
 .efrow .ebtn.icon { flex: none; width: 32px; height: 32px; }
 .efirst { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 8px; font-size: 12px; color: var(--t3); }
 @media (max-width: 699px), (max-height: 499px) { .efloors { left: 10px; top: 10px; } }
@@ -227,11 +225,6 @@ Object.assign(GfcEditor.prototype, {
         Object.assign(this._btn(icon('up'), 'icon', () => this._moveFloor(i, 1)), { title: t('ed_floorUp'), disabled: i === F.length - 1 }),
         Object.assign(this._btn(icon('down'), 'icon', () => this._moveFloor(i, -1)), { title: t('ed_floorDown'), disabled: i === 0 }),
         Object.assign(this._btn(icon('trash'), 'icon', () => this._delFloor(i)), { title: t('ed_floorDel') }));
-      // a longer subtitle, under the floor's miniature on the card
-      const sub = this._inp(f.subtitle ?? '', (v) => { if (v.trim()) f.subtitle = v.trim(); else delete f.subtitle; }, { placeholder: t('ed_floorSub') });
-      sub.classList.add('sub');
-      sub.title = t('ed_floorSub');
-      row.append(sub);
       row.addEventListener('click', (e) => { if (e.target === row) this._goFloor(i); });
       I.append(row);
     }
@@ -239,9 +232,9 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
     })));
-    // what the miniatures on the card show: the label and the subtitle, only the subtitle, only the label
+    // what the miniatures on the card show: the short label beside, the name under, or both
     I.append(this._fieldEl(t('ed_floorLabels'), this._drop(FLOOR_LABELS.map((k) => [k, t(`ed_fl_${k}`)]), floorLabels(c), (v) => {
-      if (v && v !== 'both') c.floor_labels = v; else delete c.floor_labels;
+      if (v && v !== 'short') c.floor_labels = v; else delete c.floor_labels;
     })));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
     I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {

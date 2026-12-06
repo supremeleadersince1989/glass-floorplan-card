@@ -48,7 +48,6 @@ entities: [...]
 floors:                    # from the bottom up
   - name: Basement
     short: B               # label on the slider (default: the name's initials, e.g. "Upper floor" → UF)
-    subtitle: Workshop & laundry   # under the miniature (floor_labels: subtitle shows only this)
     rooms: [...]
     windows: [...]
     doors: [...]
@@ -67,14 +66,13 @@ floors:                    # from the bottom up
 | Floor option | Meaning |
 |---|---|
 | `name`, `short`, `id` | Name (tooltip), label on the slider, id for the remembered choice (default: from the name) |
-| `subtitle` | A longer text under the floor's miniature on the slider, e.g. `Kitchen, living & office` |
 | `default` | `true`: the floor a new viewer sees first |
 | any card key | Replaces that key of the card on this floor – usually `rooms`, `windows`, `doors`, `entrance`, `entities`; also `door`, `vacuum`, `tiles`, `widgets` … (`null` removes it) |
 
 - What a floor does not set comes from the card: weather, own tiles, departures and modes are the same on every floor.
 - The floor plan editor draws every floor (see [step 8](#the-editor-step-by-step)). What a floor shares with the card's own plan, like the front door, it keeps sharing; a floor added in the editor starts with nothing of its own.
 - All floors share one frame – the box around the rooms of every floor, drawn on top of each other – so the card keeps its size and the plan its scale when you switch floors. When the Home card has no room in the plan on one floor, it sits beside the plan on every floor.
-- `floor_labels` (a card key): what the miniatures show – `both` (default: the short label beside the miniature, the subtitle under it), `subtitle` (only the subtitle under it; a floor without one shows its name) or `short` (only the label). In the editor: *Settings → Floors → Labels on the floor slider*, the subtitle under each floor's name.
+- `floor_labels` (a card key): what the miniatures show – `short` (default: the short label beside the miniature), `name` (only the floor's name under it) or `both`. In the editor: *Settings → Floors → Labels on the floor slider*.
 - `floor_align` (a card key, not a floor key): where a smaller floor sits in that frame – `top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`. Not set: `center`; `none` keeps each floor where it is drawn. The corner is the plan's own (as drawn on a laptop): on a phone that turns the plan, it turns with it. In the editor: *Settings → Floors → Line up the floors* (the editor keeps drawing each floor where it is).
 - The slider stays in the same place on every floor, beside the plan (it takes no room in it). Placed yourself, it is the small slider without miniatures, inside the plan: place it with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
 
