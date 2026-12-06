@@ -164,8 +164,7 @@ Object.assign(GfcEditor.prototype, {
         if (!ex.entities.every((e) => h.states?.[e.entity])) { delete ex.entities; delete ex.door; delete ex.vacuum; delete ex.layers; delete ex.weather; delete ex.departures; }
         for (const k of ['rooms', 'windows', 'doors', 'entrance', 'entities', 'door', 'vacuum', 'layers', 'widgets']) delete this._c[k];
         dropPhoneWidgets(this._c);
-        Object.assign(this._c, normEditorConfig({ ...this._c, ...ex, language: this._c.language }));
-        if (!this._c.language) delete this._c.language;
+        Object.assign(this._c, normEditorConfig({ ...this._c, ...ex }));
         this._markDone();
       });
       this._fit(); this._draw(); this._toast(t('ed_exampleLoaded'));
@@ -518,7 +517,7 @@ Object.assign(GfcEditor.prototype, {
     const filt = L.type === 'custom' ? LAYER_FILTER.custom : LAYER_FILTER[L.type];
     const placed = new Set(this._c.entities.filter((e) => e.at).map((e) => e.entity));
     const q = this._q.trim().toLowerCase();
-    const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => filt(domainOf(id), h.states[id]?.attributes?.device_class) && !h.entities?.[id]?.hidden), q);
+    const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => filt(domainOf(id), h.states[id]?.attributes?.device_class)), q);
     const search = this._searchEl('_q', t('ed_search'));
     search.style.marginTop = '14px';
     I.append(search);
@@ -597,7 +596,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<h2>${esc(ch.title)}</h2>`));
     I.append(this._searchEl('_cq', t('ed_searchAll')));
     const q = (this._cq || '').trim().toLowerCase();
-    const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => ch.filter(id) && !h.entities?.[id]?.hidden), q);
+    const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => ch.filter(id)), q);
     const pick = (v) => { this._choose = null; this._change(() => ch.onPick(v), { keepSel: true }); };
     // nothing chosen (yet), or a way to take it away
     if (ch.value && !q) {
@@ -649,7 +648,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<h2>${esc(t('ed_addEntityTo', L.name))}</h2><p class="lead">${esc(t('ed_pickLead'))}</p>`));
     I.append(this._searchEl('_pq', t('ed_searchAll')));
     const q = (this._pq || '').trim().toLowerCase();
-    const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => LAYER_FILTER.custom(domainOf(id)) && domainOf(id) !== 'vacuum' && !h.entities?.[id]?.hidden), q);
+    const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => LAYER_FILTER.custom(domainOf(id)) && domainOf(id) !== 'vacuum'), q);
     const inL = new Set(ids.filter((id) => this._inLayerDef(L, id, kindOf(id, h.states[id]))));
     this._groupedList(I, ids, (id) => this._pickRow(id, L, inL.has(id)), { q, placed: inL, scope: 'pick', closed: true });
     if (!ids.length) I.append(this._el(esc(t(q ? 'ed_noMatch' : 'ed_noEntities')), 'eempty'));
@@ -981,7 +980,6 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<h2>${esc(t('ed_tool_settings'))}</h2>`));
     this._floorsPanel(I);
     const set = (k, v, dflt) => { if (v === dflt || v === '' || v == null) delete c[k]; else c[k] = v; };
-    I.append(this._fieldEl(t('ed_language'), this._segEl([['auto', t('ed_auto')], ['en', 'English'], ['de', 'Deutsch']], c.language || 'auto', (v) => this._change(() => { set('language', v, 'auto'); this._useLang(); this._shell(); this._dlg.showModal(); requestAnimationFrame(() => { this._draw(); this._panel(); }); }))));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));

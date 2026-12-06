@@ -91,10 +91,8 @@ Object.assign(GfcEditor.prototype, {
       const c = this._c;
       if (d.isCard) {
         // a whole card configuration: take everything
-        const keepLang = c.language;
         for (const k of Object.keys(c)) delete c[k];
         Object.assign(c, normEditorConfig(deep(d.full)));
-        if (keepLang && !c.language) c.language = keepLang;
         this._markDone();
       } else {
         c.rooms = d.rooms;

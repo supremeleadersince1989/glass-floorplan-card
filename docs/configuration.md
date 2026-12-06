@@ -16,14 +16,14 @@ Everything can be set in the floor plan editor. This page walks through it and i
 7. **Tiles**: weather, inside climate, front door – and **your own tiles**: a few values of your choice (the first one large, e.g. power now + energy today), **buttons** like the ones on the plan (each switches a device of your choice or runs its own action, e.g. *open a dashboard page*; a larger tile holds more buttons) or **any Home Assistant card** (camera, graph, thermostat, a card from HACS …) in a glass frame. They find a free corner of the plan like the others; drag them to place them yourself.
    The **Home card** (the overview with *Mode* and *All off*) comes in three sizes – *normal*, *small* (round buttons beside the state), *smaller* (without the strip as well) – and leaves out what does not fit; it can also be hidden. Laptop and phone are arranged separately (*Arranging for* at the top of the list): on a phone the Home card sits below the plan until you put it into the plan.
 8. **Floors** (several storeys): click **Add floor** above the plan (or under **Settings**) – the plan you have becomes the ground floor. The floors show above the plan (the top floor first): pick one and draw its rooms, windows, doors and devices with the same steps. **Start over** then only empties the floor shown. In **Settings** rename a floor, set its short label on the slider, move it up or down, delete it, choose which floor is shown first, what the slider's labels show and how smaller floors line up.
-9. **Settings** also holds the background, the language and the layout.
+9. **Settings** also holds the background and the layout. The card speaks the language of your Home Assistant profile (English or German).
 10. Click **Done**, then **Save**.
 
 ## Room views
 
 Give a room a **link** and a tap on its free space opens that place:
 
-- **A dashboard view** (`/lovelace/kitchen`, `/dashboard-rooms/kitchen`): its cards open in the card's own glass pop-up, centred on the screen – sections, masonry or panel views, at most 90 % of the screen, scrolling when the view is taller. A tap on another linked room while it is open replaces it. The arrow in the pop-up's header goes to the whole view, the cross closes it. On a phone it is a sheet from below. A view made by a strategy (for example an auto-generated area view) is opened directly instead.
+- **A dashboard view** (`/lovelace/kitchen`, `/dashboard-rooms/kitchen`): its cards open in the card's own glass pop-up, centred on the screen – sections, masonry or panel views, at most 90 % of the screen, scrolling when the view is taller. A tap on another linked room while it is open replaces it. The arrow in the pop-up's header goes to the whole view, the cross closes it. On a phone it is a sheet from below. The cards look as in the view itself: Home Assistant's fonts and colours, the view's own `theme` if it has one. The pop-up opens once its cards are drawn, at its final size; the card loads the linked views' cards ahead, a few seconds after it is shown. A view made by a strategy (for example an auto-generated area view) is opened directly instead.
 - **A web address** (`https://…`): opens in a new tab.
 - **No link**: a tap on the room does nothing. Lamps and other devices on the plan keep their own tap, hold and double tap actions.
 
@@ -100,7 +100,6 @@ In the editor, select a room: drag a **corner** or a **wall** to change the shap
 
 ```yaml
 type: custom:glass-floorplan-card
-language: auto            # auto (Home Assistant's language, otherwise English) | en | de
 rooms:
   - id: living
     name: Living room

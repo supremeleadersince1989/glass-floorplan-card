@@ -141,7 +141,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
-      this._viewCards = [];
+      if (!this._stage) this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();

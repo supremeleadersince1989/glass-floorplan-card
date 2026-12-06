@@ -25,7 +25,12 @@ const STYLES_V = `
 .pop.viewp > .pz { zoom: 1; }
 .pop.viewp .ph { margin-bottom: 18px; }
 .pop.viewp .ph .acts { display: flex; gap: 8px; flex: none; }
-.vwrap { --vgap: 8px; }
+/* Home Assistant's cards inherit the text of the dashboard, not the card's own (font, size, spacing, colour) */
+.vwrap { --vgap: 8px; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, Noto, sans-serif));
+  font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-normal, normal); letter-spacing: normal;
+  text-align: start; -webkit-font-smoothing: var(--ha-font-smoothing, antialiased); user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+.vstage { visibility: hidden !important; pointer-events: none !important; left: -100000px !important; top: 0 !important; }
+.vstage .pop { position: absolute; }
 .vwrap.sections { display: grid; gap: 24px 16px; grid-template-columns: repeat(var(--vcols, 1), minmax(0, 1fr)); align-items: start; }
 .vsec { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--vgap); align-content: start; }
 .vsec > * { grid-column: span var(--c, 12); min-width: 0; }
@@ -67,25 +72,107 @@ Object.assign(GlassFloorplanCard.prototype, {
     try { helpers = await window.loadCardHelpers(); } catch (e) { this._openLink(link); return; }
     if (this._viewTok !== token) return;
     const body = this._viewBody(view, helpers);
+    const v = mk('div', 'pv');
+    const head = this._head(view.title || r?.name || V.path, view.title && r?.name && r.name !== view.title ? r.name : '');
+    // next to ×: go to the whole view
+    const go = mk('button', 'x', icon('arrowR'));
+    go.setAttribute('aria-label', t('openView'));
+    go.title = t('openView');
+    go.addEventListener('click', () => this._openLink(link));
+    const x = head.querySelector('.x'), acts = mk('div', 'acts');
+    x.replaceWith(acts);
+    acts.append(go, x);
+    // the cards in the view's own theme (a view can have one of its own)
+    this._viewTheme(body.el, view.theme);
+    v.append(head, body.el);
+    // Home Assistant's cards draw themselves only once they are on the page, some after loading their code: laid out
+    // out of sight first, at the pop-up's width, so the pop-up opens at its final size
     this._pop.style.setProperty('--vw', `${body.w}px`);
-    this._showPop(() => {
-      const v = mk('div', 'pv');
-      const head = this._head(view.title || r?.name || V.path, view.title && r?.name && r.name !== view.title ? r.name : '');
-      // next to ×: go to the whole view
-      const go = mk('button', 'x', icon('arrowR'));
-      go.setAttribute('aria-label', t('openView'));
-      go.title = t('openView');
-      go.addEventListener('click', () => this._openLink(link));
-      const x = head.querySelector('.x'), acts = mk('div', 'acts');
-      x.replaceWith(acts);
-      acts.append(go, x);
-      v.append(head, body.el);
-      return v;
-    }, { from: this._roomEls[k], cls: 'viewp', label: view.title || r?.name || '', kind: `view:${V.path}` });
+    await this._stageView(v, body.w);
+    if (this._viewTok !== token || !this.isConnected) return;
+    this._showPop(() => v, { from: this._roomEls[k], cls: 'viewp', label: view.title || r?.name || '', kind: `view:${V.path}` });
     // a card of the view that goes somewhere else takes the pop-up away
     if (!this._onLoc) this._onLoc = () => { if (this._popOpen && this._popKind.startsWith('view:')) { const r0 = this._reduced; this._reduced = true; this._closePop(); this._reduced = r0; } };
     window.removeEventListener('location-changed', this._onLoc);
     window.addEventListener('location-changed', this._onLoc);
+  },
+
+  /* The view laid out out of sight, in a pop-up of the same width (and, on a phone, the sheet's), until its cards stop
+   * changing size: their code loaded (a card whose code is still loading is an element not yet defined, or an error card
+   * that is made again once it is), drawn, sized – at most 2 s */
+  _stageView(v, w) {
+    const O = this._placeOverlay(), phone = this._m && Math.min(window.innerWidth, window.visualViewport?.width || Infinity) < 700;
+    this._stage?.remove();
+    const wrap = mk('div', `pop-wrap vis vstage${phone ? ' sheet' : ''}`), pop = mk('div', 'pop viewp'), pz = mk('div', 'pz');
+    Object.assign(wrap.style, { width: `${O.width}px`, height: `${O.height}px` });
+    pop.style.setProperty('--vw', `${w}px`);
+    if (phone) pop.style.width = `${O.width - 16}px`;
+    pz.append(v);
+    pop.append(pz);
+    wrap.append(pop);
+    this.shadowRoot.append(wrap);
+    this._stage = wrap;
+    return new Promise((done) => {
+      let quiet = 0, last = '';
+      const t0 = performance.now();
+      const end = () => { ro.disconnect(); clearInterval(iv); wrap.remove(); if (this._stage === wrap) this._stage = null; done(); };
+      const ro = new ResizeObserver(() => { quiet = performance.now(); });
+      ro.observe(pz);
+      for (const c of (this._viewCards || [])) ro.observe(c);
+      quiet = t0;
+      const iv = setInterval(() => {
+        const now = performance.now(), sz = `${pz.offsetWidth}x${pz.offsetHeight}`;
+        if (sz !== last) { last = sz; quiet = now; }
+        const waiting = (this._viewCards || []).some((c) => c.isConnected && (!customElements.get(c.localName) || c.localName === 'hui-error-card'));
+        if (waiting) quiet = now;
+        // every card there and still for 160 ms (given at least 120 ms to start), or 2 s at most
+        if ((now - t0 > 120 && now - quiet > 160) || now - t0 > 2000) end();
+      }, 40);
+    });
+  },
+
+  /* a view's own theme (`theme:` of the view) on its cards, in the mode Home Assistant shows (dark or light) */
+  _viewTheme(el, name) {
+    const th = this._hass?.themes, T = name && th?.themes?.[name];
+    if (!T) return;
+    const dark = !!th.darkMode, { modes, ...base } = T, vars = { ...base, ...(modes?.[dark ? 'dark' : 'light'] || {}) };
+    for (const [k, val] of Object.entries(vars)) {
+      if (val == null || typeof val === 'object') continue;
+      el.style.setProperty(`--${k}`, String(val));
+      // Home Assistant also gives every colour as r, g, b
+      const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(val).trim());
+      if (m && !k.startsWith('rgb-')) {
+        const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+        el.style.setProperty(`--rgb-${k}`, [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', '));
+      }
+    }
+  },
+
+  /* Linked views loaded ahead, a while after the card is shown: their dashboards' configuration and the code of their
+   * cards (Home Assistant loads a card's code the first time one is made), so a tap opens the pop-up at once */
+  _preloadViews() {
+    if (this._preloaded || !this._hass?.callWS || !window.loadCardHelpers) return;
+    this._preloaded = true;
+    const links = Object.values(this._M?.byRoom || {}).map((r) => viewLink(r.link)).filter(Boolean);
+    if (!links.length) return;
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    setTimeout(() => idle(async () => {
+      let helpers;
+      try { helpers = await window.loadCardHelpers(); } catch (e) { return; }
+      const types = new Set();
+      for (const V of links) {
+        let cfg;
+        try { cfg = await this._dashCfg(V.dash); } catch (e) { continue; }
+        const views = Array.isArray(cfg?.views) ? cfg.views : [];
+        const view = views.find((v) => v?.path === V.view) || (/^\d+$/.test(V.view) ? views[+V.view] : null);
+        const cards = [...(view?.cards || []), ...(view?.sections || []).flatMap((x) => x?.cards || [])];
+        for (const c of cards) {
+          if (!c?.type || types.has(c.type)) continue;
+          types.add(c.type);
+          try { helpers.createCardElement(c); } catch (e) { /* never mind */ }
+        }
+      }
+    }), 2000);
   },
 
   /* the view's cards, laid out like Home Assistant does: sections side by side (12 columns each), masonry columns, a

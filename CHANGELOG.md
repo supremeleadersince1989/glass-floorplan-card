@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+Nothing to change in your configuration. `language:` is no longer read: the card speaks the language of your Home Assistant profile.
+
+**Changed**
+- **Language from Home Assistant**: the language setting is gone from the editor; the card and the editor follow the language of the Home Assistant user (English or German, otherwise English). A `language:` key in the configuration is ignored and removed the next time you save in the editor
+- **The view pop-up looks like the view**: its cards get Home Assistant's fonts, text size and colours instead of the card's own, and the view's own `theme` if it has one (colours, rounded corners, borders …)
+- **Hidden devices in the editor's lists**: devices hidden in Home Assistant are listed too (lights, other layers, the entity pickers), so you can place them on the plan. *Place all* still leaves them out
+
+**Fixed**
+- **The view pop-up opens at its final size**: it no longer opens small and grows after a second or two. Its cards are laid out out of sight first and the pop-up opens once they are drawn; the card also loads the linked views' cards ahead, a few seconds after it is shown, so the pop-up opens at once
+
 ## 0.15.0
 
 Nothing to change in your configuration.
