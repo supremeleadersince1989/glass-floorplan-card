@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.14.0';
+const VERSION = '0.14.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -3670,14 +3670,19 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   /* the shell follows the content when its size changes (e.g. the volume slider appears) */
+  /* the pop-up follows its content: Home Assistant's cards (a view, 17) draw themselves only after they are put in, often
+   * while the pop-up still opens – then it catches up once the opening has run */
   _watchPop() {
     this._popRO?.disconnect();
-    let first = true;
+    const pop = this._pop;
     this._popRO = new ResizeObserver(() => {
-      if (first) { first = false; return; }
-      this._syncPop(true);
+      if (!this._popOpen || this._syncWait) return;
+      const run = [pop, this._shell].flatMap((el) => el.getAnimations()).filter((an) => an.playState === 'running');
+      if (!run.length) { this._syncPop(true); return; }
+      this._syncWait = Promise.all(run.map((an) => an.finished.catch(() => {}))).then(() => { this._syncWait = null; requestAnimationFrame(() => this._syncPop(true)); });
     });
-    this._popRO.observe(this._pop);
+    this._popRO.observe(pop);
+    if (pop.firstElementChild) this._popRO.observe(pop.firstElementChild);
   },
 
   _syncPop(animate) {
@@ -3687,6 +3692,9 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (shell.getAnimations().some((an) => an.playState === 'running')) return;
     const T = this._popTarget(O);
     const from = { l: pop.offsetLeft, t: pop.offsetTop };
+    // nothing moved: nothing to do
+    const sh = shell.style;
+    if (Math.abs(from.l - T.l) < 1 && Math.abs(from.t - T.t) < 1 && Math.abs(parseFloat(sh.width) - T.w) < 1 && Math.abs(parseFloat(sh.height) - T.h) < 1) return;
     Object.assign(pop.style, { left: `${T.l}px`, top: `${T.t}px` });
     const prev = { l: parseFloat(shell.style.left), t: parseFloat(shell.style.top), w: parseFloat(shell.style.width), h: parseFloat(shell.style.height) };
     this._setShell(T, 32);
@@ -7612,14 +7620,13 @@ function floorList(cfg) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     const name = String(f.name ?? f.short ?? i);
-    const sub = f.subtitle == null ? '' : String(f.subtitle).trim();
-    return { id, i, name, short: String(f.short ?? floorShort(name)), sub, def: !!f.default };
+    return { id, i, name, short: String(f.short ?? floorShort(name)), def: !!f.default };
   });
 }
-/* what the miniatures' labels show (floor_labels): `both` – the short label beside the miniature and the subtitle under it
- * (the default), `subtitle` – only the subtitle under it (the floor's name where it has none), `short` – only the label */
-const FLOOR_LABELS = ['both', 'subtitle', 'short'];
-const floorLabels = (cfg) => (FLOOR_LABELS.includes(cfg?.floor_labels) ? cfg.floor_labels : 'both');
+/* what the miniatures' labels show (floor_labels): `short` – the short label beside the miniature (the default), `name` –
+ * only the floor's name under it, `both` – the label beside it and the name under it (v0.14's `subtitle`: `name`) */
+const FLOOR_LABELS = ['short', 'name', 'both'];
+const floorLabels = (cfg) => { const v = cfg?.floor_labels === 'subtitle' ? 'name' : cfg?.floor_labels; return FLOOR_LABELS.includes(v) ? v : 'short'; };
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;
@@ -7691,7 +7698,7 @@ const STYLES_F = `
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 24px rgba(0, 0, 0, .28); }
 .floors.nav.h .fknob { top: 8px; bottom: 8px; left: 0; right: auto; }
 .floors.nav.h button { padding: 6px calc(var(--fs) * .7) 6px 6px; border-radius: 16px; }
-/* the subtitle under a miniature (floor_labels), as wide as it, in up to two lines */
+/* the floor's name under a miniature (floor_labels), as wide as it, in up to two lines */
 .floors.nav .fcol { display: flex; flex-direction: column; align-items: center; gap: max(4px, calc(var(--fs) * .3)); flex: none; width: var(--mw); }
 .floors.nav .fcol small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: calc(var(--mw) + 12px); margin: 0 -6px;
   font-size: max(11px, calc(var(--fs) * .56)); font-weight: 600; line-height: 1.25; letter-spacing: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; }
@@ -7740,13 +7747,12 @@ Object.assign(GlassFloorplanCard.prototype, {
     // drawn when its size is known (_drawMinis): rooms with the plan's gaps and rounded corners, lamps with its glow
     const mini = (f) => `<svg class="fmini" data-f="${f.i}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>`;
     this._miniPx = null;
-    return `<div class="floors nav${h ? ' h' : ''}${mode === 'subtitle' ? ' sub' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
+    return `<div class="floors nav${h ? ' h' : ''}${mode === 'name' ? ' sub' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}"><i class="fknob"></i>
       ${F.map((f) => {
-        // the subtitle under the miniature, the short label beside it (floor_labels)
-        const sub = mode === 'short' ? '' : mode === 'subtitle' ? f.sub || f.name : f.sub;
-        const fig = sub ? `<span class="fcol">${mini(f)}<small>${esc(sub)}</small></span>` : mini(f);
-        return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.sub ? `${f.name} – ${f.sub}` : f.name)}">${fig}${mode === 'subtitle' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
+        // the floor's name under the miniature, the short label beside it (floor_labels)
+        const fig = mode === 'short' ? mini(f) : `<span class="fcol">${mini(f)}<small>${esc(f.name)}</small></span>`;
+        return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${fig}${mode === 'name' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
       }).join('')}</div>`;
   },
   /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
@@ -12911,8 +12917,8 @@ Object.assign(STR.en, {
   ed_floorUp: 'Move up', ed_floorDown: 'Move down', ed_floorDel: 'Delete floor', ed_floorDelTitle: (n) => `Delete “${n}”?`,
   ed_floorDelText: 'Its rooms, windows and devices are removed. You can still undo it.', ed_floorDeleted: 'Floor deleted', ed_floorAdded: 'Floor added – draw its rooms',
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
-  ed_floorSub: 'Subtitle under the miniature (optional)', ed_floorLabels: 'Labels on the floor slider',
-  ed_fl_both: 'Label and subtitle', ed_fl_subtitle: 'Only the subtitle', ed_fl_short: 'Only the label',
+  ed_floorLabels: 'Labels on the floor slider',
+  ed_fl_short: 'Short label beside', ed_fl_name: 'Name under the miniature', ed_fl_both: 'Both',
   ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
@@ -12923,8 +12929,8 @@ Object.assign(STR.de, {
   ed_floorUp: 'Nach oben', ed_floorDown: 'Nach unten', ed_floorDel: 'Etage löschen', ed_floorDelTitle: (n) => `„${n}“ löschen?`,
   ed_floorDelText: 'Ihre Räume, Fenster und Geräte werden entfernt. Du kannst es noch rückgängig machen.', ed_floorDeleted: 'Etage gelöscht', ed_floorAdded: 'Etage hinzugefügt – zeichne ihre Räume',
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
-  ed_floorSub: 'Untertitel unter der Miniatur (optional)', ed_floorLabels: 'Beschriftung im Etagenregler',
-  ed_fl_both: 'Kürzel und Untertitel', ed_fl_subtitle: 'Nur der Untertitel', ed_fl_short: 'Nur das Kürzel',
+  ed_floorLabels: 'Beschriftung im Etagenregler',
+  ed_fl_short: 'Kürzel daneben', ed_fl_name: 'Name unter der Miniatur', ed_fl_both: 'Beides',
   ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
@@ -12945,8 +12951,6 @@ const EDITOR_FLOOR_STYLES = `
 .efrow .einp { min-width: 0; }
 .efrow .einp.nm { flex: 1; }
 .efrow .einp.sh { flex: none; width: 54px; text-align: center; }
-.efrow { flex-wrap: wrap; }
-.efrow .einp.sub { flex: 1 0 100%; }
 .efrow .ebtn.icon { flex: none; width: 32px; height: 32px; }
 .efirst { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 8px; font-size: 12px; color: var(--t3); }
 @media (max-width: 699px), (max-height: 499px) { .efloors { left: 10px; top: 10px; } }
@@ -13081,11 +13085,6 @@ Object.assign(GfcEditor.prototype, {
         Object.assign(this._btn(icon('up'), 'icon', () => this._moveFloor(i, 1)), { title: t('ed_floorUp'), disabled: i === F.length - 1 }),
         Object.assign(this._btn(icon('down'), 'icon', () => this._moveFloor(i, -1)), { title: t('ed_floorDown'), disabled: i === 0 }),
         Object.assign(this._btn(icon('trash'), 'icon', () => this._delFloor(i)), { title: t('ed_floorDel') }));
-      // a longer subtitle, under the floor's miniature on the card
-      const sub = this._inp(f.subtitle ?? '', (v) => { if (v.trim()) f.subtitle = v.trim(); else delete f.subtitle; }, { placeholder: t('ed_floorSub') });
-      sub.classList.add('sub');
-      sub.title = t('ed_floorSub');
-      row.append(sub);
       row.addEventListener('click', (e) => { if (e.target === row) this._goFloor(i); });
       I.append(row);
     }
@@ -13093,9 +13092,9 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_floorFirst'), this._drop(F.map((f, i) => [String(i), this._floorName(f, i)]).reverse(), String(Math.max(0, first)), (v) => {
       F.forEach((f, i) => { if (i === +v) f.default = true; else delete f.default; });
     })));
-    // what the miniatures on the card show: the label and the subtitle, only the subtitle, only the label
+    // what the miniatures on the card show: the short label beside, the name under, or both
     I.append(this._fieldEl(t('ed_floorLabels'), this._drop(FLOOR_LABELS.map((k) => [k, t(`ed_fl_${k}`)]), floorLabels(c), (v) => {
-      if (v && v !== 'both') c.floor_labels = v; else delete c.floor_labels;
+      if (v && v !== 'short') c.floor_labels = v; else delete c.floor_labels;
     })));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
     I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {
