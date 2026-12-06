@@ -8,7 +8,7 @@
   Demo without Home Assistant: a made-up flat with a simulated `hass` (nothing leaves the browser).
   The page imitates the Home Assistant frame (sidebar 256 px, header 56 px).
   Parameters: ?floors=1 three floors with the floor slider · ?scene=evening|day|off|cleaning|playing|cold|nomodes · ?lang=en|de · ?mobile=1 (used by phone.html; below 870 px the sidebar is a drawer anyway) · ?blank=1 empty plan · ?reset=1 forget edits
-              ?sidebar=0 hides the sidebar · ?edit=1 opens the floor plan editor
+              ?sidebar=0 hides the sidebar · ?edit=1 opens the floor plan editor · ?open=kitchen opens a room's view · ?labels=name|both floor slider labels
   Local: python3 -m http.server 8765 --bind 127.0.0.1  →  http://127.0.0.1:8765/demo/
 -->
 <style>
@@ -113,7 +113,7 @@ const sim = GFC_HASS(SCENE, LANG, () => { if (card) card.hass = sim.hass(); });
 window.__sim = sim;
 
 function mount() {
-  // ?tab=climate opens a layer, ?open=living a room (room id) or the weather (links to a view of the demo)
+  // ?open=kitchen opens a linked room's view in the pop-up (room id), ?open=weather the weather
   if (P.get('tab')) try { localStorage.setItem('glass-floorplan-card:default', JSON.stringify({ tab: P.get('tab') })); } catch (e) { /* ignore */ }
   card = document.createElement('glass-floorplan-card');
   card.id = 'card';
@@ -129,7 +129,7 @@ function start() {
   if (P.get('floors') === '1' && P.get('blank') !== '1') config.floors = demoFloors();
   // ?labels=name|both: what the floor miniatures show
   if (P.get('labels')) config.floor_labels = P.get('labels');
-  // a few rooms link to their own view (the three dots in their corner)
+  // a few rooms link to their own view: a tap on the room opens it in the card's pop-up (demo/cards.js draws its cards)
   for (const r of [...(config.rooms || []), ...(config.floors || []).flatMap((f) => f.rooms || [])]) if (DEMO_LINKS[r.id] && !('link' in r)) r.link = DEMO_LINKS[r.id];
   mount();
   document.getElementById('yaml').onclick = () => {

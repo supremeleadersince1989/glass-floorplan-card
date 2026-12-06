@@ -10,7 +10,7 @@ window.GFC_OPEN_EDITOR = (opts) => { const ed = document.createElement('glass-fl
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === CARD_TAG)) {
   window.customCards.push({
-    type: CARD_TAG, name: 'Glass Floorplan Card', preview: false, documentationURL: 'https://github.com/michael-schroeter/glass-floorplan-card',
+    type: CARD_TAG, name: 'Glass Floorplan Card', preview: false, documentationURL: 'https://github.com/supremeleadersince1989/glass-floorplan-card',
     description: 'Your home as a glass floor plan: lamps glow in their real colour, rooms open as pop-ups – with layers for light, climate, covers and a Roborock vacuum.',
   });
 }
