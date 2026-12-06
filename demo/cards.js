@@ -16,7 +16,7 @@
   };
   const DOT = { light: '#ffc640', switch: '#ffc640', cover: '#9c6bff', climate: '#ff8100', sensor: '#44739e', media_player: '#4a8bff' };
   const CSS = `:host { display: block; font-family: Roboto, system-ui, sans-serif; color: #e1e1e1; }
-    .c { background: #1c1c1e; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; box-sizing: border-box; height: 100%; }
+    .c { background: var(--ha-card-background, var(--card-background-color, #1c1c1e)); border: 1px solid var(--ha-card-border-color, rgba(255,255,255,.06)); border-radius: var(--ha-card-border-radius, 12px); color: var(--primary-text-color, #e1e1e1); box-sizing: border-box; height: 100%; }
     .tile { display: flex; align-items: center; gap: 10px; padding: 10px; min-height: 56px; cursor: pointer; }
     .ic { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; background: rgba(255,255,255,.07); }
     .ic i { width: 12px; height: 12px; border-radius: 50%; background: #8a8a8f; }
@@ -58,7 +58,18 @@
     }
   }
   customElements.define('demo-ha-card', DemoCard);
+  // like Home Assistant: the first card of a type waits for its code (here 0.9 s) and asks to be made again (ll-rebuild)
+  const loaded = new Set(['heading']), loading = {};
   window.loadCardHelpers = () => Promise.resolve({
-    createCardElement(cfg) { const el = document.createElement('demo-ha-card'); el.setConfig(cfg); return el; },
+    createCardElement(cfg) {
+      if (!loaded.has(cfg.type)) {
+        // (an element not defined yet, as Home Assistant hands out while a card's code loads)
+        const ph = document.createElement('demo-ha-lazy-card');
+        ph.style.cssText = 'display:block;height:36px';
+        (loading[cfg.type] ||= new Promise((r) => setTimeout(() => { loaded.add(cfg.type); r(); }, 900))).then(() => ph.dispatchEvent(new Event('ll-rebuild', { bubbles: true, composed: true })));
+        return ph;
+      }
+      const el = document.createElement('demo-ha-card'); el.setConfig(cfg); return el;
+    },
   });
 })();

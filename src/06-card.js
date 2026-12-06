@@ -106,6 +106,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (!config || typeof config !== 'object') throw new Error('Invalid configuration');
     this._config = JSON.parse(JSON.stringify(config));
     this._restore();
+    this._preloaded = false;
     if (this._config.auto_reload === false) UPD.off = true;
     if (this._built) this._rebuild();
   }
@@ -166,13 +167,14 @@ class GlassFloorplanCard extends HTMLElement {
     this._loadLabels();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
+    this._preloadViews();
     if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
 
   _useLang() {
-    const h = this._hass, c = this._config.language;
-    const l = c && c !== 'auto' ? c : h?.locale?.language || h?.language || 'en';
+    // the language of the Home Assistant user (their profile, else the system's); `language` in the config is no longer read
+    const h = this._hass, l = h?.locale?.language || h?.language || 'en';
     LANG = String(l).toLowerCase().startsWith('de') ? 'de' : 'en';
     LOCALE = h?.locale?.language || h?.language || (LANG === 'de' ? 'de-DE' : 'en');
   }

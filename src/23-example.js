@@ -4,7 +4,6 @@ function exampleConfig(lang = 'en') {
   const N = (en, d) => (de ? d : en);
   return {
     type: 'custom:glass-floorplan-card',
-    language: lang,
     rooms: [
       { id: 'kitchen', name: N('Kitchen', 'Küche'), area: 'kitchen', points: [[0, 0], [400, 0], [400, 220], [580, 220], [580, 320], [0, 320]],
         furniture: [[10, 10, 330, 72, 'counter'], [338, 10, 396, 76, 'fridge'], [140, 180, 280, 262, 'table'], [100, 203, 136, 239, 'chair'], [284, 203, 320, 239, 'chair']] },

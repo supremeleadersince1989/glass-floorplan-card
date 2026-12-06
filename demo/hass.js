@@ -305,7 +305,7 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
         const sec = (...cards) => ({ type: 'grid', cards });
         const views = {
           undefined: [v('home', 'Home', 'Zuhause'),
-            v('kitchen', 'Kitchen', 'Küche', { type: 'sections', sections: [
+            v('kitchen', 'Kitchen', 'Küche', { type: 'sections', theme: 'Warm kitchen', sections: [
               sec(head('Lights', 'Licht'), tile('light.kitchen_ceiling'), tile('light.kitchen_counter'), tile('light.dining_pendant'), tile('switch.coffee_machine')),
               sec(head('Climate', 'Klima'), tile('sensor.kitchen_temperature'), tile('sensor.kitchen_humidity'), tile('cover.kitchen', 12),
                 { type: 'markdown', content: N('Dishwasher done at **14:20** · fridge door closed.', 'Spülmaschine fertig um **14:20** · Kühlschrank zu.') })] }),
@@ -335,6 +335,8 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
       },
     },
     hassUrl: (p) => p,
+    // a theme of its own on the kitchen view (warmer cards, rounder corners)
+    themes: { darkMode: true, default_theme: 'default', themes: { 'Warm kitchen': { modes: { dark: { 'card-background-color': '#2a2018', 'ha-card-border-radius': '22px', 'ha-card-border-color': '#5a4430', 'primary-text-color': '#ffe9cf' } } } } },
   });
   timers.push(setInterval(() => { departures(); push(); }, 30e3));
   return { hass, S, calls, set: (id, state, attrs) => { upd(id, { state: String(state), attributes: attrs || {} }); push(); }, stop: () => timers.forEach(clearTimeout) };

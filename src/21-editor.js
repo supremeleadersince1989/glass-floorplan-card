@@ -101,8 +101,7 @@ class GfcEditor extends HTMLElement {
   }
 
   _useLang() {
-    const h = this._hs?.(), c = this._c?.language;
-    const l = c && c !== 'auto' ? c : h?.locale?.language || h?.language || 'en';
+    const h = this._hs?.(), l = h?.locale?.language || h?.language || 'en';
     LANG = String(l).toLowerCase().startsWith('de') ? 'de' : 'en';
     LOCALE = h?.locale?.language || h?.language || (LANG === 'de' ? 'de-DE' : 'en');
   }
@@ -308,10 +307,9 @@ class GfcEditor extends HTMLElement {
       this._change(() => {
         // with floors: only the floor shown starts over
         if (this._c.floors) { for (const k of FLOOR_PLAN) delete this._c[k]; normEditorConfig(this._c); return; }
-        const keep = { type: this._c.type, language: this._c.language };
+        const keep = { type: this._c.type };
         for (const k of Object.keys(this._c)) delete this._c[k];
         Object.assign(this._c, normEditorConfig(keep));
-        if (!this._c.language) delete this._c.language;
       }, { panel: false });
       this._ulSrc = null;
       this._doneAreas = new Set(); this._hints = [];
@@ -1734,6 +1732,8 @@ class GfcEditor extends HTMLElement {
 
 /* ---------------------------------------------------------------- helpers shared by editor and auto setup */
 function normEditorConfig(c) {
+  // the card follows Home Assistant's language: an old `language` key goes
+  delete c.language;
   // rooms by their corner points (rounded; points in the middle of a wall stay – they are where a wall can be moved in
   // part); a room without a usable outline is dropped
   c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).map((r, i) => {

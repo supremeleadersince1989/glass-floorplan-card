@@ -112,7 +112,7 @@ class GfcCardEditor extends HTMLElement {
   _render() {
     if (!this._config) return;
     const h = this._hass, c = this._config;
-    LANG = String(c.language && c.language !== 'auto' ? c.language : h?.locale?.language || h?.language || 'en').startsWith('de') ? 'de' : 'en';
+    LANG = String(h?.locale?.language || h?.language || 'en').startsWith('de') ? 'de' : 'en';
     LOCALE = h?.locale?.language || LANG;
     const rooms = (c.rooms || []).map((r) => ({ r, P: cfgShape(r) })).filter((x) => x.P);
     const B = bboxOf(rooms.map((x) => polyBox(x.P)));
