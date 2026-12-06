@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Furniture turns in 45° steps**: **R** or the turn button next to a selected piece turns it by 45° (it used to be 90°), **Shift + R** turns it back. A diagonal sofa, bed or table is drawn turned on the card, on phones and in the dashboard preview; its handles turn with it, so you resize it along its own sides. In YAML the angle is a number after the kind, `[x1, y1, x2, y2, sofa, 45]` (or `angle: 45`); pieces standing straight keep their configuration as it was
+
 ## 0.16.0
 
 Nothing to change in your configuration. `language:` is no longer read: the card speaks the language of your Home Assistant profile.

@@ -261,7 +261,7 @@ class GlassFloorplanCard extends HTMLElement {
     });
 
     const rooms = M.rooms.map((r) => {
-      const furn = r.furn.map((f) => `<i class="fu${f.circle ? ' c' : ''} ${esc(f.kind)}" style="${inRoom(r.r, f.r)}${f.circle ? '' : `;--fr:${f.rad}`}"></i>`).join('');
+      const furn = r.furn.map((f) => `<i class="fu${f.circle ? ' c' : ''} ${esc(f.kind)}" style="${inRoom(r.r, f.r)}${f.circle ? '' : `;--fr:${f.rad}`}${f.angle ? `;transform:rotate(${f.angle}deg)` : ''}"></i>`).join('');
       // lamps: spots get a small halo + light cones, all others a round glow
       const glows = lights.filter((l) => l.room === r.id).map((l) => {
         const rr = (l.reach / D).toFixed(1);

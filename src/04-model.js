@@ -109,9 +109,14 @@ function normSeg(a) {
   return [x, Math.min(y1, y2), x, Math.max(y1, y2)];
 }
 const segH = (s) => s[1] === s[3];
+/* A piece of furniture: [x1, y1, x2, y2, kind] or [x1, y1, x2, y2, radius, kind] (a number after the kind: its angle),
+ * or { rect, kind, radius, angle }. The rectangle is the piece itself, unturned; `angle` (degrees, clockwise) turns it
+ * about its middle. A piece looks the same after half a turn, so the angle is kept between 0 and 180. */
+const furnKindAt = (f) => (typeof f[5] === 'string' ? 5 : typeof f[4] === 'string' ? 4 : -1);
+const normAngle = (a) => { const v = ((+a % 180) + 180) % 180; return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0; };
 function normFurn(f) {
   if (!f) return null;
-  let rect, kind = 'block', rad = null, circle = false;
+  let rect, kind = 'block', rad = null, circle = false, angle = 0;
   if (Array.isArray(f)) {
     rect = normRect(f);
     const k = f[4];
@@ -119,15 +124,29 @@ function normFurn(f) {
     else if (typeof k === 'number') rad = k;
     else if (typeof k === 'string') kind = k;
     if (typeof f[5] === 'string') kind = f[5];
+    const ki = furnKindAt(f);
+    if (ki > 0 && typeof f[ki + 1] === 'number') angle = normAngle(f[ki + 1]);
   } else {
     rect = normRect(f.rect);
     kind = f.kind || 'block';
     if (f.radius != null) rad = +f.radius;
+    if (f.angle != null) angle = normAngle(f.angle);
   }
   if (!rect) return null;
   const def = FURN_KINDS[kind] || FURN_KINDS.block;
   if (def.c) circle = true;
-  return { r: rect, kind, rad: rad ?? def.r ?? 8, circle };
+  return { r: rect, kind, rad: rad ?? def.r ?? 8, circle, angle: circle ? 0 : angle };
+}
+/* turns a point about c by deg degrees (clockwise on the plan: y points down) */
+function turnPt([x, y], [cx, cy], deg) {
+  const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a), dx = x - cx, dy = y - cy;
+  return [cx + dx * co - dy * si, cy + dx * si + dy * co];
+}
+/* the space a piece takes on the plan (its turned corners' box) */
+function furnBox(F) {
+  if (!F.angle) return F.r;
+  const c = center(F.r);
+  return bboxOf([[F.r[0], F.r[1]], [F.r[2], F.r[1]], [F.r[2], F.r[3]], [F.r[0], F.r[3]]].map((p) => { const q = turnPt(p, c, F.angle); return [...q, ...q]; }));
 }
 /* Home Assistant's action schema (tap_action / hold_action / double_tap_action): { action: toggle | more-info | navigate | url |
  * perform-action | assist | fire-dom-event | none, … } – a plain string is the action alone; missing or "default" = the card's own */

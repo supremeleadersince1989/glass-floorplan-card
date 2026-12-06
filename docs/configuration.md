@@ -110,6 +110,7 @@ rooms:
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
       - [100, 430, 180, 520, round_table]
+      - [330, 400, 490, 490, table, 45]  # a number after the kind: turned by 45° (clockwise, about its middle)
   - id: hallway
     name: Hall
     area: hallway
@@ -192,5 +193,5 @@ mobile:
 | `size` | `[width, height]` in tiles |
 | `tap_action`, `hold_action`, `double_tap_action` | As for entities |
 
-Furniture kinds: `sofa armchair bed bed_single table round_table chair desk wardrobe shelf sideboard tv counter fridge bath shower toilet sink washer plant rug stairs block`. A `tv` piece glows while a media player in the room is on.
+Furniture kinds: `sofa armchair bed bed_single table round_table chair desk wardrobe shelf sideboard tv counter fridge bath shower toilet sink washer plant rug stairs block`. A `tv` piece glows while a media player in the room is on. A piece can be turned by any angle: a number after the kind (`[x1, y1, x2, y2, kind, 45]`, or `angle: 45` in the `{ rect, kind }` form). The rectangle is the unturned piece; it turns about its middle. In the editor, **R** (or the turn button next to a piece) turns it by 45°, **Shift + R** back.
 
