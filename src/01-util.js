@@ -1,5 +1,5 @@
 /*! Glass Floorplan Card – a glassy, Apple-style floor plan for Home Assistant.
- * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
+ * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 const VERSION = 'dev';
 const CARD_TAG = 'glass-floorplan-card';
