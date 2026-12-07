@@ -347,7 +347,7 @@ class GlassFloorplanCard extends HTMLElement {
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
   </defs></svg>
-  ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
+  ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>${bgMode(this._config.background) === 'card' ? '<ha-card class="hcrim" aria-hidden="true"></ha-card>' : ''}
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>

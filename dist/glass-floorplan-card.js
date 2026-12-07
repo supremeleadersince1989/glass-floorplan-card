@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.23.1';
+const VERSION = '0.23.2';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1394,6 +1394,13 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: var(--ha-card-box-shadow, none);
   -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none); }
 .root.cardbg .bg { opacity: .4; }
+/* the theme's edge – its rim, the light on its corners (an inset shadow, a border, what card-mod draws) – on top of the colour
+ * wash, as on the theme's other cards: a second ha-card over the wash with nothing but its edge (the card below keeps the
+ * surface, the blur and the shadow, and gives up its border so it is not drawn twice) */
+.root.cardbg > .hcrim { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: block; margin: 0;
+  background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.root.cardbg > .hcrim:not(:defined) { display: none; }
+.root.cardbg > .hcbg:defined { border-color: transparent !important; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
@@ -2479,7 +2486,7 @@ class GlassFloorplanCard extends HTMLElement {
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
   </defs></svg>
-  ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>
+  ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>${bgMode(this._config.background) === 'card' ? '<ha-card class="hcrim" aria-hidden="true"></ha-card>' : ''}
   <div class="lay">
     <div class="stage">
       <div class="glows">${glows}</div>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.2
+
+Nothing to change in your configuration.
+
+**Fixed**
+- **The theme's light on the card's corners**: with a glass theme (Liquid Glass and others), the floor plan card now shows the same rim as the dashboard's other cards – the light along its edge and on its corners. The plan's colour wash used to lie over it and almost hid it. The card's surface, blur and shadow stay as they were
+
 ## 0.23.1
 
 Nothing to change in your configuration.
