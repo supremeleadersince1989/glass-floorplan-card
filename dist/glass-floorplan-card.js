@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.27.0';
+const VERSION = '0.28.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1406,6 +1406,16 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   transform: translate(-50%, -50%) scale(.6); transition: opacity 1.1s ease, transform 1.6s cubic-bezier(.16, .8, .24, 1); }
 .glows i.on { opacity: var(--o, 1); transform: translate(-50%, -50%) scale(1); }
 /* a lamp's light stays in its room and falls through its doors and windows only (lightMask) */
+/* the light through the windows: from the lamp to the card's farthest corner, fading all the way */
+.olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease; }
+.olights i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease;
+  --ox: calc(var(--sx, 24px) + var(--sw, 700px) * var(--lx)); --oy: calc(var(--sy, 20px) + var(--sh, 640px) * var(--ly));
+  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), .3), rgba(var(--c), .14) 22%, rgba(var(--c), .05) 60%, rgba(var(--c), 0));
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
+  -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
+  mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my)); }
+.olights i.on { opacity: var(--o, 1); }
 .glows .lgm { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 
 .pas { position: absolute; z-index: 0; border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
@@ -1568,7 +1578,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.on .act { opacity: 1; transform: none; }
 /* markers of other layers fade out */
 .lamp.hid, .dev.hid { opacity: 0; transform: scale(.5); pointer-events: none; }
-.root[data-glow="dim"] .rgl, .root[data-glow="dim"] .glows { opacity: .3; }
+.root[data-glow="dim"] .rgl, .root[data-glow="dim"] .glows, .root[data-glow="dim"] .olights { opacity: .3; }
 .root[data-glow="dim"] .room.lit::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .root[data-glow="dim"] .room.lit { box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 
@@ -1615,7 +1625,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .gcard > .gv { display: flex; flex-direction: column; height: 100%; animation: fadein .5s cubic-bezier(.2, .8, .2, 1) both; }
 .root.ev .gcard > .gv { animation: none; }
 /* editor, while the plan itself is built: only rooms, furniture, windows and doors – no devices, lamp light or layer bar */
-.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .rgl > i[data-e], .root.bare .bot, .root.bare .dockm, .root.bare .trail,
+.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .olights, .root.bare .rgl > i[data-e], .root.bare .bot, .root.bare .dockm, .root.bare .trail,
 .root.bare .tabs, .root.bare .badge, .root.bare .ctint { visibility: hidden !important; }
 @keyframes fadein { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
 /* small layer card: name and state on the left, the buttons as round icons on the right, the strip below */
@@ -2177,10 +2187,10 @@ function wallOf(M, s) {
  * each door (`doors`) of the room into the room behind it, through each window and the front door to the outside – as
  * far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
  * over the stage), or '' when the lamp is in no room. */
-function lightMask(M, S, roomId, at) {
+function lightMask(M, S, roomId, at, out = false) {
   const own = M.rooms.find((r) => r.id === roomId);
   if (!own || !at) return '';
-  const D = M.D, K = (S.w + S.h) * 2, n = (v) => +v.toFixed(1);
+  const D = M.D, K = (S.w + S.h) * 6, n = (v) => +v.toFixed(1);
   const poly = (P) => `<polygon points="${P.map((p) => `${n(p[0])},${n(p[1])}`).join(' ')}"/>`;
   const on = (r, s) => !!wallOf({ D, rooms: [r] }, s);
   // the fan of light from the lamp through the opening s (a lamp at the wall is taken a little into the room)
@@ -2201,17 +2211,23 @@ function lightMask(M, S, roomId, at) {
     if (f) { doors.push(f); behind.forEach((r) => next.add(r)); }
   }
   const outs = M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
-  const box = `x="${n(S.x)}" y="${n(S.y)}" width="${n(S.w)}" height="${n(S.h)}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(S.x)} ${n(S.y)} ${n(S.w)} ${n(S.h)}" preserveAspectRatio="none"><defs>`
+  // out: only the light that leaves through the windows, over the plan and E times its size around it (the whole card)
+  if (out && !outs.length) return '';
+  const E = out ? 2 : 0, V = [S.x - E * S.w, S.y - E * S.h, (2 * E + 1) * S.w, (2 * E + 1) * S.h];
+  if (out) { doors.length = 0; }
+  const box = `x="${n(V[0])}" y="${n(V[1])}" width="${n(V[2])}" height="${n(V[3])}"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${V.map(n).join(' ')}" preserveAspectRatio="none"><defs>`
     + `<filter id="b" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(2.5 * D)}"/></filter>`
+    + (out ? `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(14 * D)}"/></filter>` : '')
     + (doors.length ? `<clipPath id="n">${[...next].map((r) => poly(r.pts)).join('')}</clipPath>` : '')
     + (outs.length ? `<mask id="o" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g fill="#000">${M.rooms.filter((r) => r !== own).map((r) => poly(r.pts)).join('')}</g></mask>` : '')
-    + `</defs><g fill="#fff" filter="url(#b)">${poly(own.pts)}`
+    + `</defs><g fill="#fff" filter="url(#b)">${out ? '' : poly(own.pts)}`
     + (doors.length ? `<g clip-path="url(#n)">${doors.join('')}</g>` : '')
-    + (outs.length ? `<g mask="url(#o)">${outs.join('')}</g>` : '')
+    + (outs.length ? `<g mask="url(#o)">${out ? `<g filter="url(#s)">${outs.join('')}</g>` : outs.join('')}</g>` : '')
     + '</g></svg>';
   const u = `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
-  return `-webkit-mask-image:${u};mask-image:${u}`;
+  const at2 = out ? `;--mx:${E};--my:${E};--mk:${2 * E + 1}` : '';
+  return `-webkit-mask-image:${u};mask-image:${u}${at2}`;
 }
 /* The glass tile of a room that is not a plain rectangle: its outline as a clip-path (corners rounded like the tile's),
  * the same outline as a thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
@@ -2487,6 +2503,9 @@ class GlassFloorplanCard extends HTMLElement {
 
     // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightMask)
     const lit = (e, i) => { const mk = lightMask(M, S, e.room, e.at); return mk ? `<div class="lgm" style="${mk}">${i}</div>` : i; };
+    // … and its light through the windows to the outside: fading out only at the card's corners
+    const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
+    const olights = lights.map(far).join('') + M.ents.filter((e) => e.kind === 'media' && e.at).map(far).join('');
     const glows = lights.map((l) => lit(l, `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
@@ -2525,6 +2544,7 @@ class GlassFloorplanCard extends HTMLElement {
   </defs></svg>
   ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>${bgMode(this._config.background) === 'card' ? '<ha-card class="hcrim" aria-hidden="true"></ha-card>' : ''}
   <div class="lay">
+    <div class="olights">${olights}</div>
     <div class="stage">
       <div class="glows">${glows}</div>
       ${pas}${rooms}${wins}${this._openingsHtml(G)}${vac}${markers}${dock ? '' : bar}${Wd.floors ? this._floorHtml(G) : ''}
@@ -3234,7 +3254,7 @@ class GlassFloorplanCard extends HTMLElement {
       const on = isOn(st), b = on ? briPct(st) : 0, rgb = lightRgb(l, st), dim = dimmable(st);
       if (this._mk[l.entity]) this._updLampEl(l, this._mk[l.entity]);
       const o = (0.5 + 0.5 * (dim ? b / 100 : 1)).toFixed(2);
-      for (const g of sr.querySelectorAll(`.rgl i[data-e="${CSS.escape(l.entity)}"], .glows i[data-e="${CSS.escape(l.entity)}"]`)) {
+      for (const g of sr.querySelectorAll(`.rgl i[data-e="${CSS.escape(l.entity)}"], .glows i[data-e="${CSS.escape(l.entity)}"], .olights i[data-e="${CSS.escape(l.entity)}"]`)) {
         g.style.setProperty('--c', rgb.join(','));
         g.style.setProperty('--o', o);
         g.classList.toggle('on', on);
