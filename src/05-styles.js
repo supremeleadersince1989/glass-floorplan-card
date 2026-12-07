@@ -65,6 +65,8 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   background: radial-gradient(closest-side, rgba(var(--c), .3), rgba(var(--c), .1) 52%, rgba(var(--c), 0)); opacity: 0;
   transform: translate(-50%, -50%) scale(.6); transition: opacity 1.1s ease, transform 1.6s cubic-bezier(.16, .8, .24, 1); }
 .glows i.on { opacity: var(--o, 1); transform: translate(-50%, -50%) scale(1); }
+/* a lamp's light stays in its room and falls through its doors and windows only (lightMask) */
+.glows .lgm { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 
 .pas { position: absolute; z-index: 0; border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
 .win { position: absolute; z-index: 4; height: max(2px, calc(3.4 * var(--u))); transform: translateY(-50%); border-radius: 4px; pointer-events: none;
