@@ -61,7 +61,7 @@ function exampleConfig(lang = 'en') {
       { entity: 'binary_sensor.hallway_motion', at: [970, 490] },
       { entity: 'fan.bedroom_fan', at: [700, 300] },
     ],
-    door: { open: 'button.front_door_open', doorbell: 'event.front_door_doorbell', at: [1140, 490] },
+    door: { lock: 'lock.front_door', contact: 'binary_sensor.front_door_contact', doorbell: 'event.front_door_doorbell', at: [1140, 490] },
     vacuum: { entity: 'vacuum.roborock_s8', dock: [960, 536] },
     weather: 'weather.home',
     tiles: [{ id: 'energy', name: N('Energy', 'Energie'), icon: 'bolt', entities: ['sensor.home_power', { entity: 'sensor.energy_today', name: N('Today', 'Heute') }] }],

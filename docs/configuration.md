@@ -10,8 +10,8 @@ Everything can be set in the floor plan editor. This page walks through it and i
 2. In the card editor, click **Open floor plan editor**. It shows your card live, at the size of your screen (switch between *Laptop* and *Phone* at the top). Tapping a lamp there opens its settings instead of switching it.
 3. **Template**: pick one of three ways – load a picture of your floor plan (**1 · Scale**: measure one wall, **2 · Rooms**: **Find rooms automatically** or trace them), import a file from the [Claude skill](claude-skill.md), or start with one room per Home Assistant area. **Next** at the bottom of every step leads on. **Start over** (bottom left) empties everything. The editor opens again the way you left it. A template picture only shows once you choose it, and it stays in this browser.
 4. **Rooms**: rooms named like an area are linked by themselves (on import and when you type a name, also across languages: *Living* ↔ *Wohnzimmer*); drag any other area onto its room. A linked room takes the area's name – rename it as you like, linking again names it again. **Link to the room's view** picks the dashboard view a tap on the room opens (see [Room views](#room-views)). Without a template, drag a room to move it and draw new ones on free space. While you build the plan (template, rooms, furniture, windows) devices stay hidden.
-5. **Furniture**, **Windows & doors**: optional, purely for the looks. *Add typical furniture* fills empty rooms by their kind (bed, sofa and TV, kitchen, bath …). Tap a window or the front door to pick its **contact** – see [Window and door contacts](#window-and-door-contacts).
-6. **Devices**: every linked area's devices are in their room already (once – what you remove stays away; lamps and the TV where a floor plan file says). Drag to move, tap for settings, drag more from the list. Under *More entities* any other entity can be added to the plan (search, by area or label). The front door opener and doorbell are set under **Tiles**.
+5. **Furniture**, **Windows & doors**: optional, purely for the looks. *Add typical furniture* fills empty rooms by their kind (bed, sofa and TV, kitchen, bath …). Tap a window to pick its **contact** – see [Window and door contacts](#window-and-door-contacts). Tap a door and switch on **Front door** to make it your entrance with its smart lock – see [Front door and smart lock](#front-door-and-smart-lock).
+6. **Devices**: every linked area's devices are in their room already (once – what you remove stays away; lamps and the TV where a floor plan file says). Drag to move, tap for settings, drag more from the list. Under *More entities* any other entity can be added to the plan (search, by area or label). The front door's lock, door sensor, opener and doorbell are set on the front door itself (tap the door under **Windows & doors**) or under **Tiles**.
    In a device's settings, **Actions** sets what tapping, holding and double tapping do – the same choices as everywhere in Home Assistant (toggle, more info, open a dashboard page or website, perform any action …). Inside Home Assistant this is Home Assistant's own action editor. *Default* keeps the card's own behaviour.
 7. **Tiles**: weather, inside climate, front door – and **your own tiles**: a few values of your choice (the first one large, e.g. power now + energy today), **buttons** like the ones on the plan (each switches a device of your choice or runs its own action, e.g. *open a dashboard page*; a larger tile holds more buttons) or **any Home Assistant card** (camera, graph, thermostat, a card from HACS …) in a glass frame. They find a free corner of the plan like the others; drag them to place them yourself.
    The **Home card** (the overview with *Mode* and *All off*) comes in three sizes – *normal*, *small* (round buttons beside the state), *smaller* (without the strip as well) – and leaves out what does not fit; it can also be hidden. Laptop and phone are arranged separately (*Arranging for* at the top of the list): on a phone the Home card sits below the plan until you put it into the plan.
@@ -37,6 +37,28 @@ A window or door contact shows **on its window**, not as a button: when the wind
 - **By hand**: in the editor, tap a window and choose its *Contact*, or drag a contact onto another window. In a device's settings, *Assign to window / door* is *Automatic*, *On* (any entity, e.g. a sensor without a device class, onto the nearest window) or *Off* (a normal round button). In YAML that is `opening: true` / `opening: false`.
 - A contact in a room without a drawn window stays a button. Draw the window under **Windows & doors** and it moves there.
 - **Devices that open something** can show there too (*On*): a door opener (button) swings the door open in green for a minute after it was pressed, a lock while it reports *open*, a switch (e.g. a window drive) while it is on. Like contacts they show only there, without a round button.
+
+## Front door and smart lock
+
+Any door on the plan can be the front door. In the editor: **Windows & doors** → **Door** → click on a wall to add a door (also by tapping on a phone or tablet) → tap the door → switch on **Front door**. Switching it on for another door moves the front door there; the old one stays a normal door.
+
+The front door then takes its devices, all optional:
+
+- **Smart lock**: any `lock` entity – a **Nuki added via Matter**, the Nuki integration or another brand. If Home Assistant has only one lock, it is taken right away. The lock shows as a small disc in the middle of the door: white when locked, orange when unlocked, green while the door is unlatched (`open`), red when jammed. A tap on the door opens the front door pop-up with the lock's state, a **Lock / Unlock** button (unlocking needs a second tap) and **Slide to open**, if the lock can unlatch (the lock's *open* feature, which a Nuki via Matter reports when unbolting is on).
+- **Door sensor**: a `binary_sensor` of class `door`. By default the lock's own one: a Nuki with its door sensor reports the door state over Matter as a door sensor on the lock's device. The door swings open on the plan while it reports open.
+- **Door opener**: a buzzer, button, switch or script. With one, *Slide to open* uses it instead of the lock.
+- **Doorbell**: an `event` or a `binary_sensor`.
+
+```yaml
+entrance: [1180, 450, 1180, 530]          # the front door: a door on any wall
+door:
+  lock: lock.front_door                   # Nuki via Matter (or any lock)
+  contact: binary_sensor.front_door_door  # optional – default: the lock's own door sensor
+  open: button.front_door_buzzer          # optional door opener
+  doorbell: event.front_door_doorbell     # optional
+```
+
+A lock under `open:` (as before 0.20.0) still works and counts as the lock.
 
 ## Size
 
@@ -140,7 +162,7 @@ rooms:
     points: [[0, 0], [250, 0], [250, 120], [400, 120], [400, 320], [0, 320]]   # L-shaped: six corners
 windows: [[100, 660, 480, 660], [0, 400, 0, 600]]     # segments on walls
 doors: [[580, 460, 580, 540]]                         # passages between rooms
-entrance: [1180, 450, 1180, 530]                      # front door on an outer wall
+entrance: [1180, 450, 1180, 530]                      # the front door (a door on any wall)
 entities:
   - entity: light.living_room_ceiling
     at: [300, 470]        # position on the plan
@@ -156,7 +178,7 @@ entities:
     at: [1140, 490]
     tap_action: { action: toggle, confirmation: true }   # Home Assistant's action schema
     hold_action: { action: more-info }
-door: { open: button.front_door_open, doorbell: event.front_door_doorbell, at: [1140, 490] }
+door: { lock: lock.front_door, doorbell: event.front_door_doorbell, at: [1140, 490] }   # see Front door and smart lock
 weather: weather.home      # default: first weather entity; false hides the tile
 indoor: [sensor.kitchen_temperature]   # default: all placed climate entities; false hides the tile
 tiles:                     # own tiles

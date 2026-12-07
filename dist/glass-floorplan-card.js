@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.19.0';
+const VERSION = '0.20.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -128,7 +128,7 @@ const STR = {
     nOn: (n) => `${n} on`, nActive: (n) => `${n} active`, lightsOn: (n) => `${n} ${pl(n, 'light', 'lights')} on`, allOffState: 'All off',
     modes: 'Mode', mode: 'Mode', allOff: 'All off', switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'light', 'lights') : pl(n, 'device', 'devices')} switched off`,
     outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week',
-    humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door',
+    humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door', doorIsOpen: 'Door open', doorIsClosed: 'Door closed', doorLock: 'Lock',
     close_: 'Close', hourly: 'Hourly', days8: '8 days', compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `feels like ${n}°`, lowHigh: (l, h) => `Low ${l}°  ·  High ${h}°`, humidity: 'Humidity', wind: 'Wind', sunrise: 'Sunrise', sunset: 'Sunset',
     loadingForecast: 'Loading forecast …',
@@ -191,7 +191,7 @@ const STR = {
     nOn: (n) => `${n} an`, nActive: (n) => `${n} aktiv`, lightsOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} an`, allOffState: 'Alles aus',
     modes: 'Mode', mode: 'Mode', allOff: 'Alle aus', switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'Licht', 'Lichter') : pl(n, 'Gerät', 'Geräte')} ausgeschaltet`,
     outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche',
-    humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür',
+    humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür', doorIsOpen: 'Tür offen', doorIsClosed: 'Tür zu', doorLock: 'Schloss',
     hourly: 'Stündlich', days8: '8 Tage', compass: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `gefühlt ${n}°`, lowHigh: (l, h) => `Tief ${l}°  ·  Hoch ${h}°`, humidity: 'Luftfeuchte', wind: 'Wind', sunrise: 'Sonnenaufgang', sunset: 'Sonnenuntergang',
     loadingForecast: 'Vorhersage wird geladen …',
@@ -826,7 +826,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
   const seen = new Set();
   const ents = (Array.isArray(cfg.entities) ? cfg.entities : []).map(normEntity).filter((e) => e && !seen.has(e.entity) && seen.add(e.entity));
   const d = cfg.door;
-  const door = d && (d.open || d.doorbell) ? { open: d.open || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null } : null;
+  const door = normDoor(d);
   const v = cfg.vacuum;
   const vac = v && v.entity ? { ...v, dock: normPt(v.dock) } : null;
   const tids = new Set();
@@ -921,6 +921,24 @@ function buildLayers(M) {
 }
 const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity));
 
+/* The front door: a smart lock (any lock.* entity – a Nuki or another lock via Matter, the Nuki integration …), a door
+ * sensor, a door opener (buzzer, button) and a doorbell, each optional. A lock under `open:` (before 0.20.0) is the lock. */
+function normDoor(d) {
+  if (!d || typeof d !== 'object') return null;
+  let open = d.open || null, lock = d.lock || null;
+  if (!lock && open && domainOf(open) === 'lock') { lock = open; open = null; }
+  if (!open && !lock && !d.doorbell) return null;
+  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null };
+}
+/* the door sensor of a lock: the binary sensor of class door on the lock's own device (a Matter lock reports its door state so) */
+function lockContact(lock, hass) {
+  const dev = lock && hass?.entities?.[lock]?.device_id;
+  if (!dev) return null;
+  return Object.values(hass.entities).find((x) => x.device_id === dev && domainOf(x.entity_id) === 'binary_sensor' && hass.states?.[x.entity_id]?.attributes?.device_class === 'door')?.entity_id || null;
+}
+/* the lock can unlatch (open the door, not only unlock): lock feature OPEN */
+const lockCanOpen = (st) => !!((+st?.attributes?.supported_features || 0) & 1);
+
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
  * a window contact a window) – in every layer, instead of a button. opening: true puts any device on the nearest one of the
@@ -936,8 +954,15 @@ function assignOpenings(M, hass) {
     o.rooms = M.rooms.filter((r) => wallOf({ D, rooms: [r] }, o.s)).map((r) => r.id);
   }
   M.openings = ops;
+  // the front door's own lock and door sensor show on the front door
+  const fd = ops.find((o) => o.door), own = [];
+  if (M.door) {
+    M.door.contact = M.door.contact || lockContact(M.door.lock, hass);
+    if (fd) for (const id of [M.door.contact, M.door.lock]) if (id && hass?.states?.[id]) { fd.sens.push(id); own.push(id); }
+  }
   for (const e of M.ents) {
     e.win = null;
+    if (own.includes(e.entity)) { e.win = fd; continue; }
     if (e.opening === false || e.kind === 'light' || e.kind === 'media') continue;
     const st = hass?.states?.[e.entity];
     if (e.opening !== true && !openingSensor(e.entity, st)) continue;
@@ -1406,6 +1431,14 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .wsn[data-st="tilt"] { --ty: calc(var(--sg) * 7 * var(--u)); }
 .wsn.v[data-st="tilt"] { --ty: 0px; --tx: calc(var(--sg) * -7 * var(--u)); }
 .wsn.go .wl, .wsn.go .sa { background: rgb(var(--green)); box-shadow: 0 0 calc(10 * var(--u)) rgba(var(--green), .8), 0 0 calc(26 * var(--u)) rgba(var(--green), .35); }
+/* the front door's lock: a small glass disc in the middle of the door – white locked, orange unlocked, red jammed */
+.wsn .lkb { position: absolute; left: 50%; top: 50%; width: max(16px, calc(24 * var(--u))); height: max(16px, calc(24 * var(--u))); transform: translate(-50%, -50%); border-radius: 50%;
+  display: grid; place-items: center; pointer-events: none; color: #fff; background: rgba(28, 30, 36, .78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 2px 8px rgba(0, 0, 0, .35); transition: background .4s, color .4s; }
+.wsn .lkb .ic { width: 62%; height: 62%; --ip: currentColor; stroke-width: 2.2; }
+.wsn .lkb[data-s="unlocked"], .wsn .lkb[data-s="unlocking"], .wsn .lkb[data-s="locking"] { background: rgb(var(--orange)); color: #2a1600; }
+.wsn .lkb[data-s="open"], .wsn .lkb[data-s="opening"] { background: rgb(var(--green)); color: #04210c; }
+.wsn .lkb[data-s="jammed"] { background: rgb(255, 90, 70); color: #fff; }
+.wsn .lkb[data-s="unavailable"], .wsn .lkb[data-s="unknown"] { opacity: .45; }
 .wsn:focus-visible { outline: 2px solid rgba(var(--blue), .9); outline-offset: 2px; border-radius: 6px; }
 
 .room { position: absolute; z-index: 1; border-radius: calc(15 * var(--u)); overflow: hidden; cursor: pointer; outline: none;
@@ -1921,6 +1954,25 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .media:not(.compact) > .lgrow, .media.compact > :not(.lgrow) { display: none; }
 .media.compact + .media, .media + .media.compact { margin-top: 12px; padding-top: 0; border-top: 0; }
 
+/* front door: the lock */
+.lkrow { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; margin-bottom: 12px; border-radius: 18px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.lkrow .lki { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 20px; color: #fff; background: rgba(255, 255, 255, .1); transition: background .4s, color .4s; }
+.lkrow .lki .ic { --ip: currentColor; stroke-width: 2; }
+.lkrow[data-s="unlocked"] .lki, .lkrow[data-s="unlocking"] .lki, .lkrow[data-s="locking"] .lki { background: rgb(var(--orange)); color: #2a1600; }
+.lkrow[data-s="open"] .lki, .lkrow[data-s="opening"] .lki { background: rgb(var(--green)); color: #04210c; }
+.lkrow[data-s="jammed"] .lki { background: rgb(var(--red)); }
+.lkrow[data-s="na"] { opacity: .55; }
+.lkrow .lkt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lkrow .lkt b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.lkrow .lkt small { font-size: 12.5px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lkrow .lkbtn { flex: none; border: 0; border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 600; color: #111; background: rgba(255, 255, 255, .92); cursor: pointer; }
+.lkrow .lkbtn.arm { background: rgb(var(--orange)); color: #2a1600; }
+.lkrow .lkbtn:disabled { opacity: .45; cursor: default; }
+.card .dslot .lkrow { margin: 0; padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u)) calc(8 * var(--u)); background: none; box-shadow: none; gap: calc(8 * var(--u)); }
+.card .dslot .lkrow .lki { width: max(28px, calc(36 * var(--u))); height: max(28px, calc(36 * var(--u))); font-size: max(15px, calc(19 * var(--u))); }
+.card .dslot .lkrow .lkt b { font-size: max(12px, calc(15 * var(--u))); }
+.card .dslot .lkrow .lkt small { font-size: max(10.5px, calc(12 * var(--u))); }
+.card .dslot .lkrow .lkbtn { padding: calc(7 * var(--u)) calc(13 * var(--u)); font-size: max(11.5px, calc(13.5 * var(--u))); }
 .dwrap { display: flex; flex-direction: column; gap: 12px; }
 .slide { --sh: 56px; --p: 0; position: relative; height: var(--sh); border-radius: 999px; overflow: hidden; touch-action: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .1)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 1px 2px rgba(0, 0, 0, .25);
@@ -2387,7 +2439,7 @@ class GlassFloorplanCard extends HTMLElement {
     // what is put on a window / door shows there (15-openings), not as a button
     const markers = M.ents.filter((e) => e.at && e.plan && e.kind !== 'vacuum' && !e.win).map((e) => this._markerHtml(e)).join('')
       // the front door's own button is gone as well when its door opener is put on the door
-      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
+      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) && !this._doorOnPlan() ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
     const vac = M.vac ? `<svg class="trail" viewBox="${S.x} ${S.y} ${S.w} ${S.h}" preserveAspectRatio="none"><polyline class="t1" points=""/><polyline class="t2" points=""/></svg>
       ${M.vac.dock ? `<i class="dockm" style="${G.at(M.vac.dock)}"></i>` : ''}<div class="bot" style="${G.at(M.vac.dock || (M.rooms.length ? roomMid(M.rooms[0].pts) : [0, 0]))}"><i class="bp"></i><i class="bd"></i></div>` : '';
     // layer bar: in the plan (upright or lying), on a phone else at the bottom of the screen like a tab bar
@@ -2519,7 +2571,7 @@ class GlassFloorplanCard extends HTMLElement {
     for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     for (const m of M.fminis || []) m.lights.forEach((l) => ids.add(l.entity));
-    if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
+    if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); ids.add(M.door.lock); ids.add(M.door.contact); }
     if (M.weather) ids.add(M.weather);
     M.indoor.forEach((i) => ids.add(i));
     if (M.vac) Object.values(this._vacEnts()).forEach((i) => ids.add(i));
@@ -3098,10 +3150,9 @@ class GlassFloorplanCard extends HTMLElement {
     // front door: shows as opened for a minute
     const door = this._mk.__door, M = this._M;
     if (M.door) {
-      const ds = h.states[M.door.open];
       // by the browser's clock (_pressAge) – Home Assistant's may be a little ahead
-      const age = this._pressAge(M.door.open);
-      const open = age < OPENER_MS || (domainOf(M.door.open) === 'lock' && ['unlocked', 'open', 'opening'].includes(ds?.state));
+      const age = M.door.open ? this._pressAge(M.door.open) : Infinity;
+      const open = age < OPENER_MS || ['open', 'opening'].includes(h.states[M.door.lock]?.state);
       if (door) {
         door.classList.toggle('open', open);
         door.style.setProperty('--c', open ? '48,209,88' : '255,255,255');
@@ -3324,7 +3375,9 @@ class GlassFloorplanCard extends HTMLElement {
     if (W.indoor || sideTiles.includes('indoor')) add('in', W.indoor, `<div class="k"><span class="lbl">${esc(t('inside'))}</span>${icon('thermo')}</div><div class="bot-row"><div class="v"></div><div class="s"></div></div>`, 'indoor');
     if (W.door || sideTiles.includes('door')) {
       const dr = add('dr', W.door, `<div class="k"><span>${esc(this._M.door.name || t('frontDoor'))}</span><span class="when"></span></div><div class="dslot"></div>`, 'door');
-      if (this._M.door.open) dr.querySelector('.dslot').append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
+      const D = this._M.door, slot = dr.querySelector('.dslot');
+      if (D.open || (D.lock && lockCanOpen(this._hass?.states?.[D.lock]))) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
+      else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { dr.querySelector('.when').textContent = ''; }); }
       else this._sideUpd.push(() => { dr.querySelector('.when').textContent = this._bellText(); });
     }
     this._haCards = [];
@@ -4025,9 +4078,10 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* "Slide to open" – only opens when pushed all the way to the right */
   _doorSlide(upd, whenEl) {
     const D = this._M.door, label = whenEl ? t('openDoor') : t('slideToOpen');
-    const lockish = domainOf(D.open) === 'lock';
-    const info = `<div class="dinfo">${D.bell ? `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>` : ''}<div class="drow open">${icon('door')}<span>${esc(t('opened'))}</span><b></b></div></div>`;
-    const w = mk('div', 'dwrap', `${whenEl ? '' : info}<div class="slide"><div class="tx">${esc(label)}</div><div class="kb">${icon('chevR')}</div></div>`);
+    // the door opener, else the lock (unlatches it, or unlocks a lock that can't)
+    const opener = D.open || D.lock, lockish = domainOf(opener) === 'lock';
+    const info = `<div class="dinfo">${D.bell ? `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>` : ''}${D.open ? `<div class="drow open">${icon('door')}<span>${esc(t('opened'))}</span><b></b></div>` : ''}</div>`;
+    const w = mk('div', 'dwrap', `${whenEl || (!D.bell && !D.open) ? '' : info}<div class="slide"><div class="tx">${esc(label)}</div><div class="kb">${icon('chevR')}</div></div>`);
     const slide = w.querySelector('.slide'), kb = slide.querySelector('.kb'), tx = slide.querySelector('.tx');
     if (!whenEl) { this._hold(w.querySelector('.dinfo .ring'), D.bell); this._hold(w.querySelector('.dinfo .open'), D.open); }
     let drag = false, sx = 0, x = 0, done = false;
@@ -4054,9 +4108,9 @@ Object.assign(GlassFloorplanCard.prototype, {
         slide.classList.add('done');
         kb.innerHTML = icon('doorOpen');
         tx.textContent = t('opening');
-        const d = domainOf(D.open);
-        const p = d === 'lock' ? this._call('lock', 'open', { entity_id: D.open }).catch(() => this._call('lock', 'unlock', { entity_id: D.open }))
-          : PRESS_DOMAINS.includes(d) ? this._pressEntity(D.open) : this._call('homeassistant', 'turn_on', { entity_id: D.open });
+        const d = domainOf(opener);
+        const p = d === 'lock' ? this._call('lock', 'open', { entity_id: opener }).catch(() => this._call('lock', 'unlock', { entity_id: opener }))
+          : PRESS_DOMAINS.includes(d) ? this._pressEntity(opener) : this._call('homeassistant', 'turn_on', { entity_id: opener });
         p.then(() => { slide.classList.add('ok'); tx.textContent = t('doorOpen'); setTimeout(reset, 3200); }).catch(() => reset());
       } else { x = 0; slide.style.setProperty('--x', '0px'); slide.style.setProperty('--p', '0'); }
     };
@@ -4064,18 +4118,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     kb.addEventListener('pointercancel', up);
     w.addEventListener('click', (e) => e.stopPropagation());
     upd.push(() => {
-      const s = this._hass.states[D.open];
+      const s = this._hass.states[opener];
       const when = s && isTime(s.state) ? s.state : lockish ? s?.last_changed : null;
-      if (whenEl) whenEl.textContent = when && !lockish ? relTime(when) : this._bellText();
+      if (whenEl) whenEl.textContent = D.lock ? (unavailable(this._hass.states[D.lock]) ? t('offline') : this._stateText(D.lock, this._hass.states[D.lock])) : when && !lockish ? relTime(when) : this._bellText();
       else {
         const rows = w.querySelector('.dinfo');
+        if (!rows) return;
         const ring = this._hass.states[D.bell];
         const rang = ring && isTime(ring.state) ? ring.state : ring && domainOf(D.bell) === 'binary_sensor' ? ring.last_changed : null;
         if (D.bell) {
           rows.querySelector('.ring b').textContent = rang ? whenText(rang) : t('never');
           rows.querySelector('.ring').classList.toggle('new', !!rang && Date.now() - Date.parse(rang) < 10 * 60e3);
         }
-        rows.querySelector('.open b').textContent = lockish ? this._stateText(D.open, s) : when ? whenText(when) : t('never');
+        const ob = rows.querySelector('.open b');
+        if (ob) ob.textContent = lockish ? this._stateText(opener, s) : when ? whenText(when) : t('never');
       }
     });
     return w;
@@ -4084,14 +4140,46 @@ Object.assign(GlassFloorplanCard.prototype, {
   _doorSection(upd, standalone) {
     const w = mk('div', 'psec');
     w.dataset.focus = '__door';
-    if (!standalone) w.append(this._secHead(this._M.door.name || t('frontDoor'), true));
-    if (this._M.door.open) w.append(this._doorSlide(upd));
-    else {
+    const D = this._M.door;
+    if (!standalone) w.append(this._secHead(D.name || t('frontDoor'), true));
+    if (D.lock) w.append(this._lockRow(upd));
+    if (D.open || (D.lock && lockCanOpen(this._hass.states[D.lock]))) w.append(this._doorSlide(upd));
+    else if (D.bell) {
       const r = mk('div', 'dinfo', `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>`);
       this._hold(r.querySelector('.ring'), this._M.door.bell);
       upd.push(() => { const ring = this._hass.states[this._M.door.bell]; r.querySelector('b').textContent = ring && isTime(ring.state) ? whenText(ring.state) : t('never'); });
       w.append(r);
     }
+    return w;
+  },
+
+  /* The front door's lock: state (and the door sensor), a button to lock / unlock – unlocking wants a second tap */
+  _lockRow(upd) {
+    const D = this._M.door, w = mk('div', 'lkrow', `<span class="lki"></span><div class="lkt"><b></b><small></small></div><button class="lkbtn"></button>`);
+    const btn = w.querySelector('.lkbtn');
+    this._hold(w, D.lock);
+    let arm = 0;
+    const show = () => {
+      const st = this._hass.states[D.lock], s = st?.state, na = unavailable(st), locked = s === 'locked' || s === 'jammed';
+      w.dataset.s = na ? 'na' : s || '';
+      w.querySelector('.lki').innerHTML = icon(locked || na ? 'lock' : 'unlock');
+      w.querySelector('b').textContent = na ? t('offline') : this._stateText(D.lock, st);
+      const c = D.contact && this._hass.states[D.contact];
+      w.querySelector('small').textContent = c && !unavailable(c) ? t(openState(D.contact, c) === 'open' ? 'doorIsOpen' : 'doorIsClosed') : this._nameOf(D.lock);
+      btn.textContent = arm ? t('tapToConfirm') : t(locked ? 'unlock' : 'lock');
+      btn.classList.toggle('arm', !!arm);
+      btn.disabled = na || ['locking', 'unlocking', 'opening'].includes(s);
+    };
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const s = this._hass.states[D.lock]?.state, unlock = s === 'locked' || s === 'jammed';
+      if (unlock && !arm) { arm = setTimeout(() => { arm = 0; show(); }, 3000); show(); return; }
+      clearTimeout(arm); arm = 0;
+      try { navigator.vibrate?.(10); } catch (x) { /* never mind */ }
+      this._call('lock', unlock ? 'unlock' : 'lock', { entity_id: D.lock }).catch(() => {});
+      show();
+    });
+    upd.push(show);
     return w;
   },
 
@@ -7607,8 +7695,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       const pos = h ? `left:${G.px(s[0])}%;width:${G.pw(len)}%;top:calc(${G.py(s[1])}%${off})` : `top:${G.py(s[1])}%;height:${G.ph(len)}%;left:calc(${G.px(s[0])}%${off})`;
       // the sash turns into the room: clockwise on the top and the right wall
       const sg = o.side === 'b' || o.side === 'l' ? -1 : 1, two = !o.door && len * M.scale > 125;
+      // the front door's lock: a small lock in the middle of the door
+      const lk = o.door && M.door?.lock && o.sens.includes(M.door.lock);
       return `<button class="wsn${h ? '' : ' v'}${o.door ? ' dr' : ''}${two ? ' two' : ''}" data-s="${esc(o.sens.join(' '))}" style="${pos};--sg:${sg}">`
-        + `<i class="wl"></i><i class="sa"></i>${two ? '<i class="sa b"></i>' : ''}</button>`;
+        + `<i class="wl"></i><i class="sa"></i>${two ? '<i class="sa b"></i>' : ''}${lk ? `<i class="lkb">${icon('lock')}</i>` : ''}</button>`;
     }).join('');
   },
 
@@ -7635,7 +7725,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     return unavailable(st) ? 'na' : this._pressAge(eid) < OPENER_MS ? 'open' : 'closed';
   },
 
-  _wsnEnts(el) { return el.dataset.s.split(' ').map((id) => this._M.ents.find((e) => e.entity === id)).filter(Boolean); },
+  /* the front door's lock (and door sensor) on the front door: the door opens the front door's pop-up */
+  _doorOnPlan() {
+    const M = this._M;
+    return !!(M.door && M.openings?.some((o) => o.door && o.sens.some((id) => id === M.door.lock || id === M.door.contact)));
+  },
+  /* the devices on a window – the front door's lock and sensor need not be on the plan themselves */
+  _wsnEnts(el) { return el.dataset.s.split(' ').map((id) => this._M.ents.find((e) => e.entity === id) || { entity: id, name: null }); },
+  /* "Locked · Door closed" */
+  _doorText() {
+    const D = this._M.door, h = this._hass?.states || {}, out = [];
+    if (D?.lock) out.push(unavailable(h[D.lock]) ? t('offline') : this._stateText(D.lock, h[D.lock]));
+    if (D?.contact && h[D.contact] && !unavailable(h[D.contact])) out.push(t(openState(D.contact, h[D.contact]) === 'open' ? 'doorIsOpen' : 'doorIsClosed'));
+    return out.join(' · ');
+  },
   /* the contact that speaks for the window: an open one first */
   _wsnMain(el) {
     const l = this._wsnEnts(el);
@@ -7643,6 +7746,12 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
   _wireOpenings() {
     for (const el of this.shadowRoot.querySelectorAll('.wsn')) {
+      if (el.classList.contains('dr') && this._doorOnPlan()) {
+        this._press(el, () => { this._hideTip(); this._openDoor(el); });
+        el.addEventListener('pointerenter', () => this._showTip(el, this._M.door.name || t('frontDoor'), this._doorText()));
+        el.addEventListener('pointerleave', () => this._hideTip());
+        continue;
+      }
       const run = (k) => { const e = this._wsnMain(el); this._hideTip(); this._act(e[k], { entity: e.entity, el, name: this._name(e), own: () => this._openDevice(e.entity, el, true) }); };
       this._press(el, () => run('tap'), () => run('hold'), this._wsnEnts(el).some((e) => e.dbl) && (() => run('dbl')));
       // the tooltip above the middle of the window (an upright one would cover the room's name with it at its top end)
@@ -7668,11 +7777,17 @@ Object.assign(GlassFloorplanCard.prototype, {
       const ents = this._wsnEnts(el), sts = ents.map((e) => this._openOf(e.entity));
       const s = sts.includes('open') ? 'open' : sts.includes('tilt') ? 'tilt' : sts.every((x) => x === 'na') ? 'na' : 'closed';
       // opened by the door opener (not reported by a contact): green like the front door, closed again after a minute
-      const press = ents.filter((x, i) => sts[i] === 'open' && PRESS_DOMAINS.includes(domainOf(x.entity)));
+      const press = ents.filter((x, i) => sts[i] === 'open' && (PRESS_DOMAINS.includes(domainOf(x.entity)) || domainOf(x.entity) === 'lock'));
+      // the lock on the front door: locked (white), unlocked (orange), jammed (red)
+      const lk = el.querySelector('.lkb'), ls = lk && this._st(this._M.door.lock)?.state;
+      if (lk && lk.dataset.s !== ls) {
+        lk.dataset.s = ls || '';
+        lk.innerHTML = icon(['unlocked', 'unlocking', 'open', 'opening'].includes(ls) ? 'unlock' : 'lock');
+      }
       el.classList.toggle('go', press.length > 0 && press.length === sts.filter((x) => x === 'open').length);
       for (const x of press) next = Math.min(next, OPENER_MS - this._pressAge(x.entity));
       const e = this._wsnMain(el);
-      el.setAttribute('aria-label', `${this._name(e)}: ${this._openText(e)}`);
+      el.setAttribute('aria-label', lk ? `${this._M.door.name || t('frontDoor')}: ${this._doorText()}` : `${this._name(e)}: ${this._openText(e)}`);
       if (el.dataset.st === s) continue;
       el.dataset.st = s;
       el.style.setProperty('--a', s === 'open' ? (el.classList.contains('dr') ? SASH_DEG.door : SASH_DEG.open) : 0);
@@ -9701,7 +9816,11 @@ class GfcEditor extends HTMLElement {
     }
     // empty space
     if (this._tool === 'rooms') { const s = [this._snapV(p[0], 'x').v, this._snapV(p[1], 'y').v]; this._d = { ...base, mode: 'draw', a: s }; return; }
-    if (this._tool === 'openings' && this._hover) { this._addOpening(this._hover.seg); return; }
+    if (this._tool === 'openings') {
+      // a finger has no hover: the wall under the tap
+      const wall = this._hover ? null : this._wallAt(p), seg = this._hover?.seg || (wall && this._openingOn(wall, p, OPEN_KINDS[this._openKind].len));
+      if (seg) { this._hover = null; this._addOpening(seg); return; }
+    }
     if (this._tool === 'sketch' && this._ulSrc && this._c.underlay?.rect && inRect(this._c.underlay.rect, p)) {
       this._select({ t: 'ul' }, 'sketch');
       this._d = { ...base, mode: 'move-ul', orig: deep(this._c.underlay.rect) };
@@ -10013,6 +10132,32 @@ class GfcEditor extends HTMLElement {
     const b = id;
     while (ids.has(id)) id = `${b}_${k++}`;
     return id;
+  }
+  /* a door becomes the front door (the one before turns back into a normal door), or a normal door again */
+  _setFrontDoor(on) {
+    const s = this._s, c = this._c;
+    if (s?.t !== 'open' || (on ? s.k !== 'door' : s.k !== 'entrance')) return;
+    this._change(() => {
+      if (on) {
+        const seg = c.doors.splice(s.i, 1)[0];
+        if (c.entrance) c.doors.push(c.entrance);
+        c.entrance = seg;
+        this._s = { t: 'open', k: 'entrance', i: 0 };
+        // a single lock in Home Assistant (a Nuki via Matter …) is taken right away
+        if (!c.door?.lock) { const L = this._locks(); if (L.length === 1) c.door = { ...(c.door || {}), lock: L[0] }; }
+      } else {
+        c.doors.push(c.entrance);
+        delete c.entrance;
+        this._s = { t: 'open', k: 'door', i: c.doors.length - 1 };
+      }
+    }, { keepSel: true });
+  }
+  /* the locks of Home Assistant, those of the hall / entrance area first */
+  _locks() {
+    const h = this._hs() || {};
+    const ids = Object.keys(h.states || {}).filter((id) => domainOf(id) === 'lock');
+    const hallish = (id) => (/flur|hall|diele|entr|eingang|haust|front/i.test(`${this._areaOf(id) || ''} ${id} ${this._fname(id)}`) ? 0 : 1);
+    return ids.sort((a, b) => hallish(a) - hallish(b) || this._fname(a).localeCompare(this._fname(b), LOCALE));
   }
   _addOpening(seg) {
     const k = this._openKind;
@@ -10480,6 +10625,8 @@ function normEditorConfig(c) {
   c.windows = (c.windows || []).map(normSeg).filter(Boolean);
   c.doors = (c.doors || []).map(normSeg).filter(Boolean);
   if (c.entrance) c.entrance = normSeg(c.entrance);
+  // a lock picked as the door opener (before 0.20.0) is the front door's lock
+  if (c.door?.open && !c.door.lock && domainOf(c.door.open) === 'lock') { c.door = { ...c.door, lock: c.door.open }; delete c.door.open; }
   c.entities = (Array.isArray(c.entities) ? c.entities : []).map((e) => (typeof e === 'string' ? { entity: e } : e)).filter((e) => e?.entity);
   // own tiles get the id the card gives them (their position is stored under it)
   if (Array.isArray(c.tiles)) c.tiles = c.tiles.filter((x) => x && typeof x === 'object').map((x, i) => { const id = String(x.id || `tile_${i + 1}`); return { ...x, id: BUILTIN_TILES.includes(id) ? `tile_${id}` : id }; });
@@ -10492,7 +10639,7 @@ function cleanConfig(c0) {
   delete c.__fl;
   delete c.__base;
   for (const k of ['windows', 'doors', 'entities']) if (Array.isArray(c[k]) && !c[k].length) delete c[k];
-  if (c.door && !c.door.open && !c.door.doorbell) delete c.door;
+  if (c.door && !c.door.open && !c.door.doorbell && !c.door.lock) delete c.door;
   if (c.vacuum && !c.vacuum.entity) delete c.vacuum;
   if (c.widgets && !Object.keys(c.widgets).length) delete c.widgets;
   if (c.mobile?.widgets && !Object.keys(c.mobile.widgets).length) delete c.mobile.widgets;
@@ -11172,7 +11319,9 @@ Object.assign(GfcEditor.prototype, {
   _p_openings(I) {
     const c = this._c;
     I.append(this._el(`<h2>${esc(t('ed_tool_openings'))}</h2>`));
-    I.append(this._segEl([['window', t('ed_open_window'), 'window'], ['door', t('ed_open_door'), 'pass'], ['entrance', t('ed_open_entrance'), 'entrance']], this._openKind, (v) => { this._openKind = v; this._hover = null; this._draw(); this._panel(); }));
+    // the front door is one of the doors: tap a door and switch on "Front door"
+    if (this._openKind === 'entrance') this._openKind = 'door';
+    I.append(this._segEl([['window', t('ed_open_window'), 'window'], ['door', t('ed_open_door'), 'pass']], this._openKind, (v) => { this._openKind = v; this._hover = null; this._draw(); this._panel(); }));
     I.append(this._el(`<p class="lead" style="margin-top:14px">${esc(t(`ed_open_lead_${this._openKind}`))}</p>`));
     I.append(this._el(`<p class="small">${esc(t('ed_open_counts', c.windows.length, c.doors.length, c.entrance ? 1 : 0))}</p>`));
   },
@@ -11185,7 +11334,13 @@ Object.assign(GfcEditor.prototype, {
       const m = h ? (seg[0] + seg[2]) / 2 : (seg[1] + seg[3]) / 2;
       this._setOpening(s, h ? [r0(m - v / 2), seg[1], r0(m + v / 2), seg[3]] : [seg[0], r0(m - v / 2), seg[2], r0(m + v / 2)]);
     }, { num: true, type: 'number' }), true));
-    if (s.k !== 'door') this._openSensorField(I, seg);
+    if (s.k === 'window') this._openSensorField(I, seg);
+    else {
+      // any door can be the front door – with its lock, door sensor, opener and doorbell
+      I.append(this._fieldEl(t('frontDoor'), this._tglEl(s.k === 'entrance', (v) => this._setFrontDoor(v)), true));
+      I.append(this._el(`<p class="small">${esc(t(s.k === 'entrance' ? 'ed_fd_on' : this._c.entrance ? 'ed_fd_move' : 'ed_fd_off'))}</p>`));
+      if (s.k === 'entrance') this._doorPanel(I, true);
+    }
     const row = mk('div', 'ebtns');
     row.append(this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
@@ -11448,13 +11603,26 @@ Object.assign(GfcEditor.prototype, {
     return row;
   },
 
-  _doorPanel(I) {
-    const c = this._c, d = c.door || {};
-    I.append(this._el(`<h3>${esc(t('frontDoor'))}</h3>`));
-    const set = (k, v) => { c.door = { ...(c.door || {}) }; if (v) c.door[k] = v; else delete c.door[k]; if (!c.door.open && !c.door.doorbell) delete c.door; };
-    const back = this._s?.t === 'door' ? t('frontDoor') : t(`ed_tool_${this._tool}`);
+  _doorPanel(I, onDoor) {
+    const c = this._c, d = c.door || {}, h = this._hs() || {};
+    I.append(this._el(`<h3>${esc(t(onDoor ? 'ed_fd_devices' : 'frontDoor'))}</h3>`));
+    const set = (k, v) => { c.door = { ...(c.door || {}) }; if (v) c.door[k] = v; else delete c.door[k]; if (!c.door.open && !c.door.doorbell && !c.door.lock) delete c.door; };
+    const back = this._s?.t === 'door' || onDoor ? t('frontDoor') : t(`ed_tool_${this._tool}`);
+    // the smart lock: any lock entity – a Nuki via Matter, the Nuki integration, another brand
+    const locks = this._locks();
+    I.append(this._fieldEl(t('ed_doorLock'), this._pickField('door-lock', d.lock, { back, title: t('ed_doorLock'),
+      filter: (id) => locks.includes(id), onPick: (v) => { set('lock', v); if (c.door && !v) delete c.door.contact; } })));
+    if (!locks.length) I.append(this._el(`<p class="small">${esc(t('ed_doorNoLock'))}</p>`));
+    if (d.lock) {
+      // the door sensor: the lock's own (Matter reports the door state of a Nuki with its door sensor) unless another is picked
+      const auto = lockContact(d.lock, h);
+      I.append(this._fieldEl(t('ed_doorContact'), this._pickField('door-contact', d.contact || auto, { back, title: t('ed_doorContact'),
+        filter: (id) => domainOf(id) === 'binary_sensor' && ['door', 'opening', 'garage_door'].includes(h.states?.[id]?.attributes?.device_class), onPick: (v) => set('contact', v) })));
+      const st = h.states?.[d.lock];
+      I.append(this._el(`<p class="small">${esc(t(lockCanOpen(st) ? 'ed_doorLockOpen' : 'ed_doorLockNoOpen'))}</p>`));
+    }
     I.append(this._fieldEl(t('ed_doorOpen'), this._pickField('door-open', d.open, { back, title: t('ed_doorOpen'),
-      filter: (id) => ['button', 'lock', 'switch', 'script', 'input_button'].includes(domainOf(id)), onPick: (v) => set('open', v) })));
+      filter: (id) => ['button', 'switch', 'script', 'input_button'].includes(domainOf(id)), onPick: (v) => set('open', v) })));
     I.append(this._fieldEl(t('ed_doorBell'), this._pickField('door-bell', d.doorbell, { back, title: t('ed_doorBell'),
       filter: (id) => domainOf(id) === 'event' || (domainOf(id) === 'binary_sensor' && ['sound', 'occupancy', 'running', undefined].includes(this._hs()?.states?.[id]?.attributes?.device_class)), onPick: (v) => set('doorbell', v) })));
     if (c.door && !c.door.at) {
@@ -11805,7 +11973,7 @@ function exampleConfig(lang = 'en') {
       { entity: 'binary_sensor.hallway_motion', at: [970, 490] },
       { entity: 'fan.bedroom_fan', at: [700, 300] },
     ],
-    door: { open: 'button.front_door_open', doorbell: 'event.front_door_doorbell', at: [1140, 490] },
+    door: { lock: 'lock.front_door', contact: 'binary_sensor.front_door_contact', doorbell: 'event.front_door_doorbell', at: [1140, 490] },
     vacuum: { entity: 'vacuum.roborock_s8', dock: [960, 536] },
     weather: 'weather.home',
     tiles: [{ id: 'energy', name: N('Energy', 'Energie'), icon: 'bolt', entities: ['sensor.home_power', { entity: 'sensor.energy_today', name: N('Today', 'Heute') }] }],
@@ -11988,11 +12156,11 @@ Object.assign(STR.en, {
   ed_selected: 'Selected', ed_ulAligned: 'Template placed exactly under the imported plan', ed_importBad: 'No floor plan found in this file / text', ed_imported: (n) => `${n} ${pl(n, 'room', 'rooms')} imported`, ed_importedLinked: (n, m) => `${n} ${pl(n, 'room', 'rooms')} imported · ${m} linked with areas`, ed_importReady: 'Floor plan ready to import', ed_importSummary: (r, d, w, f) => `${r} ${pl(r, 'room', 'rooms')} · ${d} ${pl(d, 'passage', 'passages')} · ${w} ${pl(w, 'window', 'windows')} · ${f} pieces of furniture`, ed_importReplaces: 'Replaces the rooms drawn so far – placed devices stay.', ed_importApply: 'Import', ed_scaleTitle: 'Check the size', ed_scaleText: 'The size was estimated from the picture. Enter one real length and everything is adjusted.', ed_scaleOk: 'Size is right', ed_pastePlaceholder: 'Paste the answer or the file content from Claude here …', ed_importRead: 'Read', ed_importTitle: 'Import a floor plan file', ed_importSub: 'e.g. from the Claude skill – file or pasted text', ed_importFile: 'Choose file', ed_importPaste: 'Paste text', ed_export: 'Save floor plan as file', ed_roomList: 'Rooms', ed_areasHead: 'Home Assistant areas', ed_areasHelp: 'Drag an area onto its room – the room takes its name. Its devices come in by themselves in the Devices step.', ed_assigned: (r) => `“${r}” linked`, ed_areaDrag: 'Drag the area onto a room on the plan', ed_areaDropRoom: 'Drop the area onto a room', ed_areaIn: (r) => `Linked with ${r}`, ed_noAreaYet: 'no area yet', ed_matchByName: (n) => `Link ${n} ${pl(n, 'room', 'rooms')} by name`, ed_matched: (n) => `${n} ${pl(n, 'room', 'rooms')} linked by name`, ed_detectedAreas: (n, d) => `${n} ${pl(n, 'room', 'rooms')} and ${d} ${pl(d, 'passage', 'passages')} found – now drag your areas onto them`, ed_invert: 'Invert colours', ed_detect: 'Find rooms automatically', ed_detectHelp: 'Works best with clean plans – check the result. Or trace the rooms yourself: Next: Rooms.', ed_detectFail: 'The picture could not be analysed', ed_detectNone: 'No rooms found – draw them by hand', ed_detectNothingNew: 'No new rooms found', ed_detected: (n, d) => `${n} ${pl(n, 'room', 'rooms')} and ${d} ${pl(d, 'passage', 'passages')} found – now name them`, ed_title: 'Floor plan', ed_undo: 'Undo', ed_redo: 'Redo', ed_preview: 'Preview', ed_cancel: 'Cancel', ed_done: 'Done', ed_fit: 'Fit to screen', ed_hidePanel: 'Hide the tools – see it as in Home Assistant', ed_showPanel: 'Show the tools',
   ed_summary: (r, d) => `${r} ${pl(r, 'room', 'rooms')} · ${d} ${pl(d, 'device', 'devices')}`,
   ed_tool_sketch: 'Template', ed_tool_rooms: 'Rooms', ed_tool_furniture: 'Furniture', ed_tool_openings: 'Windows & doors', ed_tool_devices: 'Devices', ed_tool_layers: 'Layers', ed_tool_tiles: 'Tiles', ed_tool_settings: 'Settings',
-  ed_room: 'Room', ed_open_window: 'Window', ed_open_door: 'Passage', ed_open_entrance: 'Front door',
+  ed_room: 'Room', ed_open_window: 'Window', ed_open_door: 'Door', ed_open_entrance: 'Front door',
   ed_tile_card: 'Layer card', ed_tile_weather: 'Weather', ed_tile_indoor: 'Inside', ed_tile_door: 'Front door', ed_tile_bar: 'Layer bar',
   ed_hint_measure1: 'Click the start of a wall whose length you know', ed_hint_measure2: 'Now click the end of that wall', ed_hint_measure3: 'Enter the real length on the right',
   ed_hint_rooms: 'Drag to draw a room (also across others) · tap a room, then drag it to move · edges snap to each other', ed_hint_roomsMove: 'Drag a room to move it · drag on free space for a new room · tap a room to change its corners and settings', ed_hint_rooms0: 'Drag a rectangle to draw your first room – or start from your Home Assistant areas', ed_hint_corners: 'Drag a corner or a wall · double-click a wall: new corner · double-click a corner: remove it',
-  ed_hint_open_window: 'Click on an outer wall to add a window', ed_hint_open_door: 'Click on a wall between two rooms to add a passage', ed_hint_open_entrance: 'Click on the wall with your front door',
+  ed_hint_open_window: 'Click on an outer wall to add a window', ed_hint_open_door: 'Click on a wall to add a door · tap a door to make it the front door', ed_hint_open_entrance: 'Click on the wall with your front door',
   ed_hint_furniture: 'Drag furniture from the right into a room · R turns by 45° (⇧R back) · ⌫ deletes', ed_hint_devices: 'Drag to move · tap for settings · more in the list on the right',
   ed_hint_tiles: 'Drag the tiles where you like them', ed_hint_sketch: 'Drag the picture to move it, the corners to scale it',
   ed_needRoom: 'Draw a room first', ed_placed: (n) => `${n} ${pl(n, 'device', 'devices')} placed`, ed_ulNotStored: 'The picture is too large to keep in this browser',
@@ -12018,9 +12186,9 @@ Object.assign(STR.en, {
   ed_furn_drag: 'Drag into a room or click', ed_typicalFurn: 'Add typical furniture', ed_typicalFurnHelp: (n) => `Bed, sofa, kitchen, bath … in ${n} ${pl(n, 'room', 'rooms')} without furniture – change it as you like afterwards.`, ed_furnished: (n, r) => `${n} pieces in ${r} ${pl(r, 'room', 'rooms')}`, ed_furn_lead: 'Purely for the looks: drag a piece into a room or tap it to add it to the selected room. Resize with the handles, R turns it by 45°.',
   ed_kind: 'Kind', ed_widthCm: 'Width (cm)', ed_depthCm: 'Depth (cm)', ed_rotate: 'Rotate', ed_moreFurniture: 'Add more',
   ed_open_lead_window: 'Hover over an outer wall and click – the window snaps onto the wall. Windows let daylight in, show your covers and – with a contact – whether they are open.',
-  ed_open_lead_door: 'Click on the wall between two rooms. Passages are drawn as glass bridges and show the vacuum its way.',
+  ed_open_lead_door: 'Click on a wall to add a door. Doors between rooms are drawn as glass bridges and show the vacuum its way. Tap a door and switch on Front door to make it your entrance, with its smart lock.',
   ed_open_lead_entrance: 'Click on the wall with your front door. It glows green when the door is opened.',
-  ed_open_counts: (w, d, e) => `${w} ${pl(w, 'window', 'windows')} · ${d} ${pl(d, 'passage', 'passages')} · ${e ? 'front door set' : 'no front door'}`,
+  ed_open_counts: (w, d, e) => `${w} ${pl(w, 'window', 'windows')} · ${d + (e ? 1 : 0)} ${pl(d + (e ? 1 : 0), 'door', 'doors')} · ${e ? 'front door set' : 'no front door yet'}`,
   ed_lengthCm: 'Length (cm)', ed_open_move: 'Drag it along the wall, the round handles change its length.',
   ed_openSensor: 'Contact', ed_openSensorHelp: 'Pick its window or door contact – the window then opens on the plan, tilted ones a little. Contacts of the room’s area come first.',
   ed_openSensorOn: 'Opens on the plan with its contact – in every layer. Tap it there for the contact’s details.',
@@ -12034,7 +12202,7 @@ Object.assign(STR.en, {
   ed_next: (s) => `Next: ${s}`, ed_doneHint: 'Tiles and settings are optional – everything works as it is.',
   ed_search: 'Search devices …', ed_autoAll: (n) => `Place ${n} ${pl(n, 'device', 'devices')} automatically`, ed_noAreaGroup: 'Without area', ed_noMatch: 'Nothing found.', ed_noEntities: 'No matching devices in Home Assistant.',
   ed_customDevHint: (n) => `Devices you add here appear in the layer “${n}”.`, ed_showOnPlan: 'Show on the plan', ed_add: 'Place on the plan',
-  ed_doorOpen: 'Door opener (button / lock)', ed_none: '— none —', ed_doorBell: 'Doorbell (event / sensor)', ed_doorPlace: 'Place the door button', ed_doorHelp: 'The door opens only after sliding all the way – never by accident.',
+  ed_fd_on: 'This is your front door. Its lock shows on the door, a tap on the door opens its controls.', ed_fd_off: 'Switch on to make this door your entrance and link its smart lock.', ed_fd_move: 'Switch on to make this door the front door instead – the current front door becomes a normal door.', ed_fd_devices: 'Lock and devices', ed_doorLock: 'Smart lock', ed_doorNoLock: 'No lock found in Home Assistant. A Nuki added via Matter (or the Nuki integration) shows up here as a lock.', ed_doorContact: 'Door sensor', ed_doorLockOpen: 'The lock can unlatch: slide to open opens the door, the button locks and unlocks.', ed_doorLockNoOpen: 'The button locks and unlocks. This lock reports no unlatching (open), so there is no slide to open.', ed_doorOpen: 'Door opener (buzzer / button)', ed_none: '— none —', ed_doorBell: 'Doorbell (event / sensor)', ed_doorPlace: 'Place the door button', ed_doorHelp: 'The door opens only after sliding all the way – never by accident.',
   ed_removeMarker: 'Remove from plan', ed_vac_lead: 'Works with every Roborock vacuum: pick it, place its station and check which robot room is which room.',
   ed_vac_entity: 'Vacuum', ed_notRoborock: 'not Roborock', ed_dockPlace: 'Place the station', ed_dockMove: 'Drag the station marker to where it stands.',
   ed_vac_rooms: 'Robot rooms', ed_vac_noRooms: 'The robot has not reported its rooms yet.', ed_auto: 'Automatic', ed_notUsed: 'not on the plan',
@@ -12071,11 +12239,11 @@ Object.assign(STR.de, {
   ed_selected: 'Ausgewählt', ed_ulAligned: 'Vorlage liegt genau unter dem importierten Plan', ed_importBad: 'In dieser Datei / diesem Text wurde kein Grundriss gefunden', ed_imported: (n) => `${n} ${pl(n, 'Raum', 'Räume')} importiert`, ed_importedLinked: (n, m) => `${n} ${pl(n, 'Raum', 'Räume')} importiert · ${m} mit Bereichen verknüpft`, ed_importReady: 'Grundriss bereit zum Import', ed_importSummary: (r, d, w, f) => `${r} ${pl(r, 'Raum', 'Räume')} · ${d} ${pl(d, 'Durchgang', 'Durchgänge')} · ${w} Fenster · ${f} Möbel`, ed_importReplaces: 'Ersetzt die bisher gezeichneten Räume – platzierte Geräte bleiben.', ed_importApply: 'Importieren', ed_scaleTitle: 'Größe prüfen', ed_scaleText: 'Die Größe wurde aus dem Bild geschätzt. Gib eine echte Länge ein, dann wird alles angepasst.', ed_scaleOk: 'Größe stimmt', ed_pastePlaceholder: 'Antwort oder Dateiinhalt von Claude hier einfügen …', ed_importRead: 'Einlesen', ed_importTitle: 'Grundriss-Datei importieren', ed_importSub: 'z. B. vom Claude-Skill – Datei oder eingefügter Text', ed_importFile: 'Datei wählen', ed_importPaste: 'Text einfügen', ed_export: 'Grundriss als Datei sichern', ed_roomList: 'Räume', ed_areasHead: 'Home-Assistant-Bereiche', ed_areasHelp: 'Ziehe einen Bereich auf seinen Raum – der Raum heißt dann wie der Bereich. Die Geräte kommen im Schritt „Geräte“ von selbst dazu.', ed_assigned: (r) => `„${r}“ verknüpft`, ed_areaDrag: 'Ziehe den Bereich auf einen Raum im Plan', ed_areaDropRoom: 'Den Bereich auf einen Raum ziehen', ed_areaIn: (r) => `Verknüpft mit ${r}`, ed_noAreaYet: 'noch kein Bereich', ed_matchByName: (n) => `${n} ${pl(n, 'Raum', 'Räume')} nach Namen verknüpfen`, ed_matched: (n) => `${n} ${pl(n, 'Raum', 'Räume')} nach Namen verknüpft`, ed_detectedAreas: (n, d) => `${n} ${pl(n, 'Raum', 'Räume')} und ${d} ${pl(d, 'Durchgang', 'Durchgänge')} erkannt – jetzt deine Bereiche auf die Räume ziehen`, ed_invert: 'Farben umkehren', ed_detect: 'Räume automatisch erkennen', ed_detectHelp: 'Klappt am besten mit sauberen Plänen – Ergebnis prüfen. Oder die Räume selbst nachzeichnen: „Weiter: Räume“.', ed_detectFail: 'Das Bild konnte nicht ausgewertet werden', ed_detectNone: 'Keine Räume gefunden – bitte von Hand zeichnen', ed_detectNothingNew: 'Keine neuen Räume gefunden', ed_detected: (n, d) => `${n} ${pl(n, 'Raum', 'Räume')} und ${d} ${pl(d, 'Durchgang', 'Durchgänge')} erkannt – jetzt benennen`, ed_title: 'Grundriss', ed_undo: 'Rückgängig', ed_redo: 'Wiederholen', ed_preview: 'Vorschau', ed_cancel: 'Abbrechen', ed_done: 'Fertig', ed_fit: 'Einpassen', ed_hidePanel: 'Werkzeuge ausblenden – so wie in Home Assistant', ed_showPanel: 'Werkzeuge einblenden',
   ed_summary: (r, d) => `${r} ${pl(r, 'Raum', 'Räume')} · ${d} ${pl(d, 'Gerät', 'Geräte')}`,
   ed_tool_sketch: 'Vorlage', ed_tool_rooms: 'Räume', ed_tool_furniture: 'Möbel', ed_tool_openings: 'Fenster & Türen', ed_tool_devices: 'Geräte', ed_tool_layers: 'Ebenen', ed_tool_tiles: 'Kacheln', ed_tool_settings: 'Optionen',
-  ed_room: 'Raum', ed_open_window: 'Fenster', ed_open_door: 'Durchgang', ed_open_entrance: 'Haustür',
+  ed_room: 'Raum', ed_open_window: 'Fenster', ed_open_door: 'Tür', ed_open_entrance: 'Haustür',
   ed_tile_card: 'Ebenen-Karte', ed_tile_weather: 'Wetter', ed_tile_indoor: 'Innen', ed_tile_door: 'Haustür', ed_tile_bar: 'Ebenen-Leiste',
   ed_hint_measure1: 'Klicke auf den Anfang einer Wand, deren Länge du kennst', ed_hint_measure2: 'Jetzt auf das Ende dieser Wand klicken', ed_hint_measure3: 'Rechts die echte Länge eingeben',
   ed_hint_rooms: 'Ziehen = neuer Raum (auch über anderen) · Raum antippen, dann ziehen = verschieben · Kanten rasten ein', ed_hint_roomsMove: 'Raum ziehen = verschieben · auf freier Fläche ziehen = neuer Raum · antippen = Ecken und Einstellungen', ed_hint_rooms0: 'Ziehe ein Rechteck für deinen ersten Raum – oder starte mit deinen Home-Assistant-Bereichen', ed_hint_corners: 'Ecke oder Wand ziehen · Doppelklick auf Wand: neue Ecke · Doppelklick auf Ecke: entfernen',
-  ed_hint_open_window: 'Klicke auf eine Außenwand, um ein Fenster zu setzen', ed_hint_open_door: 'Klicke auf die Wand zwischen zwei Räumen für einen Durchgang', ed_hint_open_entrance: 'Klicke auf die Wand mit deiner Haustür',
+  ed_hint_open_window: 'Klicke auf eine Außenwand, um ein Fenster zu setzen', ed_hint_open_door: 'Klicke auf eine Wand, um eine Tür zu setzen · Tür antippen, um sie zur Haustür zu machen', ed_hint_open_entrance: 'Klicke auf die Wand mit deiner Haustür',
   ed_hint_furniture: 'Möbel von rechts in einen Raum ziehen · R dreht um 45° (⇧R zurück) · ⌫ löscht', ed_hint_devices: 'Ziehen = verschieben · antippen = Einstellungen · weitere in der Liste rechts',
   ed_hint_tiles: 'Kacheln an die gewünschte Stelle ziehen', ed_hint_sketch: 'Bild ziehen zum Verschieben, Ecken ziehen zum Skalieren',
   ed_needRoom: 'Zeichne zuerst einen Raum', ed_placed: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} platziert`, ed_ulNotStored: 'Das Bild ist zu groß, um es in diesem Browser zu behalten',
@@ -12101,9 +12269,9 @@ Object.assign(STR.de, {
   ed_furn_drag: 'In einen Raum ziehen oder antippen', ed_typicalFurn: 'Typische Möbel einsetzen', ed_typicalFurnHelp: (n) => `Bett, Sofa, Küche, Bad … in ${n} ${pl(n, 'Raum', 'Räumen')} ohne Möbel – danach nach Belieben anpassen.`, ed_furnished: (n, r) => `${n} Möbel in ${r} ${pl(r, 'Raum', 'Räumen')}`, ed_furn_lead: 'Rein fürs Auge: Möbel in einen Raum ziehen oder antippen (landet im gewählten Raum). Größe über die Griffe, R dreht um 45°.',
   ed_kind: 'Art', ed_widthCm: 'Breite (cm)', ed_depthCm: 'Tiefe (cm)', ed_rotate: 'Drehen', ed_moreFurniture: 'Weitere hinzufügen',
   ed_open_lead_window: 'Mit der Maus über eine Außenwand fahren und klicken – das Fenster rastet auf der Wand ein. Fenster lassen Tageslicht herein, zeigen die Rollläden und – mit Kontakt – ob sie offen sind.',
-  ed_open_lead_door: 'Auf die Wand zwischen zwei Räumen klicken. Durchgänge erscheinen als Glasbrücken und zeigen dem Saugroboter den Weg.',
+  ed_open_lead_door: 'Auf eine Wand klicken, um eine Tür zu setzen. Türen zwischen Räumen erscheinen als Glasbrücken und zeigen dem Saugroboter den Weg. Eine Tür antippen und Haustür einschalten – mit ihrem smarten Schloss.',
   ed_open_lead_entrance: 'Auf die Wand mit deiner Haustür klicken. Sie leuchtet grün, wenn die Tür geöffnet wurde.',
-  ed_open_counts: (w, d, e) => `${w} Fenster · ${d} ${pl(d, 'Durchgang', 'Durchgänge')} · ${e ? 'Haustür gesetzt' : 'keine Haustür'}`,
+  ed_open_counts: (w, d, e) => `${w} Fenster · ${d + (e ? 1 : 0)} ${pl(d + (e ? 1 : 0), 'Tür', 'Türen')} · ${e ? 'Haustür gesetzt' : 'noch keine Haustür'}`,
   ed_lengthCm: 'Länge (cm)', ed_open_move: 'Entlang der Wand ziehen, die runden Griffe ändern die Länge.',
   ed_openSensor: 'Kontakt', ed_openSensorHelp: 'Wähle den Fenster- oder Türkontakt – das Fenster öffnet sich dann im Plan, gekippt nur ein wenig. Kontakte aus dem Bereich des Raums stehen oben.',
   ed_openSensorOn: 'Öffnet sich im Plan mit seinem Kontakt – in jeder Ebene. Dort antippen zeigt den Kontakt.',
@@ -12117,7 +12285,7 @@ Object.assign(STR.de, {
   ed_next: (s) => `Weiter: ${s}`, ed_doneHint: 'Kacheln und Optionen sind optional – es funktioniert schon so.',
   ed_search: 'Geräte suchen …', ed_autoAll: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} automatisch platzieren`, ed_noAreaGroup: 'Ohne Bereich', ed_noMatch: 'Nichts gefunden.', ed_noEntities: 'Keine passenden Geräte in Home Assistant.',
   ed_customDevHint: (n) => `Geräte, die du hier hinzufügst, erscheinen in der Ebene „${n}“.`, ed_showOnPlan: 'Im Plan zeigen', ed_add: 'Auf den Plan setzen',
-  ed_doorOpen: 'Türöffner (Taste / Schloss)', ed_none: '— keiner —', ed_doorBell: 'Klingel (Ereignis / Sensor)', ed_doorPlace: 'Tür-Knopf platzieren', ed_doorHelp: 'Die Tür öffnet erst, wenn ganz durchgeschoben wurde – nie aus Versehen.',
+  ed_fd_on: 'Das ist deine Haustür. Ihr Schloss erscheint auf der Tür, antippen öffnet die Steuerung.', ed_fd_off: 'Einschalten, um diese Tür zur Haustür zu machen und ihr smartes Schloss zu verknüpfen.', ed_fd_move: 'Einschalten, um stattdessen diese Tür zur Haustür zu machen – die bisherige wird eine normale Tür.', ed_fd_devices: 'Schloss und Geräte', ed_doorLock: 'Smartes Schloss', ed_doorNoLock: 'Kein Schloss in Home Assistant gefunden. Ein per Matter (oder mit der Nuki-Integration) eingebundenes Nuki erscheint hier als Schloss.', ed_doorContact: 'Türsensor', ed_doorLockOpen: 'Das Schloss kann die Falle ziehen: Schieben zum Öffnen öffnet die Tür, der Knopf sperrt auf und ab.', ed_doorLockNoOpen: 'Der Knopf sperrt auf und ab. Dieses Schloss meldet kein Öffnen der Falle, daher gibt es kein Schieben zum Öffnen.', ed_doorOpen: 'Türöffner (Summer / Taste)', ed_none: '— keiner —', ed_doorBell: 'Klingel (Ereignis / Sensor)', ed_doorPlace: 'Tür-Knopf platzieren', ed_doorHelp: 'Die Tür öffnet erst, wenn ganz durchgeschoben wurde – nie aus Versehen.',
   ed_removeMarker: 'Vom Plan entfernen', ed_vac_lead: 'Funktioniert mit jedem Roborock: auswählen, Station platzieren und prüfen, welcher Roboter-Raum welcher Raum ist.',
   ed_vac_entity: 'Saugroboter', ed_notRoborock: 'kein Roborock', ed_dockPlace: 'Station platzieren', ed_dockMove: 'Die Station dorthin ziehen, wo sie steht.',
   ed_vac_rooms: 'Roboter-Räume', ed_vac_noRooms: 'Der Roboter hat seine Räume noch nicht gemeldet.', ed_auto: 'Automatisch', ed_notUsed: 'nicht im Plan',

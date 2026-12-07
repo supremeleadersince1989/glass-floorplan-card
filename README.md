@@ -89,7 +89,7 @@ Rooms named like a Home Assistant area are linked by themselves (also across lan
 
 **Out of the box** link your rooms to Home Assistant areas and the rest falls into place: devices land in their rooms, lamps get the right symbol, thermostats and temperature sensors tint their rooms.
 
-**If you like**, you can fine-tune a lot: floors, the view each room opens, furniture, windows and the front door, symbols for each device, light cones for spots, a door opener and doorbell, modes from your scenes and scripts, your own tiles. All of it is in the editor. YAML is there if you want it, but you never need it.
+**If you like**, you can fine-tune a lot: floors, the view each room opens, furniture, windows and the front door with its smart lock (Nuki via Matter or any other), symbols for each device, light cones for spots, a door opener and doorbell, modes from your scenes and scripts, your own tiles. All of it is in the editor. YAML is there if you want it, but you never need it.
 
 ## Install
 

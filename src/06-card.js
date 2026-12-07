@@ -329,7 +329,7 @@ class GlassFloorplanCard extends HTMLElement {
     // what is put on a window / door shows there (15-openings), not as a button
     const markers = M.ents.filter((e) => e.at && e.plan && e.kind !== 'vacuum' && !e.win).map((e) => this._markerHtml(e)).join('')
       // the front door's own button is gone as well when its door opener is put on the door
-      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
+      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) && !this._doorOnPlan() ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
     const vac = M.vac ? `<svg class="trail" viewBox="${S.x} ${S.y} ${S.w} ${S.h}" preserveAspectRatio="none"><polyline class="t1" points=""/><polyline class="t2" points=""/></svg>
       ${M.vac.dock ? `<i class="dockm" style="${G.at(M.vac.dock)}"></i>` : ''}<div class="bot" style="${G.at(M.vac.dock || (M.rooms.length ? roomMid(M.rooms[0].pts) : [0, 0]))}"><i class="bp"></i><i class="bd"></i></div>` : '';
     // layer bar: in the plan (upright or lying), on a phone else at the bottom of the screen like a tab bar
@@ -461,7 +461,7 @@ class GlassFloorplanCard extends HTMLElement {
     for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     for (const m of M.fminis || []) m.lights.forEach((l) => ids.add(l.entity));
-    if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
+    if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); ids.add(M.door.lock); ids.add(M.door.contact); }
     if (M.weather) ids.add(M.weather);
     M.indoor.forEach((i) => ids.add(i));
     if (M.vac) Object.values(this._vacEnts()).forEach((i) => ids.add(i));
@@ -1040,10 +1040,9 @@ class GlassFloorplanCard extends HTMLElement {
     // front door: shows as opened for a minute
     const door = this._mk.__door, M = this._M;
     if (M.door) {
-      const ds = h.states[M.door.open];
       // by the browser's clock (_pressAge) – Home Assistant's may be a little ahead
-      const age = this._pressAge(M.door.open);
-      const open = age < OPENER_MS || (domainOf(M.door.open) === 'lock' && ['unlocked', 'open', 'opening'].includes(ds?.state));
+      const age = M.door.open ? this._pressAge(M.door.open) : Infinity;
+      const open = age < OPENER_MS || ['open', 'opening'].includes(h.states[M.door.lock]?.state);
       if (door) {
         door.classList.toggle('open', open);
         door.style.setProperty('--c', open ? '48,209,88' : '255,255,255');
@@ -1266,7 +1265,9 @@ class GlassFloorplanCard extends HTMLElement {
     if (W.indoor || sideTiles.includes('indoor')) add('in', W.indoor, `<div class="k"><span class="lbl">${esc(t('inside'))}</span>${icon('thermo')}</div><div class="bot-row"><div class="v"></div><div class="s"></div></div>`, 'indoor');
     if (W.door || sideTiles.includes('door')) {
       const dr = add('dr', W.door, `<div class="k"><span>${esc(this._M.door.name || t('frontDoor'))}</span><span class="when"></span></div><div class="dslot"></div>`, 'door');
-      if (this._M.door.open) dr.querySelector('.dslot').append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
+      const D = this._M.door, slot = dr.querySelector('.dslot');
+      if (D.open || (D.lock && lockCanOpen(this._hass?.states?.[D.lock]))) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
+      else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { dr.querySelector('.when').textContent = ''; }); }
       else this._sideUpd.push(() => { dr.querySelector('.when').textContent = this._bellText(); });
     }
     this._haCards = [];

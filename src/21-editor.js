@@ -987,7 +987,11 @@ class GfcEditor extends HTMLElement {
     }
     // empty space
     if (this._tool === 'rooms') { const s = [this._snapV(p[0], 'x').v, this._snapV(p[1], 'y').v]; this._d = { ...base, mode: 'draw', a: s }; return; }
-    if (this._tool === 'openings' && this._hover) { this._addOpening(this._hover.seg); return; }
+    if (this._tool === 'openings') {
+      // a finger has no hover: the wall under the tap
+      const wall = this._hover ? null : this._wallAt(p), seg = this._hover?.seg || (wall && this._openingOn(wall, p, OPEN_KINDS[this._openKind].len));
+      if (seg) { this._hover = null; this._addOpening(seg); return; }
+    }
     if (this._tool === 'sketch' && this._ulSrc && this._c.underlay?.rect && inRect(this._c.underlay.rect, p)) {
       this._select({ t: 'ul' }, 'sketch');
       this._d = { ...base, mode: 'move-ul', orig: deep(this._c.underlay.rect) };
@@ -1299,6 +1303,32 @@ class GfcEditor extends HTMLElement {
     const b = id;
     while (ids.has(id)) id = `${b}_${k++}`;
     return id;
+  }
+  /* a door becomes the front door (the one before turns back into a normal door), or a normal door again */
+  _setFrontDoor(on) {
+    const s = this._s, c = this._c;
+    if (s?.t !== 'open' || (on ? s.k !== 'door' : s.k !== 'entrance')) return;
+    this._change(() => {
+      if (on) {
+        const seg = c.doors.splice(s.i, 1)[0];
+        if (c.entrance) c.doors.push(c.entrance);
+        c.entrance = seg;
+        this._s = { t: 'open', k: 'entrance', i: 0 };
+        // a single lock in Home Assistant (a Nuki via Matter …) is taken right away
+        if (!c.door?.lock) { const L = this._locks(); if (L.length === 1) c.door = { ...(c.door || {}), lock: L[0] }; }
+      } else {
+        c.doors.push(c.entrance);
+        delete c.entrance;
+        this._s = { t: 'open', k: 'door', i: c.doors.length - 1 };
+      }
+    }, { keepSel: true });
+  }
+  /* the locks of Home Assistant, those of the hall / entrance area first */
+  _locks() {
+    const h = this._hs() || {};
+    const ids = Object.keys(h.states || {}).filter((id) => domainOf(id) === 'lock');
+    const hallish = (id) => (/flur|hall|diele|entr|eingang|haust|front/i.test(`${this._areaOf(id) || ''} ${id} ${this._fname(id)}`) ? 0 : 1);
+    return ids.sort((a, b) => hallish(a) - hallish(b) || this._fname(a).localeCompare(this._fname(b), LOCALE));
   }
   _addOpening(seg) {
     const k = this._openKind;
@@ -1766,6 +1796,8 @@ function normEditorConfig(c) {
   c.windows = (c.windows || []).map(normSeg).filter(Boolean);
   c.doors = (c.doors || []).map(normSeg).filter(Boolean);
   if (c.entrance) c.entrance = normSeg(c.entrance);
+  // a lock picked as the door opener (before 0.20.0) is the front door's lock
+  if (c.door?.open && !c.door.lock && domainOf(c.door.open) === 'lock') { c.door = { ...c.door, lock: c.door.open }; delete c.door.open; }
   c.entities = (Array.isArray(c.entities) ? c.entities : []).map((e) => (typeof e === 'string' ? { entity: e } : e)).filter((e) => e?.entity);
   // own tiles get the id the card gives them (their position is stored under it)
   if (Array.isArray(c.tiles)) c.tiles = c.tiles.filter((x) => x && typeof x === 'object').map((x, i) => { const id = String(x.id || `tile_${i + 1}`); return { ...x, id: BUILTIN_TILES.includes(id) ? `tile_${id}` : id }; });
@@ -1778,7 +1810,7 @@ function cleanConfig(c0) {
   delete c.__fl;
   delete c.__base;
   for (const k of ['windows', 'doors', 'entities']) if (Array.isArray(c[k]) && !c[k].length) delete c[k];
-  if (c.door && !c.door.open && !c.door.doorbell) delete c.door;
+  if (c.door && !c.door.open && !c.door.doorbell && !c.door.lock) delete c.door;
   if (c.vacuum && !c.vacuum.entity) delete c.vacuum;
   if (c.widgets && !Object.keys(c.widgets).length) delete c.widgets;
   if (c.mobile?.widgets && !Object.keys(c.mobile.widgets).length) delete c.mobile.widgets;

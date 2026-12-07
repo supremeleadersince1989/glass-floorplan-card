@@ -256,7 +256,9 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
         if (service === 'turn_on') upd(id, { state: 'idle' });
         if (service === 'volume_set') upd(id, { attributes: { volume_level: data.volume_level } });
       } else if (d === 'lock') {
-        if (service === 'unlock' || service === 'open') { upd(id, { state: 'unlocking' }); later(700, () => upd(id, { state: 'unlocked' })); }
+        if (service === 'unlock') { upd(id, { state: 'unlocking' }); later(700, () => upd(id, { state: 'unlocked' })); }
+        // a Nuki unlatches: open for a few seconds, then unlocked
+        if (service === 'open') { upd(id, { state: 'opening' }); later(900, () => upd(id, { state: 'open' })); later(4500, () => upd(id, { state: 'unlocked' })); }
         if (service === 'lock') { upd(id, { state: 'locking' }); later(700, () => upd(id, { state: 'locked' })); }
       } else if (d === 'button' && service === 'press') upd(id, { state: new Date().toISOString() });
       else if (d === 'scene' && service === 'turn_on') upd(id, { state: new Date().toISOString() });

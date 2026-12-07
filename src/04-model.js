@@ -395,7 +395,7 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
   const seen = new Set();
   const ents = (Array.isArray(cfg.entities) ? cfg.entities : []).map(normEntity).filter((e) => e && !seen.has(e.entity) && seen.add(e.entity));
   const d = cfg.door;
-  const door = d && (d.open || d.doorbell) ? { open: d.open || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null } : null;
+  const door = normDoor(d);
   const v = cfg.vacuum;
   const vac = v && v.entity ? { ...v, dock: normPt(v.dock) } : null;
   const tids = new Set();
@@ -490,6 +490,24 @@ function buildLayers(M) {
 }
 const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity));
 
+/* The front door: a smart lock (any lock.* entity – a Nuki or another lock via Matter, the Nuki integration …), a door
+ * sensor, a door opener (buzzer, button) and a doorbell, each optional. A lock under `open:` (before 0.20.0) is the lock. */
+function normDoor(d) {
+  if (!d || typeof d !== 'object') return null;
+  let open = d.open || null, lock = d.lock || null;
+  if (!lock && open && domainOf(open) === 'lock') { lock = open; open = null; }
+  if (!open && !lock && !d.doorbell) return null;
+  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null };
+}
+/* the door sensor of a lock: the binary sensor of class door on the lock's own device (a Matter lock reports its door state so) */
+function lockContact(lock, hass) {
+  const dev = lock && hass?.entities?.[lock]?.device_id;
+  if (!dev) return null;
+  return Object.values(hass.entities).find((x) => x.device_id === dev && domainOf(x.entity_id) === 'binary_sensor' && hass.states?.[x.entity_id]?.attributes?.device_class === 'door')?.entity_id || null;
+}
+/* the lock can unlatch (open the door, not only unlock): lock feature OPEN */
+const lockCanOpen = (st) => !!((+st?.attributes?.supported_features || 0) & 1);
+
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
  * a window contact a window) – in every layer, instead of a button. opening: true puts any device on the nearest one of the
@@ -505,8 +523,15 @@ function assignOpenings(M, hass) {
     o.rooms = M.rooms.filter((r) => wallOf({ D, rooms: [r] }, o.s)).map((r) => r.id);
   }
   M.openings = ops;
+  // the front door's own lock and door sensor show on the front door
+  const fd = ops.find((o) => o.door), own = [];
+  if (M.door) {
+    M.door.contact = M.door.contact || lockContact(M.door.lock, hass);
+    if (fd) for (const id of [M.door.contact, M.door.lock]) if (id && hass?.states?.[id]) { fd.sens.push(id); own.push(id); }
+  }
   for (const e of M.ents) {
     e.win = null;
+    if (own.includes(e.entity)) { e.win = fd; continue; }
     if (e.opening === false || e.kind === 'light' || e.kind === 'media') continue;
     const st = hass?.states?.[e.entity];
     if (e.opening !== true && !openingSensor(e.entity, st)) continue;

@@ -438,7 +438,9 @@ Object.assign(GfcEditor.prototype, {
   _p_openings(I) {
     const c = this._c;
     I.append(this._el(`<h2>${esc(t('ed_tool_openings'))}</h2>`));
-    I.append(this._segEl([['window', t('ed_open_window'), 'window'], ['door', t('ed_open_door'), 'pass'], ['entrance', t('ed_open_entrance'), 'entrance']], this._openKind, (v) => { this._openKind = v; this._hover = null; this._draw(); this._panel(); }));
+    // the front door is one of the doors: tap a door and switch on "Front door"
+    if (this._openKind === 'entrance') this._openKind = 'door';
+    I.append(this._segEl([['window', t('ed_open_window'), 'window'], ['door', t('ed_open_door'), 'pass']], this._openKind, (v) => { this._openKind = v; this._hover = null; this._draw(); this._panel(); }));
     I.append(this._el(`<p class="lead" style="margin-top:14px">${esc(t(`ed_open_lead_${this._openKind}`))}</p>`));
     I.append(this._el(`<p class="small">${esc(t('ed_open_counts', c.windows.length, c.doors.length, c.entrance ? 1 : 0))}</p>`));
   },
@@ -451,7 +453,13 @@ Object.assign(GfcEditor.prototype, {
       const m = h ? (seg[0] + seg[2]) / 2 : (seg[1] + seg[3]) / 2;
       this._setOpening(s, h ? [r0(m - v / 2), seg[1], r0(m + v / 2), seg[3]] : [seg[0], r0(m - v / 2), seg[2], r0(m + v / 2)]);
     }, { num: true, type: 'number' }), true));
-    if (s.k !== 'door') this._openSensorField(I, seg);
+    if (s.k === 'window') this._openSensorField(I, seg);
+    else {
+      // any door can be the front door – with its lock, door sensor, opener and doorbell
+      I.append(this._fieldEl(t('frontDoor'), this._tglEl(s.k === 'entrance', (v) => this._setFrontDoor(v)), true));
+      I.append(this._el(`<p class="small">${esc(t(s.k === 'entrance' ? 'ed_fd_on' : this._c.entrance ? 'ed_fd_move' : 'ed_fd_off'))}</p>`));
+      if (s.k === 'entrance') this._doorPanel(I, true);
+    }
     const row = mk('div', 'ebtns');
     row.append(this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
@@ -714,13 +722,26 @@ Object.assign(GfcEditor.prototype, {
     return row;
   },
 
-  _doorPanel(I) {
-    const c = this._c, d = c.door || {};
-    I.append(this._el(`<h3>${esc(t('frontDoor'))}</h3>`));
-    const set = (k, v) => { c.door = { ...(c.door || {}) }; if (v) c.door[k] = v; else delete c.door[k]; if (!c.door.open && !c.door.doorbell) delete c.door; };
-    const back = this._s?.t === 'door' ? t('frontDoor') : t(`ed_tool_${this._tool}`);
+  _doorPanel(I, onDoor) {
+    const c = this._c, d = c.door || {}, h = this._hs() || {};
+    I.append(this._el(`<h3>${esc(t(onDoor ? 'ed_fd_devices' : 'frontDoor'))}</h3>`));
+    const set = (k, v) => { c.door = { ...(c.door || {}) }; if (v) c.door[k] = v; else delete c.door[k]; if (!c.door.open && !c.door.doorbell && !c.door.lock) delete c.door; };
+    const back = this._s?.t === 'door' || onDoor ? t('frontDoor') : t(`ed_tool_${this._tool}`);
+    // the smart lock: any lock entity – a Nuki via Matter, the Nuki integration, another brand
+    const locks = this._locks();
+    I.append(this._fieldEl(t('ed_doorLock'), this._pickField('door-lock', d.lock, { back, title: t('ed_doorLock'),
+      filter: (id) => locks.includes(id), onPick: (v) => { set('lock', v); if (c.door && !v) delete c.door.contact; } })));
+    if (!locks.length) I.append(this._el(`<p class="small">${esc(t('ed_doorNoLock'))}</p>`));
+    if (d.lock) {
+      // the door sensor: the lock's own (Matter reports the door state of a Nuki with its door sensor) unless another is picked
+      const auto = lockContact(d.lock, h);
+      I.append(this._fieldEl(t('ed_doorContact'), this._pickField('door-contact', d.contact || auto, { back, title: t('ed_doorContact'),
+        filter: (id) => domainOf(id) === 'binary_sensor' && ['door', 'opening', 'garage_door'].includes(h.states?.[id]?.attributes?.device_class), onPick: (v) => set('contact', v) })));
+      const st = h.states?.[d.lock];
+      I.append(this._el(`<p class="small">${esc(t(lockCanOpen(st) ? 'ed_doorLockOpen' : 'ed_doorLockNoOpen'))}</p>`));
+    }
     I.append(this._fieldEl(t('ed_doorOpen'), this._pickField('door-open', d.open, { back, title: t('ed_doorOpen'),
-      filter: (id) => ['button', 'lock', 'switch', 'script', 'input_button'].includes(domainOf(id)), onPick: (v) => set('open', v) })));
+      filter: (id) => ['button', 'switch', 'script', 'input_button'].includes(domainOf(id)), onPick: (v) => set('open', v) })));
     I.append(this._fieldEl(t('ed_doorBell'), this._pickField('door-bell', d.doorbell, { back, title: t('ed_doorBell'),
       filter: (id) => domainOf(id) === 'event' || (domainOf(id) === 'binary_sensor' && ['sound', 'occupancy', 'running', undefined].includes(this._hs()?.states?.[id]?.attributes?.device_class)), onPick: (v) => set('doorbell', v) })));
     if (c.door && !c.door.at) {

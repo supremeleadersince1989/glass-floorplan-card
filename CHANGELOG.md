@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Pick the front door on the plan**: under *Windows & doors* there are windows and doors now. Add a door on any wall (inner or outer), tap it and switch on **Front door**: that door becomes your entrance. Switching it on for another door moves the front door there
+- **Smart locks, Nuki via Matter included**: the front door links any `lock` entity – a Nuki added via Matter, the Nuki integration or another brand – and its door sensor (by default the lock's own one, which a Nuki with door sensor reports over Matter). If Home Assistant has only one lock, it is taken right away. In YAML: `door: { lock: lock.front_door, contact: binary_sensor.front_door_door }`
+- **The lock on the plan**: a small disc in the middle of the front door shows the lock – white locked, orange unlocked, green while the door is unlatched, red when jammed – and the door swings open when its sensor reports open. A tap on the door opens the front door pop-up
+- **Lock and unlock in the pop-up and the tile**: the lock's state and whether the door is open, a **Lock / Unlock** button (unlocking needs a second tap) and **Slide to open** when the lock can unlatch. A door opener (buzzer) is still possible and then does the opening
+
+**Fixed**
+- **Windows and doors on a phone or tablet**: tapping a wall in *Windows & doors* now adds the window or door – it only worked with a mouse before, so the front door could not be set on an iPad or phone
+- A lock picked as the door opener before 0.20.0 counts as the front door's lock: its state shows and the button locks and unlocks it
+
 ## 0.19.0
 
 Nothing to change in your configuration.

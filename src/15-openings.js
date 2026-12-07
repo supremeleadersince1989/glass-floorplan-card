@@ -15,8 +15,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       const pos = h ? `left:${G.px(s[0])}%;width:${G.pw(len)}%;top:calc(${G.py(s[1])}%${off})` : `top:${G.py(s[1])}%;height:${G.ph(len)}%;left:calc(${G.px(s[0])}%${off})`;
       // the sash turns into the room: clockwise on the top and the right wall
       const sg = o.side === 'b' || o.side === 'l' ? -1 : 1, two = !o.door && len * M.scale > 125;
+      // the front door's lock: a small lock in the middle of the door
+      const lk = o.door && M.door?.lock && o.sens.includes(M.door.lock);
       return `<button class="wsn${h ? '' : ' v'}${o.door ? ' dr' : ''}${two ? ' two' : ''}" data-s="${esc(o.sens.join(' '))}" style="${pos};--sg:${sg}">`
-        + `<i class="wl"></i><i class="sa"></i>${two ? '<i class="sa b"></i>' : ''}</button>`;
+        + `<i class="wl"></i><i class="sa"></i>${two ? '<i class="sa b"></i>' : ''}${lk ? `<i class="lkb">${icon('lock')}</i>` : ''}</button>`;
     }).join('');
   },
 
@@ -43,7 +45,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     return unavailable(st) ? 'na' : this._pressAge(eid) < OPENER_MS ? 'open' : 'closed';
   },
 
-  _wsnEnts(el) { return el.dataset.s.split(' ').map((id) => this._M.ents.find((e) => e.entity === id)).filter(Boolean); },
+  /* the front door's lock (and door sensor) on the front door: the door opens the front door's pop-up */
+  _doorOnPlan() {
+    const M = this._M;
+    return !!(M.door && M.openings?.some((o) => o.door && o.sens.some((id) => id === M.door.lock || id === M.door.contact)));
+  },
+  /* the devices on a window – the front door's lock and sensor need not be on the plan themselves */
+  _wsnEnts(el) { return el.dataset.s.split(' ').map((id) => this._M.ents.find((e) => e.entity === id) || { entity: id, name: null }); },
+  /* "Locked · Door closed" */
+  _doorText() {
+    const D = this._M.door, h = this._hass?.states || {}, out = [];
+    if (D?.lock) out.push(unavailable(h[D.lock]) ? t('offline') : this._stateText(D.lock, h[D.lock]));
+    if (D?.contact && h[D.contact] && !unavailable(h[D.contact])) out.push(t(openState(D.contact, h[D.contact]) === 'open' ? 'doorIsOpen' : 'doorIsClosed'));
+    return out.join(' · ');
+  },
   /* the contact that speaks for the window: an open one first */
   _wsnMain(el) {
     const l = this._wsnEnts(el);
@@ -51,6 +66,12 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
   _wireOpenings() {
     for (const el of this.shadowRoot.querySelectorAll('.wsn')) {
+      if (el.classList.contains('dr') && this._doorOnPlan()) {
+        this._press(el, () => { this._hideTip(); this._openDoor(el); });
+        el.addEventListener('pointerenter', () => this._showTip(el, this._M.door.name || t('frontDoor'), this._doorText()));
+        el.addEventListener('pointerleave', () => this._hideTip());
+        continue;
+      }
       const run = (k) => { const e = this._wsnMain(el); this._hideTip(); this._act(e[k], { entity: e.entity, el, name: this._name(e), own: () => this._openDevice(e.entity, el, true) }); };
       this._press(el, () => run('tap'), () => run('hold'), this._wsnEnts(el).some((e) => e.dbl) && (() => run('dbl')));
       // the tooltip above the middle of the window (an upright one would cover the room's name with it at its top end)
@@ -76,11 +97,17 @@ Object.assign(GlassFloorplanCard.prototype, {
       const ents = this._wsnEnts(el), sts = ents.map((e) => this._openOf(e.entity));
       const s = sts.includes('open') ? 'open' : sts.includes('tilt') ? 'tilt' : sts.every((x) => x === 'na') ? 'na' : 'closed';
       // opened by the door opener (not reported by a contact): green like the front door, closed again after a minute
-      const press = ents.filter((x, i) => sts[i] === 'open' && PRESS_DOMAINS.includes(domainOf(x.entity)));
+      const press = ents.filter((x, i) => sts[i] === 'open' && (PRESS_DOMAINS.includes(domainOf(x.entity)) || domainOf(x.entity) === 'lock'));
+      // the lock on the front door: locked (white), unlocked (orange), jammed (red)
+      const lk = el.querySelector('.lkb'), ls = lk && this._st(this._M.door.lock)?.state;
+      if (lk && lk.dataset.s !== ls) {
+        lk.dataset.s = ls || '';
+        lk.innerHTML = icon(['unlocked', 'unlocking', 'open', 'opening'].includes(ls) ? 'unlock' : 'lock');
+      }
       el.classList.toggle('go', press.length > 0 && press.length === sts.filter((x) => x === 'open').length);
       for (const x of press) next = Math.min(next, OPENER_MS - this._pressAge(x.entity));
       const e = this._wsnMain(el);
-      el.setAttribute('aria-label', `${this._name(e)}: ${this._openText(e)}`);
+      el.setAttribute('aria-label', lk ? `${this._M.door.name || t('frontDoor')}: ${this._doorText()}` : `${this._name(e)}: ${this._openText(e)}`);
       if (el.dataset.st === s) continue;
       el.dataset.st = s;
       el.style.setProperty('--a', s === 'open' ? (el.classList.contains('dr') ? SASH_DEG.door : SASH_DEG.open) : 0);
