@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.29.3
+
+Nothing to change in your configuration.
+
+**Fixed**
+- **No more crashes on tablets and phones**: the card (and with it the Home Assistant app or the browser tab) could crash at random times, most of all with many lamps. Each lamp's light was drawn by the browser as several large blurred masks, up to five times the card's size, again and again: with ten or more lamps that used up the memory of an iPad or a phone. The light is now drawn once per lamp on a few small canvases and only put together when a lamp changes. It looks the same, fades the same, and switching lamps is about three times faster
+- **No constant redrawing**: the shimmer on "slide to open" of the front door ran forever and made the browser redraw the card 60 times a second, all day long on a wall tablet. It now shimmers twice, and again while the pointer is on it
+- **Sturdier**: an unexpected state of a device no longer stops the card (the error is logged and the rest keeps working); the card no longer lays itself out in a loop when its own height changes its size; nothing keeps running while the card is on another view of the dashboard, and it catches up when it comes back
+
 ## 0.29.2
 
 Nothing to change in your configuration.

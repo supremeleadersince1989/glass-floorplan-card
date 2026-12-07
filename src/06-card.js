@@ -40,14 +40,14 @@ function wallOf(M, s) {
   return null;
 }
 /* Where a lamp's light falls on the plan (behind the glass tiles): its own room up to the middle of the walls, and through
- * each door (`doors`) of the room into the room behind it (out: also through each window and the front door to the
- * outside) – as far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
- * over the stage), or '' when the lamp is in no room. */
-function lightMask(M, S, roomId, at, out = false, into = null) {
+ * each door of the room into the room behind it (out: also through each window and the front door to the outside) – as far
+ * as the opening lets it, seen from the lamp. The walls keep the rest. Returns the shapes (drawn by drawLight), or null when
+ * the lamp is in no room or no light gets where it is asked for.
+ *  into: only the light through the doors into that room · out: only what leaves the room through doors and windows */
+function lightGeo(M, S, roomId, at, out = false, into = null) {
   const own = M.rooms.find((r) => r.id === roomId);
-  if (!own || !at) return '';
-  const D = M.D, K = (S.w + S.h) * 6, n = (v) => +v.toFixed(1);
-  const poly = (P) => `<polygon points="${P.map((p) => `${n(p[0])},${n(p[1])}`).join(' ')}"/>`;
+  if (!own || !at) return null;
+  const D = M.D, K = (S.w + S.h) * 6;
   const on = (r, s) => !!wallOf({ D, rooms: [r] }, s);
   // the fan of light from the lamp through the opening s (a lamp at the wall is taken a little into the room)
   const fan = (s) => {
@@ -57,7 +57,7 @@ function lightMask(M, S, roomId, at, out = false, into = null) {
     const L = [...at], d = (L[0] - mid[0]) * nin[0] + (L[1] - mid[1]) * nin[1], m = 24 * D;
     if (d < m) { L[0] += nin[0] * (m - d); L[1] += nin[1] * (m - d); }
     const far = (P) => { const dx = P[0] - L[0], dy = P[1] - L[1], l = Math.hypot(dx, dy) || 1; return [P[0] + (dx / l) * K, P[1] + (dy / l) * K]; };
-    return poly([A, B, far(B), far(A)]);
+    return [A, B, far(B), far(A)];
   };
   const doors = [], next = new Set();
   for (const s of M.passages) {
@@ -68,28 +68,15 @@ function lightMask(M, S, roomId, at, out = false, into = null) {
   }
   // (the glow under the plan stops at the plan's edge: what leaves through the windows is the far light's – out = true)
   const outs = into || !out ? [] : M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
-  // into: only the light through the doors into that room, over the room (its wall-to-wall rectangle)
-  if (into && !doors.length) return '';
-  // out: only the light that leaves the room through its doors and windows, over the plan and E times its size around it
-  // (the whole card)
-  if (out && !outs.length && !doors.length) return '';
-  const E = out ? 2 : 0, V = into ? [into.r[0], into.r[1], into.r[2] - into.r[0], into.r[3] - into.r[1]]
-    : [S.x - E * S.w, S.y - E * S.h, (2 * E + 1) * S.w, (2 * E + 1) * S.h];
-  const box = `x="${n(V[0])}" y="${n(V[1])}" width="${n(V[2])}" height="${n(V[3])}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${V.map(n).join(' ')}" preserveAspectRatio="none"><defs>`
-    + `<filter id="b" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(2.5 * D)}"/></filter>`
+  if (into && !doors.length) return null;
+  if (out && !outs.length && !doors.length) return null;
+  return {
+    own: out || into ? null : own.pts, sOwn: 2.5 * D,
     // the fans' edges soft (a half shadow, not a cut), the walls of the rooms they fall into stay sharp
-    + `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n((out ? 18 : 20) * D)}"/></filter>`
-    + (doors.length ? `<clipPath id="n">${[...next].map((r) => poly(r.pts)).join('')}</clipPath>` : '')
-    + (outs.length ? `<mask id="o" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g fill="#000">${M.rooms.filter((r) => r !== own).map((r) => poly(r.pts)).join('')}</g></mask>` : '')
-    + `</defs><g fill="#fff">${out || into ? '' : `<g filter="url(#b)">${poly(own.pts)}</g>`}`
-    + (doors.length ? `<g clip-path="url(#n)"><g filter="url(#s)">${doors.join('')}</g></g>` : '')
-    + (outs.length ? `<g mask="url(#o)"><g filter="url(#s)">${outs.join('')}</g></g>` : '')
-    + '</g></svg>';
-  const u = `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
-  const at2 = out ? `;--mx:${E};--my:${E};--mk:${2 * E + 1}` : '';
-  return `-webkit-mask-image:${u};mask-image:${u}${at2}`;
+    doors, next: [...next].map((r) => r.pts), outs, others: outs.length ? M.rooms.filter((r) => r !== own).map((r) => r.pts) : [], sFan: (out ? 18 * LC_SOFT : 20) * D,
+  };
 }
+
 /* The glass tile of a room that is not a plain rectangle: its outline as a clip-path (corners rounded like the tile's),
  * the same outline as a thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
  * Points are in the tile's box: a plan x at fraction f of the room lies at f·(100% + gap) − gap/2, and the tile's edge
@@ -179,19 +166,22 @@ class GlassFloorplanCard extends HTMLElement {
   get preview() { return !!this._previewFlag; }
 
   connectedCallback() {
-    if (!this._onResize) this._onResize = (e) => { if (e?.type === 'resize') this._layout(); if (this._popOpen) this._syncPop(); };
+    if (!this._onResize) this._onResize = (e) => this._guard('resize', () => { if (e?.type === 'resize') this._layout(); if (this._popOpen) this._syncPop(); });
     window.addEventListener('resize', this._onResize);
     window.addEventListener('scroll', this._onResize, { passive: true });
     clearInterval(this._clockT);
     this._clockT = setInterval(() => this._tick(), 10000);
-    if (this._built) {
+    if (this._built) this._guard('connect', () => {
       this._ro?.observe(this);
       this._layout();
       this._subscribeForecast();
       this._kickRobot?.();
       this._depSync();
       this._tmSync();
-    }
+      // what changed while the card was away (another view of the dashboard)
+      if (this._hass) this._update(true);
+      this._lcKick?.();
+    });
   }
 
   disconnectedCallback() {
@@ -207,21 +197,43 @@ class GlassFloorplanCard extends HTMLElement {
     this._depStop();
     this._tmStop();
     updUnwatch(this);
+    // nothing keeps running or holds on to the card while it is not on the page
+    this._lcStop();
+    for (const k of ['_lcT', '_optT', '_toastT', '_toastH', '_doorT', '_wsnT', '_rbT', '_tmLater']) { clearTimeout(this[k]); this[k] = null; }
+    cancelAnimationFrame(this._roRaf);
+    this._roRaf = 0;
+    if (this._onLoc) window.removeEventListener('location-changed', this._onLoc);
+    if (this._popOpen) { const r = this._reduced; this._reduced = true; try { this._closePop(); } catch (e) { /* never mind */ } this._reduced = r; }
+  }
+
+  /* A mistake in one part (an odd state, a device that sends something unexpected) must not take the card – or the dashboard
+   * around it – down: it is logged (once a minute at most) and the rest goes on */
+  _guard(where, fn) {
+    try { return fn(); } catch (e) {
+      const now = Date.now();
+      if (!this._errAt || now - this._errAt > 60e3) { this._errAt = now; console.error(`Glass Floorplan (${VERSION}): error in ${where}`, e); }
+      return undefined;
+    }
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    updWatch(this);
-    this._useLang();
-    if (!this._built) this._build();
-    else if (first) this._rebuild();
-    if (!this._fcSub) this._subscribeForecast();
-    this._loadLabels();
-    this._update();
-    this._haCards?.forEach((c) => { c.hass = hass; });
-    this._preloadViews();
-    if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
+    if (!hass) return;
+    this._guard('update', () => {
+      updWatch(this);
+      this._useLang();
+      if (!this._built) this._build();
+      else if (first) this._rebuild();
+      // (not on the page – another view of the dashboard: only remember the states, catch up when it is back)
+      if (!this.isConnected) return;
+      if (!this._fcSub) this._subscribeForecast();
+      this._loadLabels();
+      this._update();
+    });
+    this._haCards?.forEach((c) => this._guard('card', () => { c.hass = hass; }));
+    this._guard('views', () => this._preloadViews());
+    if (this._popOpen) this._viewCards?.forEach((c) => this._guard('view', () => { c.hass = hass; }));
   }
   get hass() { return this._hass; }
 
@@ -334,6 +346,8 @@ class GlassFloorplanCard extends HTMLElement {
       return best;
     });
 
+    // lamp light on canvases, one for each layer of light (06b-lights): the lights of the lamps and TVs in it
+    const lcs = this._lcs = [];
     const rooms = M.rooms.map((r) => {
       const furn = r.furn.map((f) => `<i class="fu${f.circle ? ' c' : ''} ${esc(f.kind)}" style="${inRoom(r.r, f.r)}${f.circle ? '' : `;--fr:${f.rad}`}${f.angle ? `;transform:rotate(${f.angle}deg)` : ''}"></i>`).join('');
       // lamps: spots get a small halo + light cones, all others a round glow
@@ -349,12 +363,16 @@ class GlassFloorplanCard extends HTMLElement {
       // light of the lamps next door, through the doors into this room (in the glass, like the room's own lamps)
       // (many lamps behind one door share its light: together a little brighter than one, not a starburst of all of them)
       const sp = M.ents.filter((e) => (e.kind === 'light' || e.kind === 'media') && e.at && e.room && e.room !== r.id)
-        .map((e) => ({ e, mk: lightMask(M, S, e.room, e.at, false, r) })).filter((x) => x.mk);
+        .map((e) => ({ e, g: lightGeo(M, S, e.room, e.at, false, r) })).filter((x) => x.g);
       const spk = (1 / Math.pow(sp.length || 1, 0.7)).toFixed(3);
-      const spill = sp.map(({ e, mk }) => {
-        const [x, y] = e.at, q = r.r, tv = e.kind === 'media';
-        return `<i class="dsp" data-e="${esc(e.entity)}"${tv ? ' data-tvglow' : ''} style="${mk};--lx:${(((x - q[0]) / (q[2] - q[0])) * 100).toFixed(2)}%;--ly:${(((y - q[1]) / (q[3] - q[1])) * 100).toFixed(2)}%;--r:${tv ? 150 : ((e.reach || 200 * D) / D).toFixed(1)};--k:${spk}${tv ? ';--c:120,160,255' : ''}"></i>`;
-      }).join('');
+      let spill = 0;
+      for (const { e, g } of sp) {
+        const tv = e.kind === 'media', R = 2.6 * (tv ? 150 * D : e.reach || 200 * D), B = lcBox(e.at, R, r.r);
+        if (B[2] - B[0] < 1 || B[3] - B[1] < 1) continue;
+        lcs.push({ host: `r:${r.id}`, hostB: r.r, e: e.entity, tv, g, B, kf: +spk, at: e.at, R, stops: [[0, 0.36], [0.35, 0.18], [0.7, 0.05], [1, 0]], dur: 1100 });
+        spill++;
+      }
+      spill = spill ? `<canvas class="lc" data-lh="r:${esc(r.id)}"></canvas>` : '';
       // daylight through this room's windows
       const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side, v } }) => {
         const q = r.r, len = (segH(w) ? w[2] - w[0] : w[3] - w[1]) * 3.2;
@@ -371,14 +389,24 @@ class GlassFloorplanCard extends HTMLElement {
         <div class="ctint"></div><div class="ri"><div class="rgl">${day}${spill}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
-    // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightMask)
-    const lit = (e, i) => { const mk = lightMask(M, S, e.room, e.at); return mk ? `<div class="lgm" style="${mk}">${i}</div>` : i; };
+    // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightGeo)
+    const SB = [S.x, S.y, S.x + S.w, S.y + S.h];
+    const lit = (e, R, i) => {
+      const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R, SB), tv = e.kind === 'media';
+      if (!g || B[2] - B[0] < 1 || B[3] - B[1] < 1) return i;
+      lcs.push({ host: 'glow', hostB: SB, e: e.entity, tv, g, B, kf: 1, at: e.at, R, stops: [[0, 0.3], [0.52, 0.1], [1, 0]], dur: 1100 });
+      return '';
+    };
     // … and its light through the doors into the next rooms and through the windows to the outside, far across the card
+    // (drawn for the card's size)
     const nIn = (id) => M.ents.filter((x) => (x.kind === 'light' || x.kind === 'media') && x.at && x.room === id).length || 1;
-    const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)};--k:${(1 / Math.pow(nIn(e.room), 0.35)).toFixed(3)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
-    const olights = lights.map(far).join('') + M.ents.filter((e) => e.kind === 'media' && e.at).map(far).join('');
-    const glows = lights.map((l) => lit(l, `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
-      + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
+    for (const e of [...lights, ...M.ents.filter((x) => x.kind === 'media' && x.at)]) {
+      const g = lightGeo(M, S, e.room, e.at, true);
+      if (g) lcs.push({ host: 'far', far: true, e: e.entity, tv: e.kind === 'media', g, kf: 1 / Math.pow(nIn(e.room), 0.35), at: e.at, dur: 1400 });
+    }
+    const olights = lcs.some((x) => x.far) ? '<canvas class="lc" data-lh="far"></canvas>' : '';
+    const glows = (lcs.length ? '<canvas class="lc" data-lh="glow"></canvas>' : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
+      + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, 1.55 * 120 * D, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
     const segEl = (s, cls, extra = '') => {
       const w = wallOf(M, s), sgn = !w ? 0 : w.side === 't' || w.side === 'l' ? 1 : -1;
@@ -439,6 +467,7 @@ class GlassFloorplanCard extends HTMLElement {
     this.$ = $;
     this._root = $('.root');
     this._stage = $('.stage');
+    this._lcInit();
     this._gcard = $('.gcard');
     this._sideEl = $('.side, .mside');
     this._navEl = $('.floors.nav');
@@ -461,11 +490,21 @@ class GlassFloorplanCard extends HTMLElement {
     this._buildSide();
     this._wire();
     if (this._m) this._mobileInit();
-    this._ro = new ResizeObserver(() => this._layout());
+    // (once a frame at most, and only for a new size: the card setting its own height must not start a loop of layouts)
+    this._ro = new ResizeObserver(() => {
+      if (this._roRaf) return;
+      this._roRaf = requestAnimationFrame(() => {
+        this._roRaf = 0;
+        const size = () => `${this.offsetWidth}x${this.offsetHeight}|${window.innerWidth}x${window.innerHeight}`;
+        if (size() === this._roSz) return;
+        this._guard('layout', () => this._layout());
+        this._roSz = size();
+      });
+    });
     this._ro.observe(this);
     this._layout();
     this._applyTab(false);
-    requestAnimationFrame(() => { this._layout(); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
+    requestAnimationFrame(() => { this._guard('layout', () => this._layout()); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
   }
 
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
@@ -546,6 +585,7 @@ class GlassFloorplanCard extends HTMLElement {
    * exactly the space below the header – the page does not scroll. "fit: width" scales by width only. */
   _layout() {
     if (!this._root) return;
+    this._lcRelayout();
     const box = this._boxHeight();
     this._root.classList.toggle('box', !!box);
     const ev = this._ev, W = ev ? ev.w : this._root.clientWidth;
@@ -1125,10 +1165,12 @@ class GlassFloorplanCard extends HTMLElement {
       const on = isOn(st), b = on ? briPct(st) : 0, rgb = lightRgb(l, st), dim = dimmable(st);
       if (this._mk[l.entity]) this._updLampEl(l, this._mk[l.entity]);
       const o = (0.5 + 0.5 * (dim ? b / 100 : 1)).toFixed(2);
-      for (const g of sr.querySelectorAll(`.rgl i[data-e="${CSS.escape(l.entity)}"], .glows i[data-e="${CSS.escape(l.entity)}"], .olights i[data-e="${CSS.escape(l.entity)}"]`)) {
-        g.style.setProperty('--c', rgb.join(','));
-        g.style.setProperty('--o', o);
-        g.classList.toggle('on', on);
+      this._lcSet(l.entity, on, rgb, +o);
+      const q = CSS.escape(l.entity);
+      for (const g of sr.querySelectorAll(`.rgl [data-e="${q}"], .glows [data-e="${q}"], .olights [data-e="${q}"]`)) {
+        if (g.style.getPropertyValue('--c') !== rgb.join(',')) g.style.setProperty('--c', rgb.join(','));
+        if (g.style.getPropertyValue('--o') !== o) g.style.setProperty('--o', o);
+        if (g.classList.contains('on') !== on) g.classList.toggle('on', on);
       }
     }
     this._shown = true;
@@ -1162,7 +1204,11 @@ class GlassFloorplanCard extends HTMLElement {
           el.style.setProperty('--cl', '220,232,255');
           el.classList.toggle('na', unavailable(st));
         }
-        for (const g of sr.querySelectorAll(`[data-tvglow][data-e="${CSS.escape(e.entity)}"]`)) { g.classList.toggle('on', active); g.style.setProperty('--o', playing ? '0.9' : '0.5'); }
+        this._lcSet(e.entity, active, null, playing ? 0.9 : 0.5);
+        for (const g of sr.querySelectorAll(`[data-tvglow][data-e="${CSS.escape(e.entity)}"]`)) {
+          g.classList.toggle('on', active);
+          g.style.setProperty('--o', playing ? '0.9' : '0.5');
+        }
         sr.querySelector(`.room[data-room="${CSS.escape(e.room || '')}"] .fu.tv`)?.classList.toggle('on', active);
         continue;
       }
