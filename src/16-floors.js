@@ -63,45 +63,29 @@ function roundedInset(P, inset, rad) {
 }
 
 const STYLES_F = `
-/* the Home card beside the plan, on the side opposite the floor slider: in the slider's glass, a column (laptop, slider left or
- * right) or a row (slider above or below, and on a phone) – its buttons stacked or side by side like the slider's floors */
+/* the Home card beside the plan, on the side opposite the floor slider: in the slider's glass, only its buttons (Mode, All off) –
+ * as wide as the slider's column beside it (buttons stacked), or as high as the slider's row across from it (side by side) */
 .gcard.dock { --ds: 1; z-index: 6; padding: 8px; border-radius: 26px; overflow: hidden;
   background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
   -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
-.gcard.dock > .gv { height: auto; }
-.gcard.dock .gk { font-size: calc(11.5px * var(--ds)); }
-.gcard.dock .gt b { font-size: calc(21px * var(--ds)); }
-.gcard.dock .gt span { font-size: calc(13.5px * var(--ds)); }
-.gcard.dock .gs { font-size: calc(12.5px * var(--ds)); }
-.gcard.dock .segs i { height: 5px; }
-.gcard.dock .gbtns { gap: 6px; }
-.gcard.dock .gbtn { flex: none; height: calc(46px * var(--ds)); border-radius: 999px; padding: 0 calc(16px * var(--ds)); font-size: calc(15px * var(--ds)); }
-.gcard.dock.fi .gbtn { width: calc(46px * var(--ds)); padding: 0; }
-/* a column: the words on top, the strip, the buttons stacked below – in the middle of the card's height */
+.gcard.dock .gk, .gcard.dock .gt, .gcard.dock .gs, .gcard.dock .segs, .gcard.dock .prog { display: none !important; }
+.gcard.dock > .gv { height: 100%; }
+.gcard.dock .gbtns { gap: 6px; margin: 0 !important; height: 100%; }
+.gcard.dock .gbtn { flex: 1 1 0; min-width: 0; border-radius: 18px; padding: 0 calc(14px * var(--ds)); font-size: calc(15px * var(--ds)); }
+.gcard.dock.fi .gbtn { padding: 0; }
+/* a column: the buttons stacked, in the middle of the card's height */
 .gcard.dock.v { transform: translateY(-50%); }
-.gcard.dock.v > .gv { padding: 8px 8px 0; }
-.gcard.dock.v .gt { flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
-.gcard.dock.v .gt b { max-width: 100%; }
-.gcard.dock.v .gs { white-space: normal; }
-.gcard.dock.v .segs { margin: 0; padding: 12px 0 4px; flex-wrap: wrap; row-gap: 5px; }
-.gcard.dock.v .segs i { flex: 1 0 10px; }
-.gcard.dock.v .gbtns { flex-direction: column; margin: 12px -8px 0; }
-.gcard.dock.v.fi .gbtns { flex-direction: row; justify-content: center; }
-/* a row: the words on the left, the strip in the middle, the buttons side by side on the right */
-.gcard.dock.h > .gv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 16px;
-  height: 100%; padding-left: 12px; }
-.gcard.dock.h .gk { grid-column: 1; grid-row: 1; }
-.gcard.dock.h .gt { grid-column: 1; grid-row: 2; justify-content: flex-start; gap: 8px; margin-top: 1px; }
-.gcard.dock.h .gt b { min-width: 0; }
-.gcard.dock.h .gs { display: none; }
-.gcard.dock.h .segs { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; padding: 0; }
-.gcard.dock.h .gbtns { grid-column: 3; grid-row: 1 / 3; align-self: center; margin: 0; }
-.gcard.dock.h .gbtn { height: calc(100% - 0px); min-height: 40px; max-height: 56px; }
-.gcard.dock.h .gbtns { height: 100%; align-items: center; }
+.gcard.dock.v > .gv { height: auto; }
+.gcard.dock.v .gbtns { flex-direction: column; }
+.gcard.dock.v .gbtn { flex: none; height: calc(56px * var(--ds)); }
+/* a row: the buttons side by side, as high as the row – a tall row puts the icon above the word, like the slider's floors */
+.gcard.dock.h .gbtn { height: 100%; min-width: calc(110px * var(--ds)); }
+.gcard.dock.h.tall .gbtn { flex-direction: column; gap: 6px; min-width: calc(120px * var(--ds)); }
+.gcard.dock.h.tall .gbtn .ic { font-size: 1.5em; }
+.gcard.dock.h.tall .gbtn .ic.sm { display: none; }
 .m .gcard.dock { padding: 6px; }
-.m .gcard.dock .gbtn { height: 48px; }
-.m .gcard.dock.fi .gbtn { width: 48px; }
+.m .gcard.dock.h .gbtn { min-width: 0; }
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
   border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;

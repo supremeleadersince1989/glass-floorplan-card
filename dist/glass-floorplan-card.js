@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.24.0';
+const VERSION = '0.25.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -2646,11 +2646,14 @@ class GlassFloorplanCard extends HTMLElement {
     // (a card too narrow for one more column beside the plan – a column on a laptop: the Home card turns into a row below it)
     const gd = this._gcard?.classList.contains('dock') ? this._gcard : null, dgap = gd ? clamp(Math.round(W * 0.018), 14, 30) : 0;
     let ds = gd ? this._dockSide().side : null;
-    if ((ds === 'left' || ds === 'right') && W - 2 * padX - nw - sideW - sgap - Math.min(170, Math.round(W * 0.24)) - dgap < W * 0.4) ds = 'bottom';
+    // only its buttons: as wide as the slider's column, or as high as the slider's row (without floors: a size of its own)
+    const colW = nav && !fRow ? NV.w : clamp(Math.round(W * 0.12), Math.min(130, Math.round(W * 0.2)), 200);
+    if ((ds === 'left' || ds === 'right') && W - 2 * padX - nw - sideW - sgap - colW - dgap < W * 0.4) ds = 'bottom';
     const dRow = ds === 'top' || ds === 'bottom';
     if (gd) { gd.classList.toggle('h', dRow); gd.classList.toggle('v', !dRow); }
-    const DW = gd && !dRow ? clamp(Math.round(W * 0.16), Math.min(170, Math.round(W * 0.24)), 250) : 0;
-    const DH = gd && dRow ? clamp(Math.round(availH * 0.11), 60, 80) : 0;
+    const DW = gd && !dRow ? colW : 0;
+    const DH = gd && dRow ? (nav && fRow ? Math.round(NV.h * Math.min(1, (W - 2 * padX) / Math.max(1, NV.w))) : clamp(Math.round(availH * 0.1), 56, 72)) : 0;
+    if (gd) gd.classList.toggle('tall', dRow && DH >= 84);
     // a slider column beside a Home card row: it stays within the plan's height
     if (nav && !fRow && dRow) { NV = this._sizeNav(Math.round(W * 0.2), availH - DH - dgap); nw = NV.w + ngap; }
     const cw = DW ? DW + dgap : 0, ch = DH ? DH + dgap : 0;
@@ -2704,12 +2707,14 @@ class GlassFloorplanCard extends HTMLElement {
     // the Home card: a column in the card's middle height, a row in the middle of the plan's width (at least wide enough for
     // its words, the strip and the buttons – inside the card)
     if (gd && dRow) {
-      const rw = Math.min(W - 2 * padX, Math.max(sw, Math.min(440, W - 2 * padX)));
-      Object.assign(gd.style, { left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`, top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px`,
-        width: `${Math.round(rw)}px`, height: `${DH}px`, maxHeight: '' });
+      // as wide as its buttons need (measured), in the middle of the plan's width
+      Object.assign(gd.style, { width: '', maxWidth: `${Math.round(W - 2 * padX)}px`, height: `${DH}px`, maxHeight: '', top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px` });
+      this._fitGcard();
+      const rw = gd.offsetWidth;
+      gd.style.left = `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`;
     } else if (gd) {
       Object.assign(gd.style, { left: `${ds === 'right' ? sx + sw + dgap : sx - dgap - DW}px`, top: `${Math.round(H / 2)}px`, width: `${DW}px`, height: '',
-        maxHeight: `${Math.round(H - 2 * padY)}px` });
+        maxWidth: '', maxHeight: `${Math.round(H - 2 * padY)}px` });
     }
     if (gd) gd.style.setProperty('--ds', `${clamp(W / 1440, 0.82, 1.15).toFixed(3)}`);
     const s = this._root.style;
@@ -5657,7 +5662,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     // the Home card as a row on the side opposite the floor slider – below the tiles, or above the plan when the slider is
     // below it (_dockSide) – and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard?.classList.contains('dock'), cTop = below && this._dockSide().side === 'top', dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? 72 : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
+    let gH = below ? 60 : 0;
+    const tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
     // the floor navigator: a row above the plan or below it (`mobile: { floor_slider: bottom }`, 16-floors), in the middle
     let NV = null, nh = 0;
@@ -5673,6 +5679,9 @@ Object.assign(GlassFloorplanCard.prototype, {
       });
       if (!fb) { this._navEl.style.top = `${sy}px`; sy += nh; }
     }
+    // the Home card's row as high as the slider's
+    if (below && NV) gH = Math.round(NV.h * NV.k);
+    if (below) this._gcard.classList.toggle('tall', gH >= 84);
     if (cTop) { this._gcard.style.top = `${sy}px`; sy += gH + 10; }
     // below the plan: the row comes first, then the tiles and the Home card
     const nb = fb ? nh : 0;
@@ -7967,45 +7976,29 @@ function roundedInset(P, inset, rad) {
 }
 
 const STYLES_F = `
-/* the Home card beside the plan, on the side opposite the floor slider: in the slider's glass, a column (laptop, slider left or
- * right) or a row (slider above or below, and on a phone) – its buttons stacked or side by side like the slider's floors */
+/* the Home card beside the plan, on the side opposite the floor slider: in the slider's glass, only its buttons (Mode, All off) –
+ * as wide as the slider's column beside it (buttons stacked), or as high as the slider's row across from it (side by side) */
 .gcard.dock { --ds: 1; z-index: 6; padding: 8px; border-radius: 26px; overflow: hidden;
   background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
   -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
-.gcard.dock > .gv { height: auto; }
-.gcard.dock .gk { font-size: calc(11.5px * var(--ds)); }
-.gcard.dock .gt b { font-size: calc(21px * var(--ds)); }
-.gcard.dock .gt span { font-size: calc(13.5px * var(--ds)); }
-.gcard.dock .gs { font-size: calc(12.5px * var(--ds)); }
-.gcard.dock .segs i { height: 5px; }
-.gcard.dock .gbtns { gap: 6px; }
-.gcard.dock .gbtn { flex: none; height: calc(46px * var(--ds)); border-radius: 999px; padding: 0 calc(16px * var(--ds)); font-size: calc(15px * var(--ds)); }
-.gcard.dock.fi .gbtn { width: calc(46px * var(--ds)); padding: 0; }
-/* a column: the words on top, the strip, the buttons stacked below – in the middle of the card's height */
+.gcard.dock .gk, .gcard.dock .gt, .gcard.dock .gs, .gcard.dock .segs, .gcard.dock .prog { display: none !important; }
+.gcard.dock > .gv { height: 100%; }
+.gcard.dock .gbtns { gap: 6px; margin: 0 !important; height: 100%; }
+.gcard.dock .gbtn { flex: 1 1 0; min-width: 0; border-radius: 18px; padding: 0 calc(14px * var(--ds)); font-size: calc(15px * var(--ds)); }
+.gcard.dock.fi .gbtn { padding: 0; }
+/* a column: the buttons stacked, in the middle of the card's height */
 .gcard.dock.v { transform: translateY(-50%); }
-.gcard.dock.v > .gv { padding: 8px 8px 0; }
-.gcard.dock.v .gt { flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
-.gcard.dock.v .gt b { max-width: 100%; }
-.gcard.dock.v .gs { white-space: normal; }
-.gcard.dock.v .segs { margin: 0; padding: 12px 0 4px; flex-wrap: wrap; row-gap: 5px; }
-.gcard.dock.v .segs i { flex: 1 0 10px; }
-.gcard.dock.v .gbtns { flex-direction: column; margin: 12px -8px 0; }
-.gcard.dock.v.fi .gbtns { flex-direction: row; justify-content: center; }
-/* a row: the words on the left, the strip in the middle, the buttons side by side on the right */
-.gcard.dock.h > .gv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 16px;
-  height: 100%; padding-left: 12px; }
-.gcard.dock.h .gk { grid-column: 1; grid-row: 1; }
-.gcard.dock.h .gt { grid-column: 1; grid-row: 2; justify-content: flex-start; gap: 8px; margin-top: 1px; }
-.gcard.dock.h .gt b { min-width: 0; }
-.gcard.dock.h .gs { display: none; }
-.gcard.dock.h .segs { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; padding: 0; }
-.gcard.dock.h .gbtns { grid-column: 3; grid-row: 1 / 3; align-self: center; margin: 0; }
-.gcard.dock.h .gbtn { height: calc(100% - 0px); min-height: 40px; max-height: 56px; }
-.gcard.dock.h .gbtns { height: 100%; align-items: center; }
+.gcard.dock.v > .gv { height: auto; }
+.gcard.dock.v .gbtns { flex-direction: column; }
+.gcard.dock.v .gbtn { flex: none; height: calc(56px * var(--ds)); }
+/* a row: the buttons side by side, as high as the row – a tall row puts the icon above the word, like the slider's floors */
+.gcard.dock.h .gbtn { height: 100%; min-width: calc(110px * var(--ds)); }
+.gcard.dock.h.tall .gbtn { flex-direction: column; gap: 6px; min-width: calc(120px * var(--ds)); }
+.gcard.dock.h.tall .gbtn .ic { font-size: 1.5em; }
+.gcard.dock.h.tall .gbtn .ic.sm { display: none; }
 .m .gcard.dock { padding: 6px; }
-.m .gcard.dock .gbtn { height: 48px; }
-.m .gcard.dock.fi .gbtn { width: 48px; }
+.m .gcard.dock.h .gbtn { min-width: 0; }
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
   border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;
@@ -13463,7 +13456,7 @@ Object.assign(STR.en, {
   ed_place: 'Place', ed_placeBelow: 'Below the plan', ed_placeBottom: 'Bottom of the screen', ed_placePlan: 'In the plan',
   ed_barDir: 'Direction', ed_barV: 'Vertical', ed_barH: 'Horizontal',
   ed_cardBelowLead: 'It sits below the plan, where your thumb is – put it into the plan to place it yourself.',
-  ed_placeBeside: 'Beside the plan', ed_cardBesideLead: 'It sits beside the plan on the side opposite the floor slider (Settings → Floors), in the slider’s glass – a column beside a column, a row across from a row. Put it into the plan to place it yourself.',
+  ed_placeBeside: 'Beside the plan', ed_cardBesideLead: 'It sits beside the plan on the side opposite the floor slider (Settings → Floors), in the slider’s glass, only its buttons – as wide as the slider’s column, or as high as its row. Put it into the plan to place it yourself.',
   ed_barDockLead: 'It floats at the bottom of the screen – put it into the plan to place it yourself.',
   ed_noFreeSpot: 'No free corner in the plan – drag it where you like.',
   ed_hint_tiles_phone: 'Drag tiles, the layer card or the layer bar – the phone has places of its own',
@@ -13506,7 +13499,7 @@ Object.assign(STR.de, {
   ed_place: 'Platz', ed_placeBelow: 'Unter dem Plan', ed_placeBottom: 'Unten am Bildschirm', ed_placePlan: 'Im Plan',
   ed_barDir: 'Ausrichtung', ed_barV: 'Senkrecht', ed_barH: 'Waagerecht',
   ed_cardBelowLead: 'Sie liegt unter dem Plan, wo der Daumen ist – in den Plan gesetzt, platzierst du sie selbst.',
-  ed_placeBeside: 'Neben dem Plan', ed_cardBesideLead: 'Sie sitzt neben dem Plan, gegenüber dem Etagenregler (Optionen → Etagen), im Glas des Reglers – eine Spalte gegenüber einer Spalte, eine Zeile gegenüber einer Zeile. In den Plan gesetzt, platzierst du sie selbst.',
+  ed_placeBeside: 'Neben dem Plan', ed_cardBesideLead: 'Sie sitzt neben dem Plan, gegenüber dem Etagenregler (Optionen → Etagen), im Glas des Reglers, nur ihre Knöpfe – so breit wie die Spalte des Reglers oder so hoch wie seine Zeile. In den Plan gesetzt, platzierst du sie selbst.',
   ed_barDockLead: 'Sie schwebt unten am Bildschirm – in den Plan gesetzt, platzierst du sie selbst.',
   ed_noFreeSpot: 'Keine freie Ecke im Plan – zieh sie, wohin du möchtest.',
   ed_hint_tiles_phone: 'Kacheln, Ebenen-Karte oder Ebenen-Leiste ziehen – das Handy hat eigene Plätze',
