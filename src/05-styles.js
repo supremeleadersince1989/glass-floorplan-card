@@ -65,21 +65,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   background: radial-gradient(closest-side, rgba(var(--c), .3), rgba(var(--c), .1) 52%, rgba(var(--c), 0)); opacity: 0;
   transform: translate(-50%, -50%) scale(.6); transition: opacity 1.1s ease, transform 1.6s cubic-bezier(.16, .8, .24, 1); }
 .glows i.on { opacity: var(--o, 1); transform: translate(-50%, -50%) scale(1); }
-/* a lamp's light stays in its room and falls through its doors and windows only (lightMask) */
-/* the light through the doors and windows: from the lamp to the card's farthest corner, fading all the way – and gone
- * at every corner of the card */
-.olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease;
-  -webkit-mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent);
-  mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent); }
-.olights i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease;
-  --ox: calc(var(--sx, 24px) + var(--sw, 700px) * var(--lx)); --oy: calc(var(--sy, 20px) + var(--sh, 640px) * var(--ly));
-  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), 1), rgba(var(--c), .66) 16%, rgba(var(--c), .3) 42%, rgba(var(--c), .1) 72%, rgba(var(--c), 0));
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-  -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
-  -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
-  mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my)); }
-.olights i.on { opacity: calc(var(--o, 1) * var(--k, 1)); }
-.glows .lgm { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+/* a lamp's light stays in its room and falls through its doors and windows only: drawn on a few small canvases that the
+ * browser stretches (06b-lights) – the glow under the plan, the light through the doors in the next room's glass, and the
+ * light through the doors and windows far across the card (.olights, gone at the card's corners) */
+canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease; }
 
 .pas { position: absolute; z-index: 0; border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
 .win { position: absolute; z-index: 4; height: max(2px, calc(3.4 * var(--u))); transform: translateY(-50%); border-radius: 4px; pointer-events: none;
@@ -162,11 +152,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   mask: radial-gradient(closest-side, #000 10%, rgba(0, 0, 0, .78) 30%, rgba(0, 0, 0, .34) 62%, rgba(0, 0, 0, .1) 84%, transparent);
   transform: translate(-50%, -50%) scale(.45) rotate(-14deg); transition: opacity 1s ease, transform 1.5s cubic-bezier(.16, .8, .24, 1); }
 .rgl i.cone.on { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
-/* a lamp next door: its light through the door, in this room's glass, fading with the distance from the lamp */
-.rgl i.dsp { border-radius: 0; inset: 0; width: auto; height: auto; transform: none;
-  background: radial-gradient(circle calc(var(--r) * 2.6 * var(--u)) at var(--lx) var(--ly), rgba(var(--c), .36), rgba(var(--c), .18) 35%, rgba(var(--c), .05) 70%, rgba(var(--c), 0));
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; transition: opacity 1.1s ease; }
-.rgl i.dsp.on { transform: none; opacity: calc(var(--o, 1) * var(--k, 1)); }
 /* daylight through the windows (direction = wall of the window) */
 .rgl i.dl { border-radius: 0; transform: none; width: auto; height: auto; opacity: calc(var(--dli, 0) * var(--op, 1)); transition: opacity 2s ease;
   background: radial-gradient(50% 100% at 50% 0%, rgba(var(--dlc, 226, 236, 255), .2), rgba(var(--dlc, 226, 236, 255), .07) 55%, rgba(var(--dlc, 226, 236, 255), 0)); }
@@ -293,7 +278,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .gcard > .gv { display: flex; flex-direction: column; height: 100%; animation: fadein .5s cubic-bezier(.2, .8, .2, 1) both; }
 .root.ev .gcard > .gv { animation: none; }
 /* editor, while the plan itself is built: only rooms, furniture, windows and doors – no devices, lamp light or layer bar */
-.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .olights, .root.bare .rgl > i[data-e], .root.bare .bot, .root.bare .dockm, .root.bare .trail,
+.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .olights, .root.bare .rgl > i[data-e], .root.bare .rgl > canvas, .root.bare .bot, .root.bare .dockm, .root.bare .trail,
 .root.bare .tabs, .root.bare .badge, .root.bare .ctint { visibility: hidden !important; }
 @keyframes fadein { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
 /* small layer card: name and state on the left, the buttons as round icons on the right, the strip below */
@@ -684,8 +669,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .slide.drag::before { transition: none; }
 .slide .tx { position: absolute; inset: 0; display: grid; place-items: center; padding-left: calc(var(--sh) * .7); font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap;
   background: linear-gradient(90deg, rgba(235, 235, 245, .42) 0%, rgba(255, 255, 255, .95) 50%, rgba(235, 235, 245, .42) 100%) 0 0 / 240% 100%;
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shimmer 2.8s linear infinite;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shimmer 2.8s linear 2;
   opacity: calc(1 - var(--p) * .9); transition: opacity .2s; }
+/* (twice, and while the pointer is on it – a shimmer that never stops repaints the card 60 times a second, all day long
+ * on a wall tablet) */
+.slide:hover .tx { animation-iteration-count: infinite; }
 @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 .slide .kb { position: absolute; left: 4px; top: 4px; width: calc(var(--sh) - 8px); height: calc(var(--sh) - 8px); border-radius: 50%; display: grid; place-items: center;
   font-size: calc(var(--sh) * .4); color: #1c1c1e; cursor: grab; background: linear-gradient(180deg, #ffffff, #dcdee4);

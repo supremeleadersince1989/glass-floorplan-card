@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.29.2';
+const VERSION = '0.29.3';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1405,21 +1405,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   background: radial-gradient(closest-side, rgba(var(--c), .3), rgba(var(--c), .1) 52%, rgba(var(--c), 0)); opacity: 0;
   transform: translate(-50%, -50%) scale(.6); transition: opacity 1.1s ease, transform 1.6s cubic-bezier(.16, .8, .24, 1); }
 .glows i.on { opacity: var(--o, 1); transform: translate(-50%, -50%) scale(1); }
-/* a lamp's light stays in its room and falls through its doors and windows only (lightMask) */
-/* the light through the doors and windows: from the lamp to the card's farthest corner, fading all the way – and gone
- * at every corner of the card */
-.olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease;
-  -webkit-mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent);
-  mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent); }
-.olights i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease;
-  --ox: calc(var(--sx, 24px) + var(--sw, 700px) * var(--lx)); --oy: calc(var(--sy, 20px) + var(--sh, 640px) * var(--ly));
-  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), 1), rgba(var(--c), .66) 16%, rgba(var(--c), .3) 42%, rgba(var(--c), .1) 72%, rgba(var(--c), 0));
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-  -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
-  -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
-  mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my)); }
-.olights i.on { opacity: calc(var(--o, 1) * var(--k, 1)); }
-.glows .lgm { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+/* a lamp's light stays in its room and falls through its doors and windows only: drawn on a few small canvases that the
+ * browser stretches (06b-lights) – the glow under the plan, the light through the doors in the next room's glass, and the
+ * light through the doors and windows far across the card (.olights, gone at the card's corners) */
+canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease; }
 
 .pas { position: absolute; z-index: 0; border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
 .win { position: absolute; z-index: 4; height: max(2px, calc(3.4 * var(--u))); transform: translateY(-50%); border-radius: 4px; pointer-events: none;
@@ -1502,11 +1492,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   mask: radial-gradient(closest-side, #000 10%, rgba(0, 0, 0, .78) 30%, rgba(0, 0, 0, .34) 62%, rgba(0, 0, 0, .1) 84%, transparent);
   transform: translate(-50%, -50%) scale(.45) rotate(-14deg); transition: opacity 1s ease, transform 1.5s cubic-bezier(.16, .8, .24, 1); }
 .rgl i.cone.on { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
-/* a lamp next door: its light through the door, in this room's glass, fading with the distance from the lamp */
-.rgl i.dsp { border-radius: 0; inset: 0; width: auto; height: auto; transform: none;
-  background: radial-gradient(circle calc(var(--r) * 2.6 * var(--u)) at var(--lx) var(--ly), rgba(var(--c), .36), rgba(var(--c), .18) 35%, rgba(var(--c), .05) 70%, rgba(var(--c), 0));
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; transition: opacity 1.1s ease; }
-.rgl i.dsp.on { transform: none; opacity: calc(var(--o, 1) * var(--k, 1)); }
 /* daylight through the windows (direction = wall of the window) */
 .rgl i.dl { border-radius: 0; transform: none; width: auto; height: auto; opacity: calc(var(--dli, 0) * var(--op, 1)); transition: opacity 2s ease;
   background: radial-gradient(50% 100% at 50% 0%, rgba(var(--dlc, 226, 236, 255), .2), rgba(var(--dlc, 226, 236, 255), .07) 55%, rgba(var(--dlc, 226, 236, 255), 0)); }
@@ -1633,7 +1618,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .gcard > .gv { display: flex; flex-direction: column; height: 100%; animation: fadein .5s cubic-bezier(.2, .8, .2, 1) both; }
 .root.ev .gcard > .gv { animation: none; }
 /* editor, while the plan itself is built: only rooms, furniture, windows and doors – no devices, lamp light or layer bar */
-.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .olights, .root.bare .rgl > i[data-e], .root.bare .bot, .root.bare .dockm, .root.bare .trail,
+.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .olights, .root.bare .rgl > i[data-e], .root.bare .rgl > canvas, .root.bare .bot, .root.bare .dockm, .root.bare .trail,
 .root.bare .tabs, .root.bare .badge, .root.bare .ctint { visibility: hidden !important; }
 @keyframes fadein { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
 /* small layer card: name and state on the left, the buttons as round icons on the right, the strip below */
@@ -2024,8 +2009,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .slide.drag::before { transition: none; }
 .slide .tx { position: absolute; inset: 0; display: grid; place-items: center; padding-left: calc(var(--sh) * .7); font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap;
   background: linear-gradient(90deg, rgba(235, 235, 245, .42) 0%, rgba(255, 255, 255, .95) 50%, rgba(235, 235, 245, .42) 100%) 0 0 / 240% 100%;
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shimmer 2.8s linear infinite;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shimmer 2.8s linear 2;
   opacity: calc(1 - var(--p) * .9); transition: opacity .2s; }
+/* (twice, and while the pointer is on it – a shimmer that never stops repaints the card 60 times a second, all day long
+ * on a wall tablet) */
+.slide:hover .tx { animation-iteration-count: infinite; }
 @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 .slide .kb { position: absolute; left: 4px; top: 4px; width: calc(var(--sh) - 8px); height: calc(var(--sh) - 8px); border-radius: 50%; display: grid; place-items: center;
   font-size: calc(var(--sh) * .4); color: #1c1c1e; cursor: grab; background: linear-gradient(180deg, #ffffff, #dcdee4);
@@ -2192,14 +2180,14 @@ function wallOf(M, s) {
   return null;
 }
 /* Where a lamp's light falls on the plan (behind the glass tiles): its own room up to the middle of the walls, and through
- * each door (`doors`) of the room into the room behind it (out: also through each window and the front door to the
- * outside) – as far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
- * over the stage), or '' when the lamp is in no room. */
-function lightMask(M, S, roomId, at, out = false, into = null) {
+ * each door of the room into the room behind it (out: also through each window and the front door to the outside) – as far
+ * as the opening lets it, seen from the lamp. The walls keep the rest. Returns the shapes (drawn by drawLight), or null when
+ * the lamp is in no room or no light gets where it is asked for.
+ *  into: only the light through the doors into that room · out: only what leaves the room through doors and windows */
+function lightGeo(M, S, roomId, at, out = false, into = null) {
   const own = M.rooms.find((r) => r.id === roomId);
-  if (!own || !at) return '';
-  const D = M.D, K = (S.w + S.h) * 6, n = (v) => +v.toFixed(1);
-  const poly = (P) => `<polygon points="${P.map((p) => `${n(p[0])},${n(p[1])}`).join(' ')}"/>`;
+  if (!own || !at) return null;
+  const D = M.D, K = (S.w + S.h) * 6;
   const on = (r, s) => !!wallOf({ D, rooms: [r] }, s);
   // the fan of light from the lamp through the opening s (a lamp at the wall is taken a little into the room)
   const fan = (s) => {
@@ -2209,7 +2197,7 @@ function lightMask(M, S, roomId, at, out = false, into = null) {
     const L = [...at], d = (L[0] - mid[0]) * nin[0] + (L[1] - mid[1]) * nin[1], m = 24 * D;
     if (d < m) { L[0] += nin[0] * (m - d); L[1] += nin[1] * (m - d); }
     const far = (P) => { const dx = P[0] - L[0], dy = P[1] - L[1], l = Math.hypot(dx, dy) || 1; return [P[0] + (dx / l) * K, P[1] + (dy / l) * K]; };
-    return poly([A, B, far(B), far(A)]);
+    return [A, B, far(B), far(A)];
   };
   const doors = [], next = new Set();
   for (const s of M.passages) {
@@ -2220,28 +2208,15 @@ function lightMask(M, S, roomId, at, out = false, into = null) {
   }
   // (the glow under the plan stops at the plan's edge: what leaves through the windows is the far light's – out = true)
   const outs = into || !out ? [] : M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
-  // into: only the light through the doors into that room, over the room (its wall-to-wall rectangle)
-  if (into && !doors.length) return '';
-  // out: only the light that leaves the room through its doors and windows, over the plan and E times its size around it
-  // (the whole card)
-  if (out && !outs.length && !doors.length) return '';
-  const E = out ? 2 : 0, V = into ? [into.r[0], into.r[1], into.r[2] - into.r[0], into.r[3] - into.r[1]]
-    : [S.x - E * S.w, S.y - E * S.h, (2 * E + 1) * S.w, (2 * E + 1) * S.h];
-  const box = `x="${n(V[0])}" y="${n(V[1])}" width="${n(V[2])}" height="${n(V[3])}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${V.map(n).join(' ')}" preserveAspectRatio="none"><defs>`
-    + `<filter id="b" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(2.5 * D)}"/></filter>`
+  if (into && !doors.length) return null;
+  if (out && !outs.length && !doors.length) return null;
+  return {
+    own: out || into ? null : own.pts, sOwn: 2.5 * D,
     // the fans' edges soft (a half shadow, not a cut), the walls of the rooms they fall into stay sharp
-    + `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n((out ? 18 : 20) * D)}"/></filter>`
-    + (doors.length ? `<clipPath id="n">${[...next].map((r) => poly(r.pts)).join('')}</clipPath>` : '')
-    + (outs.length ? `<mask id="o" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g fill="#000">${M.rooms.filter((r) => r !== own).map((r) => poly(r.pts)).join('')}</g></mask>` : '')
-    + `</defs><g fill="#fff">${out || into ? '' : `<g filter="url(#b)">${poly(own.pts)}</g>`}`
-    + (doors.length ? `<g clip-path="url(#n)"><g filter="url(#s)">${doors.join('')}</g></g>` : '')
-    + (outs.length ? `<g mask="url(#o)"><g filter="url(#s)">${outs.join('')}</g></g>` : '')
-    + '</g></svg>';
-  const u = `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
-  const at2 = out ? `;--mx:${E};--my:${E};--mk:${2 * E + 1}` : '';
-  return `-webkit-mask-image:${u};mask-image:${u}${at2}`;
+    doors, next: [...next].map((r) => r.pts), outs, others: outs.length ? M.rooms.filter((r) => r !== own).map((r) => r.pts) : [], sFan: (out ? 18 * LC_SOFT : 20) * D,
+  };
 }
+
 /* The glass tile of a room that is not a plain rectangle: its outline as a clip-path (corners rounded like the tile's),
  * the same outline as a thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
  * Points are in the tile's box: a plan x at fraction f of the room lies at f·(100% + gap) − gap/2, and the tile's edge
@@ -2331,19 +2306,22 @@ class GlassFloorplanCard extends HTMLElement {
   get preview() { return !!this._previewFlag; }
 
   connectedCallback() {
-    if (!this._onResize) this._onResize = (e) => { if (e?.type === 'resize') this._layout(); if (this._popOpen) this._syncPop(); };
+    if (!this._onResize) this._onResize = (e) => this._guard('resize', () => { if (e?.type === 'resize') this._layout(); if (this._popOpen) this._syncPop(); });
     window.addEventListener('resize', this._onResize);
     window.addEventListener('scroll', this._onResize, { passive: true });
     clearInterval(this._clockT);
     this._clockT = setInterval(() => this._tick(), 10000);
-    if (this._built) {
+    if (this._built) this._guard('connect', () => {
       this._ro?.observe(this);
       this._layout();
       this._subscribeForecast();
       this._kickRobot?.();
       this._depSync();
       this._tmSync();
-    }
+      // what changed while the card was away (another view of the dashboard)
+      if (this._hass) this._update(true);
+      this._lcKick?.();
+    });
   }
 
   disconnectedCallback() {
@@ -2359,21 +2337,43 @@ class GlassFloorplanCard extends HTMLElement {
     this._depStop();
     this._tmStop();
     updUnwatch(this);
+    // nothing keeps running or holds on to the card while it is not on the page
+    this._lcStop();
+    for (const k of ['_lcT', '_optT', '_toastT', '_toastH', '_doorT', '_wsnT', '_rbT', '_tmLater']) { clearTimeout(this[k]); this[k] = null; }
+    cancelAnimationFrame(this._roRaf);
+    this._roRaf = 0;
+    if (this._onLoc) window.removeEventListener('location-changed', this._onLoc);
+    if (this._popOpen) { const r = this._reduced; this._reduced = true; try { this._closePop(); } catch (e) { /* never mind */ } this._reduced = r; }
+  }
+
+  /* A mistake in one part (an odd state, a device that sends something unexpected) must not take the card – or the dashboard
+   * around it – down: it is logged (once a minute at most) and the rest goes on */
+  _guard(where, fn) {
+    try { return fn(); } catch (e) {
+      const now = Date.now();
+      if (!this._errAt || now - this._errAt > 60e3) { this._errAt = now; console.error(`Glass Floorplan (${VERSION}): error in ${where}`, e); }
+      return undefined;
+    }
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    updWatch(this);
-    this._useLang();
-    if (!this._built) this._build();
-    else if (first) this._rebuild();
-    if (!this._fcSub) this._subscribeForecast();
-    this._loadLabels();
-    this._update();
-    this._haCards?.forEach((c) => { c.hass = hass; });
-    this._preloadViews();
-    if (this._popOpen) this._viewCards?.forEach((c) => { c.hass = hass; });
+    if (!hass) return;
+    this._guard('update', () => {
+      updWatch(this);
+      this._useLang();
+      if (!this._built) this._build();
+      else if (first) this._rebuild();
+      // (not on the page – another view of the dashboard: only remember the states, catch up when it is back)
+      if (!this.isConnected) return;
+      if (!this._fcSub) this._subscribeForecast();
+      this._loadLabels();
+      this._update();
+    });
+    this._haCards?.forEach((c) => this._guard('card', () => { c.hass = hass; }));
+    this._guard('views', () => this._preloadViews());
+    if (this._popOpen) this._viewCards?.forEach((c) => this._guard('view', () => { c.hass = hass; }));
   }
   get hass() { return this._hass; }
 
@@ -2486,6 +2486,8 @@ class GlassFloorplanCard extends HTMLElement {
       return best;
     });
 
+    // lamp light on canvases, one for each layer of light (06b-lights): the lights of the lamps and TVs in it
+    const lcs = this._lcs = [];
     const rooms = M.rooms.map((r) => {
       const furn = r.furn.map((f) => `<i class="fu${f.circle ? ' c' : ''} ${esc(f.kind)}" style="${inRoom(r.r, f.r)}${f.circle ? '' : `;--fr:${f.rad}`}${f.angle ? `;transform:rotate(${f.angle}deg)` : ''}"></i>`).join('');
       // lamps: spots get a small halo + light cones, all others a round glow
@@ -2501,12 +2503,16 @@ class GlassFloorplanCard extends HTMLElement {
       // light of the lamps next door, through the doors into this room (in the glass, like the room's own lamps)
       // (many lamps behind one door share its light: together a little brighter than one, not a starburst of all of them)
       const sp = M.ents.filter((e) => (e.kind === 'light' || e.kind === 'media') && e.at && e.room && e.room !== r.id)
-        .map((e) => ({ e, mk: lightMask(M, S, e.room, e.at, false, r) })).filter((x) => x.mk);
+        .map((e) => ({ e, g: lightGeo(M, S, e.room, e.at, false, r) })).filter((x) => x.g);
       const spk = (1 / Math.pow(sp.length || 1, 0.7)).toFixed(3);
-      const spill = sp.map(({ e, mk }) => {
-        const [x, y] = e.at, q = r.r, tv = e.kind === 'media';
-        return `<i class="dsp" data-e="${esc(e.entity)}"${tv ? ' data-tvglow' : ''} style="${mk};--lx:${(((x - q[0]) / (q[2] - q[0])) * 100).toFixed(2)}%;--ly:${(((y - q[1]) / (q[3] - q[1])) * 100).toFixed(2)}%;--r:${tv ? 150 : ((e.reach || 200 * D) / D).toFixed(1)};--k:${spk}${tv ? ';--c:120,160,255' : ''}"></i>`;
-      }).join('');
+      let spill = 0;
+      for (const { e, g } of sp) {
+        const tv = e.kind === 'media', R = 2.6 * (tv ? 150 * D : e.reach || 200 * D), B = lcBox(e.at, R, r.r);
+        if (B[2] - B[0] < 1 || B[3] - B[1] < 1) continue;
+        lcs.push({ host: `r:${r.id}`, hostB: r.r, e: e.entity, tv, g, B, kf: +spk, at: e.at, R, stops: [[0, 0.36], [0.35, 0.18], [0.7, 0.05], [1, 0]], dur: 1100 });
+        spill++;
+      }
+      spill = spill ? `<canvas class="lc" data-lh="r:${esc(r.id)}"></canvas>` : '';
       // daylight through this room's windows
       const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side, v } }) => {
         const q = r.r, len = (segH(w) ? w[2] - w[0] : w[3] - w[1]) * 3.2;
@@ -2523,14 +2529,24 @@ class GlassFloorplanCard extends HTMLElement {
         <div class="ctint"></div><div class="ri"><div class="rgl">${day}${spill}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
-    // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightMask)
-    const lit = (e, i) => { const mk = lightMask(M, S, e.room, e.at); return mk ? `<div class="lgm" style="${mk}">${i}</div>` : i; };
+    // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightGeo)
+    const SB = [S.x, S.y, S.x + S.w, S.y + S.h];
+    const lit = (e, R, i) => {
+      const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R, SB), tv = e.kind === 'media';
+      if (!g || B[2] - B[0] < 1 || B[3] - B[1] < 1) return i;
+      lcs.push({ host: 'glow', hostB: SB, e: e.entity, tv, g, B, kf: 1, at: e.at, R, stops: [[0, 0.3], [0.52, 0.1], [1, 0]], dur: 1100 });
+      return '';
+    };
     // … and its light through the doors into the next rooms and through the windows to the outside, far across the card
+    // (drawn for the card's size)
     const nIn = (id) => M.ents.filter((x) => (x.kind === 'light' || x.kind === 'media') && x.at && x.room === id).length || 1;
-    const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)};--k:${(1 / Math.pow(nIn(e.room), 0.35)).toFixed(3)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
-    const olights = lights.map(far).join('') + M.ents.filter((e) => e.kind === 'media' && e.at).map(far).join('');
-    const glows = lights.map((l) => lit(l, `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
-      + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
+    for (const e of [...lights, ...M.ents.filter((x) => x.kind === 'media' && x.at)]) {
+      const g = lightGeo(M, S, e.room, e.at, true);
+      if (g) lcs.push({ host: 'far', far: true, e: e.entity, tv: e.kind === 'media', g, kf: 1 / Math.pow(nIn(e.room), 0.35), at: e.at, dur: 1400 });
+    }
+    const olights = lcs.some((x) => x.far) ? '<canvas class="lc" data-lh="far"></canvas>' : '';
+    const glows = (lcs.length ? '<canvas class="lc" data-lh="glow"></canvas>' : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
+      + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, 1.55 * 120 * D, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
     const segEl = (s, cls, extra = '') => {
       const w = wallOf(M, s), sgn = !w ? 0 : w.side === 't' || w.side === 'l' ? 1 : -1;
@@ -2591,6 +2607,7 @@ class GlassFloorplanCard extends HTMLElement {
     this.$ = $;
     this._root = $('.root');
     this._stage = $('.stage');
+    this._lcInit();
     this._gcard = $('.gcard');
     this._sideEl = $('.side, .mside');
     this._navEl = $('.floors.nav');
@@ -2613,11 +2630,21 @@ class GlassFloorplanCard extends HTMLElement {
     this._buildSide();
     this._wire();
     if (this._m) this._mobileInit();
-    this._ro = new ResizeObserver(() => this._layout());
+    // (once a frame at most, and only for a new size: the card setting its own height must not start a loop of layouts)
+    this._ro = new ResizeObserver(() => {
+      if (this._roRaf) return;
+      this._roRaf = requestAnimationFrame(() => {
+        this._roRaf = 0;
+        const size = () => `${this.offsetWidth}x${this.offsetHeight}|${window.innerWidth}x${window.innerHeight}`;
+        if (size() === this._roSz) return;
+        this._guard('layout', () => this._layout());
+        this._roSz = size();
+      });
+    });
     this._ro.observe(this);
     this._layout();
     this._applyTab(false);
-    requestAnimationFrame(() => { this._layout(); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
+    requestAnimationFrame(() => { this._guard('layout', () => this._layout()); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
   }
 
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
@@ -2698,6 +2725,7 @@ class GlassFloorplanCard extends HTMLElement {
    * exactly the space below the header – the page does not scroll. "fit: width" scales by width only. */
   _layout() {
     if (!this._root) return;
+    this._lcRelayout();
     const box = this._boxHeight();
     this._root.classList.toggle('box', !!box);
     const ev = this._ev, W = ev ? ev.w : this._root.clientWidth;
@@ -3277,10 +3305,12 @@ class GlassFloorplanCard extends HTMLElement {
       const on = isOn(st), b = on ? briPct(st) : 0, rgb = lightRgb(l, st), dim = dimmable(st);
       if (this._mk[l.entity]) this._updLampEl(l, this._mk[l.entity]);
       const o = (0.5 + 0.5 * (dim ? b / 100 : 1)).toFixed(2);
-      for (const g of sr.querySelectorAll(`.rgl i[data-e="${CSS.escape(l.entity)}"], .glows i[data-e="${CSS.escape(l.entity)}"], .olights i[data-e="${CSS.escape(l.entity)}"]`)) {
-        g.style.setProperty('--c', rgb.join(','));
-        g.style.setProperty('--o', o);
-        g.classList.toggle('on', on);
+      this._lcSet(l.entity, on, rgb, +o);
+      const q = CSS.escape(l.entity);
+      for (const g of sr.querySelectorAll(`.rgl [data-e="${q}"], .glows [data-e="${q}"], .olights [data-e="${q}"]`)) {
+        if (g.style.getPropertyValue('--c') !== rgb.join(',')) g.style.setProperty('--c', rgb.join(','));
+        if (g.style.getPropertyValue('--o') !== o) g.style.setProperty('--o', o);
+        if (g.classList.contains('on') !== on) g.classList.toggle('on', on);
       }
     }
     this._shown = true;
@@ -3314,7 +3344,11 @@ class GlassFloorplanCard extends HTMLElement {
           el.style.setProperty('--cl', '220,232,255');
           el.classList.toggle('na', unavailable(st));
         }
-        for (const g of sr.querySelectorAll(`[data-tvglow][data-e="${CSS.escape(e.entity)}"]`)) { g.classList.toggle('on', active); g.style.setProperty('--o', playing ? '0.9' : '0.5'); }
+        this._lcSet(e.entity, active, null, playing ? 0.9 : 0.5);
+        for (const g of sr.querySelectorAll(`[data-tvglow][data-e="${CSS.escape(e.entity)}"]`)) {
+          g.classList.toggle('on', active);
+          g.style.setProperty('--o', playing ? '0.9' : '0.5');
+        }
         sr.querySelector(`.room[data-room="${CSS.escape(e.room || '')}"] .fu.tv`)?.classList.toggle('on', active);
         continue;
       }
@@ -3737,6 +3771,269 @@ const WX_ICON = {
   'clear-night': 'moon', cloudy: 'cloud', fog: 'fog', hail: 'rain', lightning: 'bolt', 'lightning-rainy': 'bolt', partlycloudy: 'partly', pouring: 'rain',
   rainy: 'rain', snowy: 'snow', 'snowy-rainy': 'snow', sunny: 'sun', windy: 'wind', 'windy-variant': 'wind', exceptional: 'bolt',
 };
+
+/* ================================================================== Lamp light on canvases
+ * The light of the lamps and TVs on the plan (where it falls: lightGeo) is drawn on a few canvases – one under the plan
+ * (.glows), one far across the card (.olights) and one in the glass of each room the light of a lamp next door falls into.
+ * Each lamp's light is drawn once, on a small canvas of its own that is not on the page, when it is first on or gets a new
+ * colour; the layer's canvas puts the lit lamps together and fades them in and out.
+ * (Up to 0.29 every lamp's light was an element with a CSS mask made of an SVG with blur filters, up to five times the
+ * card's size: the browser rendered them again and again, and with many lamps a tablet's or phone's web view ran out of
+ * memory and the app started over.) */
+const LC_RES = 420, LC_FAR_RES = 480, LC_SOFT = 1, LC_TV = '120,160,255';
+let LC_TMP = null;
+function lcScratch(w, h) {
+  const c = LC_TMP || (LC_TMP = document.createElement('canvas'));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalCompositeOperation = 'source-over';
+  x.clearRect(0, 0, w, h);
+  return [c, x];
+}
+/* a gaussian-like blur of the alpha (three box blurs, the edges continue) – white shapes stay white */
+function lcBlur(x, w, h, sigma) {
+  // (a blur under a pixel and a half: the edges' own smoothing is enough)
+  if (sigma < 1.5) return;
+  const r = Math.round(sigma), img = x.getImageData(0, 0, w, h), d = img.data, n = w * h, k = 1 / (2 * r + 1);
+  const a = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) a[i] = d[i * 4 + 3];
+  const pass = (src, dst, len, count, step, stride) => {
+    for (let j = 0; j < count; j++) {
+      const o = j * stride, last = o + (len - 1) * step;
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += src[i < 0 ? o : i >= len ? last : o + i * step];
+      for (let i = 0; i < len; i++) {
+        dst[o + i * step] = sum * k;
+        const ia = i + r + 1, ib = i - r;
+        sum += src[ia >= len ? last : o + ia * step] - src[ib < 0 ? o : o + ib * step];
+      }
+    }
+  };
+  for (let p = 0; p < 3; p++) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1); }
+  for (let i = 0; i < n; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = a[i]; }
+  x.putImageData(img, 0, 0);
+}
+const lcPath = (x, list) => { x.beginPath(); for (const P of list) { P.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); } };
+
+/* The shapes of g (lightGeo) over the plan box B = [x1, y1, x2, y2], k pixels a plan unit: the alpha, one byte a pixel */
+function lcShapes(g, B, k, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  const plan = (t) => t.setTransform(k, 0, 0, k, -B[0] * k, -B[1] * k);
+  // one layer of shapes, blurred on the scratch canvas, then put on c (clip: only inside these rooms · cut: not in these)
+  // (a wide blur on fewer pixels: f times smaller, stretched back – the same softness for a fraction of the work)
+  const layer = (shapes, sigma, clip, cut) => {
+    if (!shapes.length) return;
+    const f = Math.max(1, Math.floor((sigma * k) / 2.5)), sw = Math.max(2, Math.ceil(w / f)), sh = Math.max(2, Math.ceil(h / f));
+    const [t, tx] = lcScratch(sw, sh);
+    tx.setTransform(k / f, 0, 0, k / f, (-B[0] * k) / f, (-B[1] * k) / f);
+    tx.fillStyle = '#fff';
+    for (const P of shapes) { lcPath(tx, [P]); tx.fill(); }
+    tx.setTransform(1, 0, 0, 1, 0, 0);
+    lcBlur(tx, sw, sh, (sigma * k) / f);
+    const u = cut?.length ? document.createElement('canvas') : null;
+    let src = t, sx = sw, sy = sh, dx = sw * f, dy = sh * f;
+    if (u) {
+      // what falls on the other rooms is cut away sharply, at full size
+      u.width = w; u.height = h;
+      const uc = u.getContext('2d');
+      uc.drawImage(t, 0, 0, sw, sh, 0, 0, dx, dy);
+      plan(uc);
+      uc.globalCompositeOperation = 'destination-out';
+      uc.fillStyle = '#000';
+      for (const P of cut) { lcPath(uc, [P]); uc.fill(); }
+      src = u; sx = dx = w; sy = dy = h;
+    }
+    cx.save();
+    if (clip) { plan(cx); lcPath(cx, clip); cx.clip(); cx.setTransform(1, 0, 0, 1, 0, 0); }
+    cx.drawImage(src, 0, 0, sx, sy, 0, 0, dx, dy);
+    cx.restore();
+    if (u) u.width = u.height = 0;
+  };
+  if (g.own) layer([g.own], g.sOwn, null, null);
+  layer(g.doors, g.sFan, g.next, null);
+  layer(g.outs, g.sFan, null, g.others);
+  const d = cx.getImageData(0, 0, w, h).data, A = new Uint8Array(w * h);
+  for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3];
+  c.width = c.height = 0;
+  return A;
+}
+/* a round light: stops [[offset, alpha], …] in colour c (r,g,b) around the plan point P, radius R (plan units) */
+const lcRound = (c, P, R, stops) => (x, w, h, k, B) => {
+  const cx = (P[0] - B[0]) * k, cy = (P[1] - B[1]) * k, g = x.createRadialGradient(cx, cy, 0, cx, cy, Math.max(1, R * k));
+  for (const [o, a] of stops) g.addColorStop(o, `rgba(${c},${a})`);
+  x.fillStyle = g;
+  x.fillRect(0, 0, w, h);
+};
+/* the far light: from the lamp to the card's farthest corner, fading all the way – and gone at every corner of the card
+ * (like CSS radial-gradient(farthest-corner …), an ellipse) */
+const lcFarPaint = (c, P) => (x, w, h, k, B) => {
+  const ell = (cx, cy, stops) => {
+    const rx = Math.SQRT2 * Math.max(cx, w - cx, 1), ry = Math.SQRT2 * Math.max(cy, h - cy, 1), sy = ry / rx;
+    const g = x.createRadialGradient(0, 0, 0, 0, 0, rx);
+    for (const [o, col] of stops) g.addColorStop(o, col);
+    x.save();
+    x.translate(cx, cy);
+    x.scale(1, sy);
+    x.fillStyle = g;
+    x.fillRect(-cx, -cy / sy, w, h / sy);
+    x.restore();
+  };
+  ell((P[0] - B[0]) * k, (P[1] - B[1]) * k, [[0, 1], [0.16, 0.66], [0.42, 0.3], [0.72, 0.1], [1, 0]].map(([o, a]) => [o, `rgba(${c},${a})`]));
+  x.globalCompositeOperation = 'destination-in';
+  ell(w / 2, h / 2, [[0, 1], [0.52, 1], [0.78, 0.55], [0.92, 0.15], [1, 0]].map(([o, a]) => [o, `rgba(0,0,0,${a})`]));
+};
+/* the part of the plan a round light of radius R around P lights, within the box B */
+const lcBox = (P, R, B) => [Math.max(B[0], P[0] - R), Math.max(B[1], P[1] - R), Math.min(B[2], P[0] + R), Math.min(B[3], P[1] + R)];
+const lcEase = (p) => (p >= 1 ? 1 : 1 - Math.pow(1 - p, 2.2));
+
+Object.assign(GlassFloorplanCard.prototype, {
+  /* after _build: the layers' canvases, the lights in them (this._lcs, from _build) */
+  _lcInit() {
+    this._lcStop();
+    this._lcFB = null;
+    this._lcH = {};
+    this._lcBorn = performance.now();
+    const S = this._M.stage, kS = LC_RES / Math.max(S.w, S.h);
+    for (const el of this.shadowRoot.querySelectorAll('canvas.lc[data-lh]')) this._lcH[el.dataset.lh] = { el, k: kS, dirty: true };
+    this._olEl = this.$('.olights');
+    for (const L of this._lcs || []) { L.a = 0; L.t = 0; L.img = null; L.key = ''; L.rgb = L.tv ? LC_TV : '255,255,255'; }
+  },
+  _lcStop() {
+    cancelAnimationFrame(this._lcRaf);
+    this._lcRaf = 0;
+  },
+
+  /* a lamp (or TV) on or off, its colour (r, g, b) and brightness (0–1): its lights fade to it */
+  _lcSet(eid, on, rgb, o) {
+    if (!this._lcs?.length || this._ev?.bare) return;
+    const c = rgb ? rgb.join(',') : LC_TV;
+    const now = performance.now();
+    let go = false;
+    for (const L of this._lcs) {
+      if (L.e !== eid) continue;
+      const H = this._lcH[L.host];
+      // a new colour: drawn again (_lcImg)
+      if (on && L.rgb !== (L.tv ? LC_TV : c)) { L.rgb = L.tv ? LC_TV : c; if (H) H.dirty = true; go = true; }
+      const t = on ? o * L.kf : 0;
+      if (Math.abs(t - L.t) < 0.002) continue;
+      L.t = t;
+      L.from = L.a;
+      L.t0 = now;
+      // (just built – a new card, a new floor: the light is there at once)
+      if (this._reduced || now - this._lcBorn < 400) { L.a = t; L.t0 = 0; }
+      if (H) H.dirty = true;
+      go = true;
+    }
+    if (go) this._lcKick();
+  },
+
+  /* the host canvas's box in plan units and pixels a plan unit (the far light: the whole card, as it is laid out now) */
+  _lcHostBox(L) {
+    if (!L.far) return [L.hostB, this._lcH[L.host]?.k];
+    const B = this._lcFarBox();
+    return B ? [B, LC_FAR_RES / Math.max(B[2] - B[0], B[3] - B[1])] : [null, 0];
+  },
+
+  /* the lamp's light on its own small canvas, in the host's pixels: { c, x, y } – drawn again for a new colour or size */
+  _lcImg(L) {
+    const H = this._lcH[L.host];
+    if (!H) return null;
+    const [HB, k] = this._lcHostBox(L);
+    if (!HB || !k) return null;
+    // the lamp's part of the host, on whole pixels
+    const P = L.far ? HB : L.B;
+    const x0 = Math.floor((P[0] - HB[0]) * k), y0 = Math.floor((P[1] - HB[1]) * k);
+    const x1 = Math.ceil((P[2] - HB[0]) * k), y1 = Math.ceil((P[3] - HB[1]) * k), w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+    const B = [HB[0] + x0 / k, HB[1] + y0 / k, HB[0] + x1 / k, HB[1] + y1 / k];
+    const key = `${L.rgb}|${w}x${h}|${B.map((v) => v.toFixed(1)).join(',')}`;
+    if (L.key === key && L.img) return L.img;
+    try {
+      const sk = `${w}x${h}|${B.map((v) => v.toFixed(1)).join(',')}`;
+      if (L.sk !== sk) { L.A = lcShapes(L.g, B, k, w, h); L.sk = sk; }
+      const c = L.img?.c || document.createElement('canvas');
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      const x = c.getContext('2d', { willReadFrequently: true }), img = x.createImageData(w, h), d = img.data, A = L.A;
+      for (let i = 0; i < A.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = A[i]; }
+      x.putImageData(img, 0, 0);
+      x.globalCompositeOperation = 'source-in';
+      (L.far ? lcFarPaint(L.rgb, L.at) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);
+      x.globalCompositeOperation = 'source-over';
+      L.img = { c, x: x0, y: y0 };
+      L.key = key;
+      H.dirty = true;
+      return L.img;
+    } catch (e) {
+      console.warn('Glass Floorplan: light not drawn', e);
+      return null;
+    }
+  },
+
+  /* fades: once a frame while a light changes, the layers that changed drawn again */
+  _lcKick() {
+    if (this._lcRaf || !this.isConnected) { if (!this.isConnected) this._lcFrame(performance.now() + 1e5); return; }
+    this._lcRaf = requestAnimationFrame((tm) => { this._lcRaf = 0; this._lcFrame(tm); });
+  },
+  _lcFrame(now) {
+    let more = false;
+    for (const L of this._lcs || []) {
+      if (L.a === L.t) continue;
+      const p = L.t0 ? (now - L.t0) / L.dur : 1;
+      L.a = p >= 1 ? L.t : L.from + (L.t - L.from) * lcEase(Math.max(0, p));
+      if (L.a !== L.t) more = true;
+      const H = this._lcH[L.host];
+      if (H) H.dirty = true;
+    }
+    for (const [id, H] of Object.entries(this._lcH || {})) if (H.dirty) { H.dirty = false; this._lcDraw(id, H); }
+    if (more) this._lcKick();
+  },
+  _lcDraw(id, H) {
+    const list = this._lcs.filter((L) => L.host === id);
+    const [HB, k] = list.length ? this._lcHostBox(list[0]) : [null, 0];
+    if (!HB) return;
+    const w = Math.max(1, Math.round((HB[2] - HB[0]) * k)), h = Math.max(1, Math.round((HB[3] - HB[1]) * k)), cv = H.el;
+    const lit = list.filter((L) => L.a > 0.003);
+    // nothing lit: an empty canvas of one pixel (it costs nothing)
+    if (!lit.length) { if (cv.width !== 1) { cv.width = 1; cv.height = 1; } else cv.getContext('2d').clearRect(0, 0, 1, 1); return; }
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const x = cv.getContext('2d');
+    x.globalAlpha = 1;
+    x.clearRect(0, 0, w, h);
+    for (const L of lit) {
+      const I = this._lcImg(L);
+      if (!I) continue;
+      x.globalAlpha = Math.min(1, L.a);
+      x.drawImage(I.c, I.x, I.y);
+    }
+    x.globalAlpha = 1;
+  },
+
+  /* the card's box in plan units (the far light reaches to its edges) */
+  _lcFarBox() {
+    if (this._lcFB) return this._lcFB;
+    const ol = this._olEl, st = this._stage, S = this._M?.stage;
+    if (!ol || !st || !S) return null;
+    const a = ol.getBoundingClientRect(), b = st.getBoundingClientRect();
+    if (a.width < 2 || a.height < 2 || b.width < 2 || b.height < 2) return null;
+    const kx = S.w / b.width, ky = S.h / b.height;
+    return (this._lcFB = [S.x - (b.left - a.left) * kx, S.y - (b.top - a.top) * ky, S.x + (a.right - b.left) * kx, S.y + (a.bottom - b.top) * ky]);
+  },
+  /* a new size of the card: the far light drawn for it (a moment after the last change) */
+  _lcRelayout() {
+    clearTimeout(this._lcT);
+    this._lcT = setTimeout(() => {
+      if (!this.isConnected || !this._lcH?.far) return;
+      const old = this._lcFB;
+      this._lcFB = null;
+      const B = this._lcFarBox();
+      if (old && B && old.every((v, i) => Math.abs(v - B[i]) < 0.5)) return;
+      this._lcH.far.dirty = true;
+      this._lcKick();
+    }, 150);
+  },
+});
 
 /* ================================================================== Pop-ups, controls, menu */
 Object.assign(GlassFloorplanCard.prototype, {
