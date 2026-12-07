@@ -176,8 +176,14 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (!fb) { this._navEl.style.top = `${sy}px`; sy += nh; }
     }
     // the Home card's row as high as the slider's
+    // (as wide as the slider too, in the middle, its words as large as the slider's)
     if (below && NV) gH = Math.round(NV.h * NV.k);
-    if (below) this._gcard.classList.toggle('tall', gH >= 84);
+    if (below) {
+      this._gcard.classList.toggle('tall', gH >= 84);
+      this._gcard.classList.toggle('match', !!NV);
+      if (NV) this._gcard.style.setProperty('--fz', `${(this._navFz() * NV.k).toFixed(1)}px`);
+    }
+    const gW = NV ? Math.round(NV.w * NV.k) : W - 2 * pad;
     if (cTop) { this._gcard.style.top = `${sy}px`; sy += gH + 10; }
     // below the plan: the row comes first, then the tiles and the Home card
     const nb = fb ? nh : 0;
@@ -204,8 +210,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     s.setProperty('--sy', `${sy}px`);
     // (a plan that shrank to fit a box: the Home card and the tiles below it keep the card's width)
     const g = 13 * u, l = box ? pad : sx + (B[0] - S.x) * pu + g / 2, w = box ? W - 2 * pad : (B[2] - B[0]) * pu - g;
-    // (the Home card: the card's whole width, like the slider's row)
-    if (below) Object.assign(this._gcard.style, { left: `${pad}px`, ...(cTop ? {} : { top: `${gTop}px` }), width: `${W - 2 * pad}px`, height: `${gH}px` });
+    // (the Home card: as wide as the slider's row – without one the card's whole width)
+    if (below) Object.assign(this._gcard.style, { left: `${Math.round((W - gW) / 2)}px`, ...(cTop ? {} : { top: `${gTop}px` }), width: `${gW}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8 + nb)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });
     this._u = u;
     this._pu = pu;
