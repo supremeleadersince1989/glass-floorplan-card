@@ -20,6 +20,10 @@ function floorList(cfg) {
  * only the floor's name under it, `both` – the label beside it and the name under it (v0.14's `subtitle`: `name`) */
 const FLOOR_LABELS = ['short', 'name', 'both'];
 const floorLabels = (cfg) => { const v = cfg?.floor_labels === 'subtitle' ? 'name' : cfg?.floor_labels; return FLOOR_LABELS.includes(v) ? v : 'short'; };
+/* where the floor slider with the miniatures goes (floor_slider): `auto` – on the left of the plan on a laptop, above it in the
+ * middle on a phone (the default), `left` / `right` – on that side of the plan (a phone: above it, at that edge) */
+const FLOOR_SIDES = ['auto', 'left', 'right'];
+const floorSide = (cfg) => (FLOOR_SIDES.includes(cfg?.floor_slider) ? cfg.floor_slider : 'auto');
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;

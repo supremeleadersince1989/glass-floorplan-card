@@ -14,6 +14,16 @@ Nothing to change in your configuration.
 - **Windows and doors on a phone or tablet**: tapping a wall in *Windows & doors* now adds the window or door – it only worked with a mouse before, so the front door could not be set on an iPad or phone
 - A lock picked as the door opener before 0.20.0 counts as the front door's lock: its state shows and the button locks and unlocks it
 
+## 0.19.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Choose where the floor slider goes**: `floor_slider: left` or `floor_slider: right` puts the floor slider with the miniatures on that side of the plan; `auto` (the default) keeps it where it was, on the left. With tiles beside the plan, a slider on the right sits between the plan and the tiles. On a phone it stays above the plan and moves to that edge. In the floor plan editor: *Settings → Floors → Place of the floor slider*
+
+**Fixed**
+- **Floor slider in a narrow card on a phone**: in a card narrower than the slider's smallest row (e.g. `width: 60%` on a phone) the row stuck out of the card; it is now drawn smaller so it stays inside
+
 ## 0.18.0
 
 Nothing to change in your configuration.

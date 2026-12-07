@@ -159,11 +159,16 @@ Object.assign(GlassFloorplanCard.prototype, {
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
-    // the floor navigator: a row above the plan, in the middle (16-floors)
+    // the floor navigator: a row above the plan, in the middle – or at the left / right edge (floor_slider, 16-floors)
     if (this._navEl) {
-      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity);
-      Object.assign(this._navEl.style, { left: `${Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
-      sy += NV.h + 10;
+      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity), fs = floorSide(this._config);
+      // a card narrower than the smallest row (e.g. `width: 60%` on a phone): the row is drawn smaller, so it stays inside
+      const k = Math.min(1, (W - 2 * pad) / Math.max(1, NV.w)), nw = NV.w * k;
+      Object.assign(this._navEl.style, {
+        left: `${Math.round(fs === 'left' ? pad : fs === 'right' ? W - pad - nw : (W - nw) / 2)}px`, top: `${sy}px`,
+        transform: k < 1 ? `scale(${k.toFixed(4)})` : '', transformOrigin: k < 1 ? '0 0' : '',
+      });
+      sy += Math.round(NV.h * k) + 10;
     }
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
