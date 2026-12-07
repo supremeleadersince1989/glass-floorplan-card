@@ -180,8 +180,8 @@ Object.assign(GfcEditor.prototype, {
     for (const k of ['card', 'bar']) {
       if (k === 'bar' && (M?.layers.length || 0) < 2) continue;
       const o = this._widGet(k), inPlan = !!M?.widgets?.[k];
-      const where = phone && !inPlan ? t(k === 'card' ? 'ed_placeBelow' : 'ed_placeBottom') : t(o.rect ? 'ed_placedByYou' : 'ed_auto');
-      const what = k === 'card' ? (this._c.home_card === false ? t('ed_cardHidden') : t(`ed_card_${M?.wopt?.size || 'normal'}`)) : phone && !inPlan ? '' : t(M?.wopt?.barH ? 'ed_barH' : 'ed_barV');
+      const where = k === 'card' && !inPlan ? t('ed_placeBeside') : phone && !inPlan ? t('ed_placeBottom') : t(o.rect ? 'ed_placedByYou' : 'ed_auto');
+      const what = k === 'card' ? (this._c.home_card === false ? t('ed_cardHidden') : inPlan ? t(`ed_card_${M?.wopt?.size || 'normal'}`) : '') : phone && !inPlan ? '' : t(M?.wopt?.barH ? 'ed_barH' : 'ed_barV');
       const row = this._el(`<span class="ei">${icon(k === 'card' ? 'widget' : 'layers')}</span><div><b>${esc(t(`ed_tile_${k}`))}</b><small>${esc([what, where].filter(Boolean).join(' · '))}</small></div><span class="ego">${icon('chevR')}</span>`, 'erow');
       row.style.cursor = 'pointer';
       row.classList.toggle('on', s?.t === 'wid' && s.k === k);
@@ -193,13 +193,14 @@ Object.assign(GfcEditor.prototype, {
   /* settings of the layer card / the layer bar in the view shown */
   _cardBarPanel(I, k) {
     const o = this._widGet(k), phone = this._mode === 'phone', M = this._card?._M, inPlan = !!M?.widgets?.[k];
-    const lead = o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : !phone ? 'ed_tileSide' : o.place === 'plan' ? 'ed_noFreeSpot' : k === 'card' ? 'ed_cardBelowLead' : 'ed_barDockLead';
+    const lead = o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : o.place === 'plan' ? 'ed_noFreeSpot' : k === 'card' ? 'ed_cardBesideLead' : !phone ? 'ed_tileSide' : 'ed_barDockLead';
     I.append(this._el(`<h2>${esc(t(`ed_tile_${k}`))}</h2><p class="lead">${esc(t(k === 'card' ? 'ed_cardWhat' : 'ed_barWhat'))} ${esc(t(lead))}</p>`));
     this._viewSwitch(I);
     const set = (patch) => this._change(() => this._widSet(k, patch), { keepSel: true });
-    if (phone) {
+    // the Home card beside the plan (laptop and phone), or in it; the bar on a phone at the bottom of the screen, or in the plan
+    if (phone || k === 'card') {
       const v = o.rect || o.place === 'plan' ? 'plan' : 'out';
-      I.append(this._fieldEl(t('ed_place'), this._segEl([['out', t(k === 'card' ? 'ed_placeBelow' : 'ed_placeBottom')], ['plan', t('ed_placePlan')]], v, (x) => {
+      I.append(this._fieldEl(t('ed_place'), this._segEl([['out', t(k === 'card' ? 'ed_placeBeside' : 'ed_placeBottom')], ['plan', t('ed_placePlan')]], v, (x) => {
         if (x !== v) set(x === 'plan' ? { place: 'plan' } : { place: null, rect: null });
       })));
     }
@@ -210,8 +211,11 @@ Object.assign(GfcEditor.prototype, {
         if ((x === 'on') !== on) this._change(() => { if (x === 'on') delete c.home_card; else c.home_card = false; }, { keepSel: true });
       })));
       if (!on) { I.append(this._el(`<p class="small">${esc(t('ed_cardHiddenHelp'))}</p>`)); return; }
-      I.append(this._fieldEl(t('ed_cardSize'), this._segEl(CARD_SIZES.map((z) => [z, t(`ed_card_${z}`)]), CARD_SIZES.includes(o.size) ? o.size : 'normal', (x) => set({ size: x === 'normal' ? null : x }))));
-      I.append(this._el(`<p class="small">${esc(t('ed_cardHelp'))}</p>`));
+      // the size: only in the plan (beside it the card takes the slider's shape)
+      if (o.rect || o.place === 'plan') {
+        I.append(this._fieldEl(t('ed_cardSize'), this._segEl(CARD_SIZES.map((z) => [z, t(`ed_card_${z}`)]), CARD_SIZES.includes(o.size) ? o.size : 'normal', (x) => set({ size: x === 'normal' ? null : x }))));
+        I.append(this._el(`<p class="small">${esc(t('ed_cardHelp'))}</p>`));
+      }
     } else if (!phone || inPlan || o.place === 'plan') {
       // turning the bar keeps its middle where it is
       const h = phone ? o.direction !== 'vertical' : o.direction === 'horizontal';
@@ -562,6 +566,7 @@ Object.assign(STR.en, {
   ed_place: 'Place', ed_placeBelow: 'Below the plan', ed_placeBottom: 'Bottom of the screen', ed_placePlan: 'In the plan',
   ed_barDir: 'Direction', ed_barV: 'Vertical', ed_barH: 'Horizontal',
   ed_cardBelowLead: 'It sits below the plan, where your thumb is – put it into the plan to place it yourself.',
+  ed_placeBeside: 'Beside the plan', ed_cardBesideLead: 'It sits beside the plan on the side opposite the floor slider (Settings → Floors), in the slider’s glass – a column beside a column, a row across from a row. Put it into the plan to place it yourself.',
   ed_barDockLead: 'It floats at the bottom of the screen – put it into the plan to place it yourself.',
   ed_noFreeSpot: 'No free corner in the plan – drag it where you like.',
   ed_hint_tiles_phone: 'Drag tiles, the layer card or the layer bar – the phone has places of its own',
@@ -604,6 +609,7 @@ Object.assign(STR.de, {
   ed_place: 'Platz', ed_placeBelow: 'Unter dem Plan', ed_placeBottom: 'Unten am Bildschirm', ed_placePlan: 'Im Plan',
   ed_barDir: 'Ausrichtung', ed_barV: 'Senkrecht', ed_barH: 'Waagerecht',
   ed_cardBelowLead: 'Sie liegt unter dem Plan, wo der Daumen ist – in den Plan gesetzt, platzierst du sie selbst.',
+  ed_placeBeside: 'Neben dem Plan', ed_cardBesideLead: 'Sie sitzt neben dem Plan, gegenüber dem Etagenregler (Optionen → Etagen), im Glas des Reglers – eine Spalte gegenüber einer Spalte, eine Zeile gegenüber einer Zeile. In den Plan gesetzt, platzierst du sie selbst.',
   ed_barDockLead: 'Sie schwebt unten am Bildschirm – in den Plan gesetzt, platzierst du sie selbst.',
   ed_noFreeSpot: 'Keine freie Ecke im Plan – zieh sie, wohin du möchtest.',
   ed_hint_tiles_phone: 'Kacheln, Ebenen-Karte oder Ebenen-Leiste ziehen – das Handy hat eigene Plätze',

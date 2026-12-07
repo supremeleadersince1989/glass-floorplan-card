@@ -48,7 +48,7 @@ One card for the whole house. The **floor slider** on the left shows a miniature
 <img src="docs/images/phone-2x.jpg" alt="Phone layout: the floor slider as a row on top, the plan upright with its lamps glowing, tiles and the Home card below" width="240" align="right">
 <img src="docs/images/phone-view-2x.jpg" alt="On the phone a room's view opens as a sheet from below" width="240" align="right">
 
-On a phone the same card turns into a phone layout on its own: the plan stands upright, the floor slider becomes a row on top, the tiles and the Home card sit below, and a room's view opens as a sheet from below.
+On a phone the same card turns into a phone layout on its own: the plan stands upright, the floor slider becomes a row on top, the tiles sit below and the Home card as a row at the bottom, and a room's view opens as a sheet from below.
 
 No second dashboard, no extra configuration.
 
@@ -58,7 +58,7 @@ No second dashboard, no extra configuration.
 
 Your own tiles show **values** of your choice, **buttons** like the ones on the plan or **any Home Assistant card** in the glass look. Every device can get its own tap, hold and double tap action, the same ones as anywhere in Home Assistant. Laptop and phone are arranged separately.
 
-The card takes its background, corners and blur from **your theme's cards** – or pick a dark background, a semi-transparent glass pane for glass themes, or none at all.
+The card takes its background, corners and blur from **your theme's cards** – or has none at all, so the dashboard shows through.
 
 ## Your floor plan, your way
 

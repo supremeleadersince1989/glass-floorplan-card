@@ -575,7 +575,9 @@ function placeWidgets(M, mobile) {
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
   // the layer card ("Home") can be switched off: `home_card: false` (both views) or `widgets: { card: false }` (one view)
   M.showCard = M.cfg.home_card !== false && !oc.off;
-  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan') && !(M.sideCard && !mobile && !oc.rect);
+  // the Home card goes into the plan only when it was placed there (a rect, or `place: plan`); otherwise it sits beside the
+  // plan on the side opposite the floor slider (laptop) / below or above it (phone) – `M.cardDock`
+  const needCard = M.showCard && (!!oc.rect || oc.place === 'plan');
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -751,7 +753,8 @@ function placeWidgets(M, mobile) {
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;
   // the layer bar next to the plan (desktop) or back at the bottom of the screen (phone)
   const left = tiles.filter((k) => !out[k]);
-  if (left.length || (!mobile && !out.card && M.showCard)) out.side = { tiles: left, card: !mobile && !out.card && M.showCard };
+  if (left.length) out.side = { tiles: left, card: false };
+  M.cardDock = M.showCard && !out.card;
   if (needBar && !out.bar && !mobile) {
     if (M.wopt.barH) { const cx = (B[0] + B[2]) / 2; out.bar = [cx - BAR.w / 2, B[3], cx + BAR.w / 2, B[3] + BAR.h]; }
     else { const cy = B[1] + (B[3] - B[1]) * 0.36; out.bar = [B[0] - BAR.w, cy - BAR.h / 2, B[0], cy + BAR.h / 2]; }

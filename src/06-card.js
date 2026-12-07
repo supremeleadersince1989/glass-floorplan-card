@@ -81,9 +81,9 @@ function roomShape(R, P) {
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
 
-/* background: not set / card – like the dashboard's other cards (a real ha-card, styled by the theme) · true / dark – the
- * card's own dark background · glass – a tinted, blurred pane · false – none */
-const bgMode = (b) => (b === false || b === 'none' ? 'off' : b === 'glass' ? 'glass' : b === true || b === 'dark' ? 'dark' : 'card');
+/* background: not set / card – like the dashboard's other cards (a real ha-card, styled by the theme) · false – none.
+ * The former `dark` / `true` and `glass` are `card` now */
+const bgMode = (b) => (b === false || b === 'none' ? 'off' : 'card');
 
 class GlassFloorplanCard extends HTMLElement {
   constructor() {
@@ -342,7 +342,7 @@ class GlassFloorplanCard extends HTMLElement {
 
     const pov = TOP_LAYER ? ' popover="manual"' : '';
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
@@ -355,9 +355,9 @@ class GlassFloorplanCard extends HTMLElement {
       ${Wd.card ? `<div class="gcard${cmp}" style="${G.tile(Wd.card)}"></div>` : ''}
       <div class="tip"></div>
     </div>
-    ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
+    ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}"></div>` : ''}
     ${M.fnav ? this._floorNavHtml() : ''}
-    ${this._m && M.rooms.length && !Wd.card && M.showCard ? `<div class="gcard${cmp}"></div>` : ''}
+    ${M.rooms.length && M.cardDock ? `<div class="gcard dock ${this._dockSide().row ? 'h' : 'v'}"></div>` : ''}
     ${empty}
   </div>
   ${M.dep ? '<div class="dview"></div>' : ''}
@@ -505,11 +505,25 @@ class GlassFloorplanCard extends HTMLElement {
     // left / right a column, top / bottom a row
     const nav = this._navEl, fs = nav ? floorSide(this._config) : 'left', fRow = fs === 'top' || fs === 'bottom';
     const ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, availH = (avail || window.innerHeight * 0.8) - 2 * (padY || 16);
-    const NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(Math.round(W * 0.2), availH);
+    let NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(Math.round(W * 0.2), availH);
     // the room it takes beside the plan (nw) or above / below it (nh)
-    const nw = nav && !fRow ? NV.w + ngap : 0, nh = nav && fRow ? NV.h + ngap : 0;
-    let pu = (W - 2 * padX - sideW - sgap - nw) / S.w;
-    if (screen) pu = Math.min(pu, (avail - 2 * padY - nh) / S.h);
+    let nw = nav && !fRow ? NV.w + ngap : 0;
+    const nh = nav && fRow ? NV.h + ngap : 0;
+    // the Home card on the side opposite the floor slider (_dockSide): a column as wide as its words and buttons need, or a
+    // row one line high – like the slider, outside the plan
+    // (a card too narrow for one more column beside the plan – a column on a laptop: the Home card turns into a row below it)
+    const gd = this._gcard?.classList.contains('dock') ? this._gcard : null, dgap = gd ? clamp(Math.round(W * 0.018), 14, 30) : 0;
+    let ds = gd ? this._dockSide().side : null;
+    if ((ds === 'left' || ds === 'right') && W - 2 * padX - nw - sideW - sgap - Math.min(170, Math.round(W * 0.24)) - dgap < W * 0.4) ds = 'bottom';
+    const dRow = ds === 'top' || ds === 'bottom';
+    if (gd) { gd.classList.toggle('h', dRow); gd.classList.toggle('v', !dRow); }
+    const DW = gd && !dRow ? clamp(Math.round(W * 0.16), Math.min(170, Math.round(W * 0.24)), 250) : 0;
+    const DH = gd && dRow ? clamp(Math.round(availH * 0.11), 60, 80) : 0;
+    // a slider column beside a Home card row: it stays within the plan's height
+    if (nav && !fRow && dRow) { NV = this._sizeNav(Math.round(W * 0.2), availH - DH - dgap); nw = NV.w + ngap; }
+    const cw = DW ? DW + dgap : 0, ch = DH ? DH + dgap : 0;
+    let pu = (W - 2 * padX - sideW - sgap - nw - cw) / S.w;
+    if (screen) pu = Math.min(pu, (avail - 2 * padY - nh - ch) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     // (a narrow card – a column on a laptop – may draw it smaller than a quarter, so everything still fits side by side)
     let u = clamp(pu * D, box || W < 900 ? 0.05 : 0.25, 4);
@@ -518,9 +532,11 @@ class GlassFloorplanCard extends HTMLElement {
     let sw = S.w * pu, sh = S.h * pu;
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
-    const H = avail || Math.round(sh + 2 * padY + nh);
-    // navigator, plan and side column together in the middle of the card (on the right: plan, navigator, side column)
-    let sx = Math.round((W - sw - sideW - sgap - nw) / 2) + (fs === 'left' ? nw : 0), sy = Math.round((H - sh - nh) / 2) + (fs === 'top' ? nh : 0);
+    const H = avail || Math.round(sh + 2 * padY + nh + ch);
+    // navigator, Home card, plan and side column together in the middle of the card (on the right: plan, navigator or Home card,
+    // side column)
+    let sx = Math.round((W - sw - sideW - sgap - nw - cw) / 2) + (fs === 'left' ? nw : 0) + (ds === 'left' ? cw : 0);
+    let sy = Math.round((H - sh - nh - ch) / 2) + (fs === 'top' ? nh : 0) + (ds === 'top' ? ch : 0);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -532,10 +548,11 @@ class GlassFloorplanCard extends HTMLElement {
       const g = 13 * u, h = (B[3] - B[1]) * pu - g;
       // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height – less the
       // floor slider's row above or below the plan: the column stays on the plan's side of it, also in a free-size card)
-      const lo = fs === 'top' ? Math.max(padY, sy - ngap / 2) : padY, hi = fs === 'bottom' ? Math.min(H - padY, sy + sh + ngap / 2) : H - padY;
-      const fit = box || fRow, sh2 = fit ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
+      const above = fs === 'top' || ds === 'top', below = fs === 'bottom' || ds === 'bottom';
+      const lo = above ? Math.max(padY, sy - ngap / 2) : padY, hi = below ? Math.min(H - padY, sy + sh + ngap / 2) : H - padY;
+      const fit = box || fRow || dRow, sh2 = fit ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
       const top = fit ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), lo, hi - sh2) : sy + (B[1] - S.y) * pu + g / 2;
-      Object.assign(side.style, { left: `${sx + sw + sgap + (fs === 'right' ? nw : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
+      Object.assign(side.style, { left: `${sx + sw + sgap + (fs === 'right' ? nw : 0) + (ds === 'right' ? cw : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       // (a column lower than its Home card – a low box: drawn smaller, so the card stays inside the column)
       side.style.setProperty('--su', `${clamp(Math.min(sideW / 400, fit ? sh2 / 220 : Infinity), 0.4, 1.7).toFixed(4)}px`);
     }
@@ -548,7 +565,21 @@ class GlassFloorplanCard extends HTMLElement {
         left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, end - rw))}px`, top: `${Math.round(t)}px`,
         transform: k < 1 ? `scale(${k.toFixed(4)})` : '', transformOrigin: k < 1 ? '0 0' : '',
       });
-    } else if (nav) Object.assign(nav.style, { left: `${fs === 'right' ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
+    } else if (nav) {
+      const t0 = ds === 'top' ? sy - dgap / 2 : padY, t1 = ds === 'bottom' ? sy + sh + dgap / 2 : H - padY;
+      Object.assign(nav.style, { left: `${fs === 'right' ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round(clamp((dRow ? t0 + t1 : H) / 2 - NV.h / 2, t0, Math.max(t0, t1 - NV.h)))}px` });
+    }
+    // the Home card: a column in the card's middle height, a row in the middle of the plan's width (at least wide enough for
+    // its words, the strip and the buttons – inside the card)
+    if (gd && dRow) {
+      const rw = Math.min(W - 2 * padX, Math.max(sw, Math.min(440, W - 2 * padX)));
+      Object.assign(gd.style, { left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`, top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px`,
+        width: `${Math.round(rw)}px`, height: `${DH}px`, maxHeight: '' });
+    } else if (gd) {
+      Object.assign(gd.style, { left: `${ds === 'right' ? sx + sw + dgap : sx - dgap - DW}px`, top: `${Math.round(H / 2)}px`, width: `${DW}px`, height: '',
+        maxHeight: `${Math.round(H - 2 * padY)}px` });
+    }
+    if (gd) gd.style.setProperty('--ds', `${clamp(W / 1440, 0.82, 1.15).toFixed(3)}`);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -1209,6 +1240,14 @@ class GlassFloorplanCard extends HTMLElement {
   _fitGcard() {
     const g = this._gcard, v = g?.firstElementChild;
     if (!v || !g.clientHeight) return;
+    // beside the plan: a row gives up the strip, then the buttons' words; a column the subtitle, the strip, the words
+    if (g.classList.contains('dock')) {
+      g.classList.remove('f1', 'f2', 'f3', 'fi');
+      const row = g.classList.contains('h'), over = () => (row ? v.scrollWidth > v.clientWidth + 1 : g.scrollHeight > g.clientHeight + 1)
+        || [...g.querySelectorAll('.gbtn > span, .gt b')].some((s) => s.scrollWidth > s.clientWidth + 1);
+      for (const c of row ? ['f2', 'fi'] : ['f1', 'f2', 'fi']) { if (!over()) break; g.classList.add(c); }
+      return;
+    }
     g.classList.remove('f1', 'f2', 'f3', 'fi');
     for (const c of ['f1', 'f2', 'f3']) { if (v.scrollHeight <= v.clientHeight + 1) break; g.classList.add(c); }
     if ([...g.querySelectorAll('.gbtn > span')].some((s) => s.scrollWidth > s.clientWidth + 1)) g.classList.add('fi');
