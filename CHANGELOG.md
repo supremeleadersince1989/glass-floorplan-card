@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0
+
+Nothing to change in your configuration.
+
+**Changed**
+- **Light beams through the doors**: a lamp that is on now throws a beam of its light through each door of its room into the room behind it, on every floor. The beam is as wide as the door lets it through, seen from the lamp, lies in the next room's glass like that room's own light and gets dimmer with the distance from the lamp
+- **Gone at the corners**: the light that falls through the windows and the front door out across the card now fades away completely towards the card's corners
+
 ## 0.28.0
 
 Nothing to change in your configuration.
