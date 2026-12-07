@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.25.0';
+const VERSION = '0.26.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -2653,9 +2653,16 @@ class GlassFloorplanCard extends HTMLElement {
     if (gd) { gd.classList.toggle('h', dRow); gd.classList.toggle('v', !dRow); }
     const DW = gd && !dRow ? colW : 0;
     const DH = gd && dRow ? (nav && fRow ? Math.round(NV.h * Math.min(1, (W - 2 * padX) / Math.max(1, NV.w))) : clamp(Math.round(availH * 0.1), 56, 72)) : 0;
-    if (gd) gd.classList.toggle('tall', dRow && DH >= 84);
     // a slider column beside a Home card row: it stays within the plan's height
     if (nav && !fRow && dRow) { NV = this._sizeNav(Math.round(W * 0.2), availH - DH - dgap); nw = NV.w + ngap; }
+    // across from a slider of the same kind (column – column, row – row) the Home card matches it: its width, its height, its
+    // words as large as the slider's (a row drawn smaller with it, nk)
+    const match = !!(gd && nav && fRow === dRow), nk = fRow ? Math.min(1, (W - 2 * padX) / Math.max(1, NV.w)) : 1;
+    if (gd) {
+      gd.classList.toggle('match', match);
+      if (match) gd.style.setProperty('--fz', `${(this._navFz() * nk).toFixed(1)}px`);
+      gd.classList.toggle('tall', match ? (dRow ? DH : (NV.h - 22) / 2) >= 84 : dRow && DH >= 84);
+    }
     const cw = DW ? DW + dgap : 0, ch = DH ? DH + dgap : 0;
     let pu = (W - 2 * padX - sideW - sgap - nw - cw) / S.w;
     if (screen) pu = Math.min(pu, (avail - 2 * padY - nh - ch) / S.h);
@@ -2708,12 +2715,12 @@ class GlassFloorplanCard extends HTMLElement {
     // its words, the strip and the buttons – inside the card)
     if (gd && dRow) {
       // as wide as its buttons need (measured), in the middle of the plan's width
-      Object.assign(gd.style, { width: '', maxWidth: `${Math.round(W - 2 * padX)}px`, height: `${DH}px`, maxHeight: '', top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px` });
+      Object.assign(gd.style, { width: match ? `${Math.round(NV.w * nk)}px` : '', maxWidth: `${Math.round(W - 2 * padX)}px`, height: `${DH}px`, maxHeight: '', top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px` });
       this._fitGcard();
       const rw = gd.offsetWidth;
       gd.style.left = `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`;
     } else if (gd) {
-      Object.assign(gd.style, { left: `${ds === 'right' ? sx + sw + dgap : sx - dgap - DW}px`, top: `${Math.round(H / 2)}px`, width: `${DW}px`, height: '',
+      Object.assign(gd.style, { left: `${ds === 'right' ? sx + sw + dgap : sx - dgap - DW}px`, top: `${Math.round(H / 2)}px`, width: `${DW}px`, height: match ? `${NV.h}px` : '',
         maxWidth: '', maxHeight: `${Math.round(H - 2 * padY)}px` });
     }
     if (gd) gd.style.setProperty('--ds', `${clamp(W / 1440, 0.82, 1.15).toFixed(3)}`);
@@ -5680,8 +5687,14 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (!fb) { this._navEl.style.top = `${sy}px`; sy += nh; }
     }
     // the Home card's row as high as the slider's
+    // (as wide as the slider too, in the middle, its words as large as the slider's)
     if (below && NV) gH = Math.round(NV.h * NV.k);
-    if (below) this._gcard.classList.toggle('tall', gH >= 84);
+    if (below) {
+      this._gcard.classList.toggle('tall', gH >= 84);
+      this._gcard.classList.toggle('match', !!NV);
+      if (NV) this._gcard.style.setProperty('--fz', `${(this._navFz() * NV.k).toFixed(1)}px`);
+    }
+    const gW = NV ? Math.round(NV.w * NV.k) : W - 2 * pad;
     if (cTop) { this._gcard.style.top = `${sy}px`; sy += gH + 10; }
     // below the plan: the row comes first, then the tiles and the Home card
     const nb = fb ? nh : 0;
@@ -5708,8 +5721,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     s.setProperty('--sy', `${sy}px`);
     // (a plan that shrank to fit a box: the Home card and the tiles below it keep the card's width)
     const g = 13 * u, l = box ? pad : sx + (B[0] - S.x) * pu + g / 2, w = box ? W - 2 * pad : (B[2] - B[0]) * pu - g;
-    // (the Home card: the card's whole width, like the slider's row)
-    if (below) Object.assign(this._gcard.style, { left: `${pad}px`, ...(cTop ? {} : { top: `${gTop}px` }), width: `${W - 2 * pad}px`, height: `${gH}px` });
+    // (the Home card: as wide as the slider's row – without one the card's whole width)
+    if (below) Object.assign(this._gcard.style, { left: `${Math.round((W - gW) / 2)}px`, ...(cTop ? {} : { top: `${gTop}px` }), width: `${gW}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8 + nb)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });
     this._u = u;
     this._pu = pu;
@@ -7994,11 +8007,19 @@ const STYLES_F = `
 .gcard.dock.v .gbtn { flex: none; height: calc(56px * var(--ds)); }
 /* a row: the buttons side by side, as high as the row – a tall row puts the icon above the word, like the slider's floors */
 .gcard.dock.h .gbtn { height: 100%; min-width: calc(110px * var(--ds)); }
-.gcard.dock.h.tall .gbtn { flex-direction: column; gap: 6px; min-width: calc(120px * var(--ds)); }
-.gcard.dock.h.tall .gbtn .ic { font-size: 1.5em; }
-.gcard.dock.h.tall .gbtn .ic.sm { display: none; }
+.gcard.dock.tall .gbtn { flex-direction: column; gap: 6px; }
+.gcard.dock.h.tall .gbtn { min-width: calc(120px * var(--ds)); }
+.gcard.dock.tall .gbtn .ic { font-size: 1.5em; }
+.gcard.dock.tall .gbtn .ic.sm { display: none; }
 .m .gcard.dock { padding: 6px; }
 .m .gcard.dock.h .gbtn { min-width: 0; }
+/* across from the slider (.match): its width and height – the buttons share them – and its words' size (--fz, _navFz) */
+.gcard.dock.match { padding: 8px; }
+.gcard.dock.match .gbtn { font-size: var(--fz); font-weight: 700; padding: 0 calc(var(--fz) * .7); }
+.gcard.dock.match.fi .gbtn { padding: 0; }
+.gcard.dock.match.v > .gv { height: 100%; }
+.gcard.dock.match.v .gbtn { flex: 1 1 0; height: auto; min-height: 0; }
+.gcard.dock.match.h .gbtn { min-width: 0; border-radius: 16px; }
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
   border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;
@@ -8097,6 +8118,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         const fig = mode === 'short' ? mini(f) : `<span class="fcol">${mini(f)}<small>${esc(f.name)}</small></span>`;
         return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${fig}${mode === 'name' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
       }).join('')}</div>`;
+  },
+  /* the size of the slider's words (a floor's short label, or its name under the miniature) */
+  _navFz() {
+    const el = this._navEl, b = el?.querySelector('button b') || el?.querySelector('.fcol small');
+    return b ? parseFloat(getComputedStyle(b).fontSize) || 16 : 16;
   },
   /* its size for the room it has (maxW across and maxH high): the miniatures as large as fit – a column no wider than maxW
    * either (a narrow card on a laptop) */

@@ -81,11 +81,19 @@ const STYLES_F = `
 .gcard.dock.v .gbtn { flex: none; height: calc(56px * var(--ds)); }
 /* a row: the buttons side by side, as high as the row – a tall row puts the icon above the word, like the slider's floors */
 .gcard.dock.h .gbtn { height: 100%; min-width: calc(110px * var(--ds)); }
-.gcard.dock.h.tall .gbtn { flex-direction: column; gap: 6px; min-width: calc(120px * var(--ds)); }
-.gcard.dock.h.tall .gbtn .ic { font-size: 1.5em; }
-.gcard.dock.h.tall .gbtn .ic.sm { display: none; }
+.gcard.dock.tall .gbtn { flex-direction: column; gap: 6px; }
+.gcard.dock.h.tall .gbtn { min-width: calc(120px * var(--ds)); }
+.gcard.dock.tall .gbtn .ic { font-size: 1.5em; }
+.gcard.dock.tall .gbtn .ic.sm { display: none; }
 .m .gcard.dock { padding: 6px; }
 .m .gcard.dock.h .gbtn { min-width: 0; }
+/* across from the slider (.match): its width and height – the buttons share them – and its words' size (--fz, _navFz) */
+.gcard.dock.match { padding: 8px; }
+.gcard.dock.match .gbtn { font-size: var(--fz); font-weight: 700; padding: 0 calc(var(--fz) * .7); }
+.gcard.dock.match.fi .gbtn { padding: 0; }
+.gcard.dock.match.v > .gv { height: 100%; }
+.gcard.dock.match.v .gbtn { flex: 1 1 0; height: auto; min-height: 0; }
+.gcard.dock.match.h .gbtn { min-width: 0; border-radius: 16px; }
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
   border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;
@@ -184,6 +192,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         const fig = mode === 'short' ? mini(f) : `<span class="fcol">${mini(f)}<small>${esc(f.name)}</small></span>`;
         return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${fig}${mode === 'name' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
       }).join('')}</div>`;
+  },
+  /* the size of the slider's words (a floor's short label, or its name under the miniature) */
+  _navFz() {
+    const el = this._navEl, b = el?.querySelector('button b') || el?.querySelector('.fcol small');
+    return b ? parseFloat(getComputedStyle(b).fontSize) || 16 : 16;
   },
   /* its size for the room it has (maxW across and maxH high): the miniatures as large as fit – a column no wider than maxW
    * either (a narrow card on a laptop) */

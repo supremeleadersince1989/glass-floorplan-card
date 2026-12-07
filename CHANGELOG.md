@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+Nothing to change in your configuration.
+
+**Changed**
+- **The Home card matches the floor slider**: beside the plan, the Home card now has exactly the slider's width and height, and its words are as large as the slider's floor labels. On the left or right it is a column as tall as the slider's column, with *Mode* and *All off* sharing its height (a tall button shows the icon above the word, like the slider's floors). Above or below the plan it is a row as wide and as high as the slider's row, centred under the plan like the slider. On a phone it is as wide and as high as the slider's row and sits in the middle. Without floors, or when a narrow card puts the Home card in a row under a slider column, it keeps its own size
+
 ## 0.25.0
 
 Nothing to change in your configuration.
