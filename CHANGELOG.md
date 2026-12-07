@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.1
+
+Nothing to change in your configuration.
+
+**Fixed**
+- **The pop-up's blurred background on the whole screen**: the blur behind an open pop-up now always fills the entire screen, edge to edge, and reaches a little past every edge – also where the browser reports a smaller window than it shows (a zoomed page, a phone's address bar sliding in or out, a page pulled past its end). It used to be sized once when the pop-up opened, so a strip of the page could stay sharp
+
 ## 0.23.0
 
 Nothing to change in your configuration.
