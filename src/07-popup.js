@@ -22,7 +22,9 @@ Object.assign(GlassFloorplanCard.prototype, {
     const vv = window.visualViewport, VW = Math.round(vv?.width || window.innerWidth), VH = Math.round(vv?.height || window.innerHeight);
     if (TOP_LAYER) {
       const O = { left: 0, top: 0, width: VW, height: VH };
-      Object.assign(this._popWrap.style, { left: '0px', top: '0px', width: `${VW}px`, height: `${VH}px` });
+      // the layer itself covers the whole screen by CSS (05: .pop-wrap[popover]) – also where the browser reports a smaller
+      // window (a zoomed page, the phone's address bar coming or going), so the blurred background always fills it
+      Object.assign(this._popWrap.style, { left: '', top: '', width: '', height: '' });
       this._O = O;
       return O;
     }

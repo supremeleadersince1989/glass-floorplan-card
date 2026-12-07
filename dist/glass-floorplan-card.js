@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.23.0';
+const VERSION = '0.23.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1832,8 +1832,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .pop-wrap.open { pointer-events: auto; }
 /* in the browser's top layer (popover): above everything on the page; the browser's own popover look taken off */
 .pop-wrap[popover], .menu[popover], .toast[popover] { position: fixed; margin: 0; border: 0; color: inherit; overflow: visible; }
-.pop-wrap[popover], .menu[popover] { inset: auto; }
-.pop-wrap[popover] { padding: 0; background: transparent; }
+.menu[popover] { inset: auto; }
+/* the pop-up's layer: the whole screen; its blurred background reaches a little past every edge, so no strip of the page
+ * stays sharp (rounded screen corners, the phone's bars sliding in and out, a page pulled past its end) */
+.pop-wrap[popover] { inset: 0; width: auto; height: auto; padding: 0; background: transparent; }
+.pop-wrap[popover] .scrim { inset: -200px; }
 .menu[popover] { overflow-y: auto; }
 .pop-wrap[popover]::backdrop, .menu[popover]::backdrop, .toast[popover]::backdrop { display: none; }
 /* backdrop: softly blurred and a little darker – no grain, so nothing looks pixelated */
@@ -3621,7 +3624,9 @@ Object.assign(GlassFloorplanCard.prototype, {
     const vv = window.visualViewport, VW = Math.round(vv?.width || window.innerWidth), VH = Math.round(vv?.height || window.innerHeight);
     if (TOP_LAYER) {
       const O = { left: 0, top: 0, width: VW, height: VH };
-      Object.assign(this._popWrap.style, { left: '0px', top: '0px', width: `${VW}px`, height: `${VH}px` });
+      // the layer itself covers the whole screen by CSS (05: .pop-wrap[popover]) – also where the browser reports a smaller
+      // window (a zoomed page, the phone's address bar coming or going), so the blurred background always fills it
+      Object.assign(this._popWrap.style, { left: '', top: '', width: '', height: '' });
       this._O = O;
       return O;
     }
