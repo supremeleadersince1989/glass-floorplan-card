@@ -493,6 +493,12 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .pop-wrap { position: fixed; z-index: 50; left: 0; top: 0; width: 0; height: 0; pointer-events: none; display: none; }
 .pop-wrap.vis { display: block; }
 .pop-wrap.open { pointer-events: auto; }
+/* in the browser's top layer (popover): above everything on the page; the browser's own popover look taken off */
+.pop-wrap[popover], .menu[popover], .toast[popover] { position: fixed; margin: 0; border: 0; color: inherit; overflow: visible; }
+.pop-wrap[popover], .menu[popover] { inset: auto; }
+.pop-wrap[popover] { padding: 0; background: transparent; }
+.menu[popover] { overflow-y: auto; }
+.pop-wrap[popover]::backdrop, .menu[popover]::backdrop, .toast[popover]::backdrop { display: none; }
 /* backdrop: softly blurred and a little darker – no grain, so nothing looks pixelated */
 .scrim { position: absolute; inset: 0; background: rgba(10, 11, 15, .18);
   -webkit-backdrop-filter: blur(22px) saturate(140%) brightness(.78); backdrop-filter: blur(22px) saturate(140%) brightness(.78); }
@@ -773,7 +779,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .mask { padding: 10px 12px 8px; max-width: 280px; font-size: 14.5px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--t1); }
 
 /* ---------------------------------------------------------------- Toast */
-.toast { position: fixed; left: 50%; bottom: 26px; z-index: 70; padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap;
+.toast { position: fixed; left: 50%; top: auto; right: auto; bottom: 26px; z-index: 70; padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap;
   background: rgba(50, 50, 56, .82); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 18px 44px rgba(0, 0, 0, .45);
   opacity: 0; transform: translate(-50%, 24px) scale(.96); transition: opacity .25s ease, transform .5s var(--sp); pointer-events: none; }

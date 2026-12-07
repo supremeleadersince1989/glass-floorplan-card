@@ -102,7 +102,7 @@ Object.assign(GlassFloorplanCard.prototype, {
    * that is made again once it is), drawn, sized – at most 2 s */
   _stageView(v, w) {
     const O = this._placeOverlay(), phone = this._m && Math.min(window.innerWidth, window.visualViewport?.width || Infinity) < 700;
-    this._stage?.remove();
+    this._vStage?.remove();
     const wrap = mk('div', `pop-wrap vis vstage${phone ? ' sheet' : ''}`), pop = mk('div', 'pop viewp'), pz = mk('div', 'pz');
     Object.assign(wrap.style, { width: `${O.width}px`, height: `${O.height}px` });
     pop.style.setProperty('--vw', `${w}px`);
@@ -111,11 +111,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     pop.append(pz);
     wrap.append(pop);
     this.shadowRoot.append(wrap);
-    this._stage = wrap;
+    this._vStage = wrap;
     return new Promise((done) => {
       let quiet = 0, last = '';
       const t0 = performance.now();
-      const end = () => { ro.disconnect(); clearInterval(iv); wrap.remove(); if (this._stage === wrap) this._stage = null; done(); };
+      const end = () => { ro.disconnect(); clearInterval(iv); wrap.remove(); if (this._vStage === wrap) this._vStage = null; done(); };
       const ro = new ResizeObserver(() => { quiet = performance.now(); });
       ro.observe(pz);
       for (const c of (this._viewCards || [])) ro.observe(c);

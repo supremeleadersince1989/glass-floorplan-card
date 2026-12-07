@@ -283,6 +283,7 @@ Object.assign(GlassFloorplanCard.prototype, {
         for (const p of ['transform', 'opacity', 'filter', 'backdropFilter', 'webkitBackdropFilter', 'backgroundColor']) el.style[p] = '';
       }
       wrap.classList.remove('vis');
+      topHide(wrap);
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';

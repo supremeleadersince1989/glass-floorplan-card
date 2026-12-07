@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.22.0';
+const VERSION = '0.23.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -22,6 +22,11 @@ const domainOf = (eid) => String(eid || '').split('.')[0];
 const isTime = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\dT/.test(s);
 const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+/* the browser's top layer (popover): the pop-up, its menus and messages are drawn above everything on the page – Home
+ * Assistant's header and sidebar and the other cards – whatever the dashboard does around the card */
+const TOP_LAYER = typeof HTMLElement !== 'undefined' && Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
+const topShow = (el) => { if (!TOP_LAYER || !el?.isConnected) return; try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch (e) { /* never mind */ } };
+const topHide = (el) => { if (!TOP_LAYER || !el) return; try { if (el.matches(':popover-open')) el.hidePopover(); } catch (e) { /* never mind */ } };
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 /* Display colour of a lamp: whites as gold → cool white, coloured light in its colour */
@@ -1825,6 +1830,12 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .pop-wrap { position: fixed; z-index: 50; left: 0; top: 0; width: 0; height: 0; pointer-events: none; display: none; }
 .pop-wrap.vis { display: block; }
 .pop-wrap.open { pointer-events: auto; }
+/* in the browser's top layer (popover): above everything on the page; the browser's own popover look taken off */
+.pop-wrap[popover], .menu[popover], .toast[popover] { position: fixed; margin: 0; border: 0; color: inherit; overflow: visible; }
+.pop-wrap[popover], .menu[popover] { inset: auto; }
+.pop-wrap[popover] { padding: 0; background: transparent; }
+.menu[popover] { overflow-y: auto; }
+.pop-wrap[popover]::backdrop, .menu[popover]::backdrop, .toast[popover]::backdrop { display: none; }
 /* backdrop: softly blurred and a little darker – no grain, so nothing looks pixelated */
 .scrim { position: absolute; inset: 0; background: rgba(10, 11, 15, .18);
   -webkit-backdrop-filter: blur(22px) saturate(140%) brightness(.78); backdrop-filter: blur(22px) saturate(140%) brightness(.78); }
@@ -2105,7 +2116,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .mask { padding: 10px 12px 8px; max-width: 280px; font-size: 14.5px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--t1); }
 
 /* ---------------------------------------------------------------- Toast */
-.toast { position: fixed; left: 50%; bottom: 26px; z-index: 70; padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap;
+.toast { position: fixed; left: 50%; top: auto; right: auto; bottom: 26px; z-index: 70; padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap;
   background: rgba(50, 50, 56, .82); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 18px 44px rgba(0, 0, 0, .45);
   opacity: 0; transform: translate(-50%, 24px) scale(.96); transition: opacity .25s ease, transform .5s var(--sp); pointer-events: none; }
@@ -2458,6 +2469,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
+    const pov = TOP_LAYER ? ' popover="manual"' : '';
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
@@ -2480,9 +2492,9 @@ class GlassFloorplanCard extends HTMLElement {
   ${M.dep ? '<div class="dview"></div>' : ''}
   ${M.dep?.map ? '<div class="tview"></div>' : ''}
   ${dock ? bar : ''}
-  <div class="pop-wrap"><div class="scrim"></div><div class="pshell"></div><div class="pop" role="dialog" aria-modal="true" tabindex="-1"></div></div>
-  <div class="menu" role="menu"></div>
-  <div class="toast" role="status"></div>
+  <div class="pop-wrap"${pov}><div class="scrim"></div><div class="pshell"></div><div class="pop" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+  <div class="menu" role="menu"${pov}></div>
+  <div class="toast" role="status"${pov}></div>
 </div>`;
 
     const $ = (s) => this.shadowRoot.querySelector(s);
@@ -3052,9 +3064,12 @@ class GlassFloorplanCard extends HTMLElement {
     if (!tt) return;
     tt.style.left = `${Math.max(0, r.left) + (Math.min(window.innerWidth, r.right) - Math.max(0, r.left)) / 2}px`;
     tt.textContent = text;
-    tt.classList.add('show');
     clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => tt.classList.remove('show'), 2800);
+    clearTimeout(this._toastH);
+    // in the top layer, above an open pop-up (shown again: on top of the pop-up opened since)
+    if (TOP_LAYER && !tt.matches(':popover-open')) { tt.classList.remove('show'); topShow(tt); void tt.offsetWidth; } else topShow(tt);
+    tt.classList.add('show');
+    this._toastT = setTimeout(() => { tt.classList.remove('show'); this._toastH = setTimeout(() => topHide(tt), 600); }, 2800);
   }
 
   /* ---------------------------------------------------------------- Layers */
@@ -3596,13 +3611,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._showPop((upd) => this._weatherView(upd), { from, cls: 'wide wxp', label: t('weather'), kind: 'weather' });
   },
 
-  /* The pop-up's area: the whole dashboard view the card is in (below Home Assistant's header, beside its sidebar), so it
-   * opens centred there and fits it, wherever the card sits – a card in a column or a section is often narrower than the
-   * screen. Without a view around it (a preview, the demo): the window below the card's top, at most 120 px down.
+  /* The pop-up's area: the whole window, in the browser's top layer – above Home Assistant's header and sidebar and every
+   * other card, however the dashboard stacks them. A browser without a top layer: the whole dashboard view the card is in
+   * (below Home Assistant's header, beside its sidebar), so it opens centred there and fits it, wherever the card sits;
+   * without a view around it (a preview, the demo) the window below the card's top, at most 120 px down.
    * Fixed to the window – where something around the card frames fixed elements anyway (a transform or a filter of the
    * dashboard), the frame's offset is taken out. */
   _placeOverlay() {
     const vv = window.visualViewport, VW = Math.round(vv?.width || window.innerWidth), VH = Math.round(vv?.height || window.innerHeight);
+    if (TOP_LAYER) {
+      const O = { left: 0, top: 0, width: VW, height: VH };
+      Object.assign(this._popWrap.style, { left: '0px', top: '0px', width: `${VW}px`, height: `${VH}px` });
+      this._O = O;
+      return O;
+    }
     let view = null;
     for (let n = this; n && !view; n = n.parentNode || n.host) if (/^hui-(sections-|masonry-|panel-|sidebar-)?view$/.test(n.localName || '')) view = n;
     const vr = view?.getBoundingClientRect();
@@ -3693,6 +3715,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     pop.append(zb);
     this._upd.forEach((f) => f());
     wrap.classList.add('open', 'vis');
+    topShow(wrap);
     const O = this._placeOverlay();
     const T = this._popTarget(O);
     Object.assign(pop.style, { left: `${T.l}px`, top: `${T.t}px` });
@@ -3722,10 +3745,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         for (const p of ['transform', 'opacity', 'filter', 'backdropFilter', 'webkitBackdropFilter', 'backgroundColor']) el.style[p] = '';
       }
       wrap.classList.remove('vis');
+      topHide(wrap);
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
-      if (!this._stage) this._viewCards = [];
+      if (!this._vStage) this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();
@@ -4333,8 +4357,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       b.addEventListener('click', () => { if (!it.keep) this._closeMenu(); it.onClick?.(); });
       m.append(b);
     }
-    // above (or below) the button
-    const rr = this._root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    // above (or below) the button – in the top layer within the window, otherwise within the card
+    m.getAnimations().forEach((an) => an.cancel());
+    topShow(m);
+    const rr = TOP_LAYER ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight } : this._root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
     m.style.minWidth = `${Math.max(250, ar.width)}px`;
     const mw = m.offsetWidth, mh = m.offsetHeight;
     const left = clamp(ar.left - rr.left, 12, rr.width - mw - 12);
@@ -4347,7 +4373,6 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._menuAnchor = anchor;
     anchor.classList.add('open');
     anchor.setAttribute('aria-expanded', 'true');
-    m.getAnimations().forEach((an) => an.cancel());
     m.classList.add('open');
     if (this._reduced) return;
     const oy = above ? 10 : -10;
@@ -4362,11 +4387,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (!m || !m.classList.contains('open')) return;
     if (this._menuAnchor) { this._menuAnchor.classList.remove('open'); this._menuAnchor.setAttribute('aria-expanded', 'false'); }
     this._menuAnchor = null;
-    if (this._reduced) { m.classList.remove('open'); return; }
+    if (this._reduced) { m.classList.remove('open'); topHide(m); return; }
     m.getAnimations().forEach((an) => an.cancel());
     const an = m.animate([{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(.96)', filter: 'blur(4px)' }],
       { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
-    an.onfinish = () => { m.classList.remove('open'); an.cancel(); };
+    an.onfinish = () => { m.classList.remove('open'); an.cancel(); topHide(m); };
   },
 
   /* ---------------------------------------------------------------- Modes: scenes + scripts with a label in Home Assistant */
@@ -5713,6 +5738,7 @@ Object.assign(GlassFloorplanCard.prototype, {
         for (const p of ['transform', 'opacity', 'filter', 'backdropFilter', 'webkitBackdropFilter', 'backgroundColor']) el.style[p] = '';
       }
       wrap.classList.remove('vis');
+      topHide(wrap);
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
@@ -8242,7 +8268,7 @@ Object.assign(GlassFloorplanCard.prototype, {
    * that is made again once it is), drawn, sized – at most 2 s */
   _stageView(v, w) {
     const O = this._placeOverlay(), phone = this._m && Math.min(window.innerWidth, window.visualViewport?.width || Infinity) < 700;
-    this._stage?.remove();
+    this._vStage?.remove();
     const wrap = mk('div', `pop-wrap vis vstage${phone ? ' sheet' : ''}`), pop = mk('div', 'pop viewp'), pz = mk('div', 'pz');
     Object.assign(wrap.style, { width: `${O.width}px`, height: `${O.height}px` });
     pop.style.setProperty('--vw', `${w}px`);
@@ -8251,11 +8277,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     pop.append(pz);
     wrap.append(pop);
     this.shadowRoot.append(wrap);
-    this._stage = wrap;
+    this._vStage = wrap;
     return new Promise((done) => {
       let quiet = 0, last = '';
       const t0 = performance.now();
-      const end = () => { ro.disconnect(); clearInterval(iv); wrap.remove(); if (this._stage === wrap) this._stage = null; done(); };
+      const end = () => { ro.disconnect(); clearInterval(iv); wrap.remove(); if (this._vStage === wrap) this._vStage = null; done(); };
       const ro = new ResizeObserver(() => { quiet = performance.now(); });
       ro.observe(pz);
       for (const c of (this._viewCards || [])) ro.observe(c);

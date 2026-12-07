@@ -21,6 +21,11 @@ const domainOf = (eid) => String(eid || '').split('.')[0];
 const isTime = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\dT/.test(s);
 const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+/* the browser's top layer (popover): the pop-up, its menus and messages are drawn above everything on the page – Home
+ * Assistant's header and sidebar and the other cards – whatever the dashboard does around the card */
+const TOP_LAYER = typeof HTMLElement !== 'undefined' && Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
+const topShow = (el) => { if (!TOP_LAYER || !el?.isConnected) return; try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch (e) { /* never mind */ } };
+const topHide = (el) => { if (!TOP_LAYER || !el) return; try { if (el.matches(':popover-open')) el.hidePopover(); } catch (e) { /* never mind */ } };
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 /* Display colour of a lamp: whites as gold → cool white, coloured light in its colour */
