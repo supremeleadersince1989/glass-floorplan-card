@@ -40,8 +40,8 @@ function wallOf(M, s) {
   return null;
 }
 /* Where a lamp's light falls on the plan (behind the glass tiles): its own room up to the middle of the walls, and through
- * each door (`doors`) of the room into the room behind it, through each window and the front door to the outside – as
- * far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
+ * each door (`doors`) of the room into the room behind it (out: also through each window and the front door to the
+ * outside) – as far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
  * over the stage), or '' when the lamp is in no room. */
 function lightMask(M, S, roomId, at, out = false, into = null) {
   const own = M.rooms.find((r) => r.id === roomId);
@@ -66,7 +66,8 @@ function lightMask(M, S, roomId, at, out = false, into = null) {
     const f = behind.length && fan(s);
     if (f && (!into || behind.includes(into))) { doors.push(f); behind.forEach((r) => (!into || r === into) && next.add(r)); }
   }
-  const outs = into ? [] : M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
+  // (the glow under the plan stops at the plan's edge: what leaves through the windows is the far light's – out = true)
+  const outs = into || !out ? [] : M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
   // into: only the light through the doors into that room, over the room (its wall-to-wall rectangle)
   if (into && !doors.length) return '';
   // out: only the light that leaves the room through its doors and windows, over the plan and E times its size around it
