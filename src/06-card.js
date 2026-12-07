@@ -43,7 +43,7 @@ function wallOf(M, s) {
  * each door (`doors`) of the room into the room behind it, through each window and the front door to the outside – as
  * far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
  * over the stage), or '' when the lamp is in no room. */
-function lightMask(M, S, roomId, at, out = false) {
+function lightMask(M, S, roomId, at, out = false, into = null) {
   const own = M.rooms.find((r) => r.id === roomId);
   if (!own || !at) return '';
   const D = M.D, K = (S.w + S.h) * 6, n = (v) => +v.toFixed(1);
@@ -64,20 +64,23 @@ function lightMask(M, S, roomId, at, out = false) {
     if (!on(own, s)) continue;
     const behind = M.rooms.filter((r) => r !== own && on(r, s));
     const f = behind.length && fan(s);
-    if (f) { doors.push(f); behind.forEach((r) => next.add(r)); }
+    if (f && (!into || behind.includes(into))) { doors.push(f); behind.forEach((r) => (!into || r === into) && next.add(r)); }
   }
-  const outs = M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
-  // out: only the light that leaves through the windows, over the plan and E times its size around it (the whole card)
-  if (out && !outs.length) return '';
-  const E = out ? 2 : 0, V = [S.x - E * S.w, S.y - E * S.h, (2 * E + 1) * S.w, (2 * E + 1) * S.h];
-  if (out) { doors.length = 0; }
+  const outs = into ? [] : M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
+  // into: only the light through the doors into that room, over the room (its wall-to-wall rectangle)
+  if (into && !doors.length) return '';
+  // out: only the light that leaves the room through its doors and windows, over the plan and E times its size around it
+  // (the whole card)
+  if (out && !outs.length && !doors.length) return '';
+  const E = out ? 2 : 0, V = into ? [into.r[0], into.r[1], into.r[2] - into.r[0], into.r[3] - into.r[1]]
+    : [S.x - E * S.w, S.y - E * S.h, (2 * E + 1) * S.w, (2 * E + 1) * S.h];
   const box = `x="${n(V[0])}" y="${n(V[1])}" width="${n(V[2])}" height="${n(V[3])}"`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${V.map(n).join(' ')}" preserveAspectRatio="none"><defs>`
     + `<filter id="b" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(2.5 * D)}"/></filter>`
     + (out ? `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(14 * D)}"/></filter>` : '')
     + (doors.length ? `<clipPath id="n">${[...next].map((r) => poly(r.pts)).join('')}</clipPath>` : '')
     + (outs.length ? `<mask id="o" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g fill="#000">${M.rooms.filter((r) => r !== own).map((r) => poly(r.pts)).join('')}</g></mask>` : '')
-    + `</defs><g fill="#fff" filter="url(#b)">${out ? '' : poly(own.pts)}`
+    + `</defs><g fill="#fff" filter="url(#b)">${out || into ? '' : poly(own.pts)}`
     + (doors.length ? `<g clip-path="url(#n)">${doors.join('')}</g>` : '')
     + (outs.length ? `<g mask="url(#o)">${out ? `<g filter="url(#s)">${outs.join('')}</g>` : outs.join('')}</g>` : '')
     + '</g></svg>';
@@ -341,6 +344,13 @@ class GlassFloorplanCard extends HTMLElement {
         const tv = r.furn.find((f) => f.kind === 'tv');
         return `<i data-e="${esc(e.entity)}" data-tvglow style="${inRoomAt(r.r, tv ? center(tv.r) : e.at)};--r:150;--c:120,160,255"></i>`;
       }).join('');
+      // light of the lamps next door, through the doors into this room (in the glass, like the room's own lamps)
+      const spill = M.ents.filter((e) => (e.kind === 'light' || e.kind === 'media') && e.at && e.room && e.room !== r.id).map((e) => {
+        const mk = lightMask(M, S, e.room, e.at, false, r);
+        if (!mk) return '';
+        const [x, y] = e.at, q = r.r, tv = e.kind === 'media';
+        return `<i class="dsp" data-e="${esc(e.entity)}"${tv ? ' data-tvglow' : ''} style="${mk};--lx:${(((x - q[0]) / (q[2] - q[0])) * 100).toFixed(2)}%;--ly:${(((y - q[1]) / (q[3] - q[1])) * 100).toFixed(2)}%;--r:${tv ? 150 : ((e.reach || 200 * D) / D).toFixed(1)}${tv ? ';--c:120,160,255' : ''}"></i>`;
+      }).join('');
       // daylight through this room's windows
       const day = M.windows.map((w, i) => ({ w, i, at: wallOf(M, w) })).filter((x) => x.at && x.at.room === r) .map(({ w, i, at: { side, v } }) => {
         const q = r.r, len = (segH(w) ? w[2] - w[0] : w[3] - w[1]) * 3.2;
@@ -354,12 +364,12 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const L = r.pts.length > 4 ? roomShape(r.r, r.pts) : null;
       return `<div class="room${r.lb ? ' lb' : ''}${L ? ' ls' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${L ? `;${L.clip}` : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${spill}${glows}</div>${furn}</div><div class="rl"${L ? ` style="${L.rl(r.lb && !this._m)}"` : ''}><b>${esc(r.name)}</b><span></span></div><div class="badge"${L ? ` style="${L.badge}"` : ''}></div>${L ? `<i class="rim" style="${L.rim}"></i>` : ''}</div>`;
     }).join('');
 
     // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightMask)
     const lit = (e, i) => { const mk = lightMask(M, S, e.room, e.at); return mk ? `<div class="lgm" style="${mk}">${i}</div>` : i; };
-    // … and its light through the windows to the outside: fading out only at the card's corners
+    // … and its light through the doors into the next rooms and through the windows to the outside, far across the card
     const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
     const olights = lights.map(far).join('') + M.ents.filter((e) => e.kind === 'media' && e.at).map(far).join('');
     const glows = lights.map((l) => lit(l, `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
