@@ -158,7 +158,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     // the Home card as a row on the side opposite the floor slider – below the tiles, or above the plan when the slider is
     // below it (_dockSide) – and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard?.classList.contains('dock'), cTop = below && this._dockSide().side === 'top', dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? 72 : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
+    let gH = below ? 60 : 0;
+    const tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
     // the floor navigator: a row above the plan or below it (`mobile: { floor_slider: bottom }`, 16-floors), in the middle
     let NV = null, nh = 0;
@@ -174,6 +175,9 @@ Object.assign(GlassFloorplanCard.prototype, {
       });
       if (!fb) { this._navEl.style.top = `${sy}px`; sy += nh; }
     }
+    // the Home card's row as high as the slider's
+    if (below && NV) gH = Math.round(NV.h * NV.k);
+    if (below) this._gcard.classList.toggle('tall', gH >= 84);
     if (cTop) { this._gcard.style.top = `${sy}px`; sy += gH + 10; }
     // below the plan: the row comes first, then the tiles and the Home card
     const nb = fb ? nh : 0;

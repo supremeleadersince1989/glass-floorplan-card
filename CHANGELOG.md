@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+Nothing to change in your configuration.
+
+**Changed**
+- **The Home card beside the plan is only its buttons**: *Mode* and *All off*, without the heading, the number of lights, the climate line and the strip. It is as wide as the floor slider when it stands beside the plan (the buttons stacked), and as high as the slider's row when it sits above or below the plan (the buttons side by side – in a tall row the icon above the word, like the slider's floors). On a phone it is as high as the slider's row. Put into the plan (*Tiles → Layer card → Place → In the plan*), it stays the full card as before
+
 ## 0.24.0
 
 Nothing to change in your configuration. `background: dark` (or `true`) and `background: glass` are gone: such a card looks like your other cards now (the default); the editor removes the key the next time you save.

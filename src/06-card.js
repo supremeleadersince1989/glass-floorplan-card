@@ -514,11 +514,14 @@ class GlassFloorplanCard extends HTMLElement {
     // (a card too narrow for one more column beside the plan – a column on a laptop: the Home card turns into a row below it)
     const gd = this._gcard?.classList.contains('dock') ? this._gcard : null, dgap = gd ? clamp(Math.round(W * 0.018), 14, 30) : 0;
     let ds = gd ? this._dockSide().side : null;
-    if ((ds === 'left' || ds === 'right') && W - 2 * padX - nw - sideW - sgap - Math.min(170, Math.round(W * 0.24)) - dgap < W * 0.4) ds = 'bottom';
+    // only its buttons: as wide as the slider's column, or as high as the slider's row (without floors: a size of its own)
+    const colW = nav && !fRow ? NV.w : clamp(Math.round(W * 0.12), Math.min(130, Math.round(W * 0.2)), 200);
+    if ((ds === 'left' || ds === 'right') && W - 2 * padX - nw - sideW - sgap - colW - dgap < W * 0.4) ds = 'bottom';
     const dRow = ds === 'top' || ds === 'bottom';
     if (gd) { gd.classList.toggle('h', dRow); gd.classList.toggle('v', !dRow); }
-    const DW = gd && !dRow ? clamp(Math.round(W * 0.16), Math.min(170, Math.round(W * 0.24)), 250) : 0;
-    const DH = gd && dRow ? clamp(Math.round(availH * 0.11), 60, 80) : 0;
+    const DW = gd && !dRow ? colW : 0;
+    const DH = gd && dRow ? (nav && fRow ? Math.round(NV.h * Math.min(1, (W - 2 * padX) / Math.max(1, NV.w))) : clamp(Math.round(availH * 0.1), 56, 72)) : 0;
+    if (gd) gd.classList.toggle('tall', dRow && DH >= 84);
     // a slider column beside a Home card row: it stays within the plan's height
     if (nav && !fRow && dRow) { NV = this._sizeNav(Math.round(W * 0.2), availH - DH - dgap); nw = NV.w + ngap; }
     const cw = DW ? DW + dgap : 0, ch = DH ? DH + dgap : 0;
@@ -572,12 +575,14 @@ class GlassFloorplanCard extends HTMLElement {
     // the Home card: a column in the card's middle height, a row in the middle of the plan's width (at least wide enough for
     // its words, the strip and the buttons – inside the card)
     if (gd && dRow) {
-      const rw = Math.min(W - 2 * padX, Math.max(sw, Math.min(440, W - 2 * padX)));
-      Object.assign(gd.style, { left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`, top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px`,
-        width: `${Math.round(rw)}px`, height: `${DH}px`, maxHeight: '' });
+      // as wide as its buttons need (measured), in the middle of the plan's width
+      Object.assign(gd.style, { width: '', maxWidth: `${Math.round(W - 2 * padX)}px`, height: `${DH}px`, maxHeight: '', top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px` });
+      this._fitGcard();
+      const rw = gd.offsetWidth;
+      gd.style.left = `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`;
     } else if (gd) {
       Object.assign(gd.style, { left: `${ds === 'right' ? sx + sw + dgap : sx - dgap - DW}px`, top: `${Math.round(H / 2)}px`, width: `${DW}px`, height: '',
-        maxHeight: `${Math.round(H - 2 * padY)}px` });
+        maxWidth: '', maxHeight: `${Math.round(H - 2 * padY)}px` });
     }
     if (gd) gd.style.setProperty('--ds', `${clamp(W / 1440, 0.82, 1.15).toFixed(3)}`);
     const s = this._root.style;
