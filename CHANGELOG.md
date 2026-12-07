@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.0
+
+Nothing to change in your configuration. `floor_slider: auto` from 0.19.0 keeps working as `left`.
+
+**New**
+- **The floor slider on any side**: `floor_slider: left` (the default), `right`, `top` or `bottom` puts the floor slider with the miniatures on that side of the plan on a laptop or tablet – always in the middle of that side. Above or below the plan it is a row, and the plan and the tiles share the rest of the card's height
+- **Its own place on a phone**: `mobile: { floor_slider: bottom }` puts it below the plan on a phone (`top`, the default, above it), always in the middle. In the floor plan editor: *Settings → Floors → Floor slider – laptop, tablet* and *Floor slider – phone*
+
+**Changed**
+- On a phone the slider is no longer moved to the left or right edge: it always sits in the middle
+
+**Fixed**
+- **Tiles beside the plan in a low box**: in a very low card (e.g. 4 rows) the Home card beside the plan stuck out of its column; it is now drawn smaller so it fits
+
 ## 0.20.0
 
 Nothing to change in your configuration.

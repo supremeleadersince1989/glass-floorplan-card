@@ -59,8 +59,8 @@ Object.assign(STR.en, {
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
   ed_floorLabels: 'Labels on the floor slider',
   ed_fl_short: 'Short label beside', ed_fl_name: 'Name under the miniature', ed_fl_both: 'Both',
-  ed_floorSide: 'Place of the floor slider', ed_fs_auto: 'Automatic', ed_fs_left: 'Left', ed_fs_right: 'Right',
-  ed_floorSideHelp: 'Automatic: on the left of the plan, on a phone above it in the middle. Left or right: on that side of the plan, on a phone above it at that edge.',
+  ed_floorSide: 'Floor slider – laptop, tablet', ed_floorSideM: 'Floor slider – phone', ed_fs_left: 'Left', ed_fs_right: 'Right', ed_fs_top: 'Top', ed_fs_bottom: 'Bottom',
+  ed_floorSideHelp: 'On which side of the plan the floor slider sits – always in the middle of that side.',
   ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
@@ -73,8 +73,8 @@ Object.assign(STR.de, {
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
   ed_floorLabels: 'Beschriftung im Etagenregler',
   ed_fl_short: 'Kürzel daneben', ed_fl_name: 'Name unter der Miniatur', ed_fl_both: 'Beides',
-  ed_floorSide: 'Platz des Etagenreglers', ed_fs_auto: 'Automatisch', ed_fs_left: 'Links', ed_fs_right: 'Rechts',
-  ed_floorSideHelp: 'Automatisch: links neben dem Plan, auf dem Handy mittig darüber. Links oder rechts: auf dieser Seite des Plans, auf dem Handy darüber am jeweiligen Rand.',
+  ed_floorSide: 'Etagenregler – Laptop, Tablet', ed_floorSideM: 'Etagenregler – Handy', ed_fs_left: 'Links', ed_fs_right: 'Rechts', ed_fs_top: 'Oben', ed_fs_bottom: 'Unten',
+  ed_floorSideHelp: 'Auf welcher Seite des Plans der Etagenregler sitzt – immer in der Mitte dieser Seite.',
   ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
@@ -240,10 +240,15 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_floorLabels'), this._drop(FLOOR_LABELS.map((k) => [k, t(`ed_fl_${k}`)]), floorLabels(c), (v) => {
       if (v && v !== 'short') c.floor_labels = v; else delete c.floor_labels;
     })));
-    // where the floor slider goes: beside the plan on the left (auto), or forced to the left or right
-    I.append(this._fieldEl(t('ed_floorSide'), this._drop(FLOOR_SIDES.map((k) => [k, t(`ed_fs_${k}`)]), floorSide(c), (v) => {
-      if (v && v !== 'auto') c.floor_slider = v; else delete c.floor_slider;
-    })));
+    // where the floor slider goes: on a side of the plan, always in the middle of it – laptop and phone each their own
+    I.append(this._fieldEl(t('ed_floorSide'), this._segEl(FLOOR_SIDES.map((k) => [k, t(`ed_fs_${k}`)]), floorSide(c), (v) => this._change(() => {
+      if (v !== 'left') c.floor_slider = v; else delete c.floor_slider;
+    }))));
+    I.append(this._fieldEl(t('ed_floorSideM'), this._segEl(FLOOR_SIDES_M.map((k) => [k, t(`ed_fs_${k}`)]), floorSideM(c), (v) => this._change(() => {
+      const m = c.mobile || {};
+      if (v !== 'top') m.floor_slider = v; else delete m.floor_slider;
+      if (Object.keys(m).length) c.mobile = m; else delete c.mobile;
+    }))));
     I.append(this._el(`<p class="small">${esc(t('ed_floorSideHelp'))}</p>`));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
     I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {
