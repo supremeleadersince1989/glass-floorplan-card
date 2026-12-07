@@ -497,11 +497,15 @@ class GlassFloorplanCard extends HTMLElement {
       avail = ev ? ev.h : box || Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
     }
-    // the floor navigator: a column beside the plan, as large as the card allows – on the left unless `floor_slider: right` (16-floors)
-    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, navR = !!nav && floorSide(this._config) === 'right';
-    const NV = nav ? this._sizeNav(W, (avail || window.innerHeight * 0.8) - 2 * (padY || 16)) : { w: 0, h: 0 };
-    let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
-    if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
+    // the floor navigator on a side of the plan (`floor_slider`, 16-floors), in the middle of it, as large as the card allows:
+    // left / right a column, top / bottom a row
+    const nav = this._navEl, fs = nav ? floorSide(this._config) : 'left', fRow = fs === 'top' || fs === 'bottom';
+    const ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, availH = (avail || window.innerHeight * 0.8) - 2 * (padY || 16);
+    const NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(W, availH);
+    // the room it takes beside the plan (nw) or above / below it (nh)
+    const nw = nav && !fRow ? NV.w + ngap : 0, nh = nav && fRow ? NV.h + ngap : 0;
+    let pu = (W - 2 * padX - sideW - sgap - nw) / S.w;
+    if (screen) pu = Math.min(pu, (avail - 2 * padY - nh) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     let u = clamp(pu * D, box ? 0.05 : 0.25, 4);
     pu = u / D;
@@ -509,11 +513,9 @@ class GlassFloorplanCard extends HTMLElement {
     let sw = S.w * pu, sh = S.h * pu;
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
-    const H = avail || Math.round(sh + 2 * padY);
-    // navigator, plan and side column together in the middle of the card
-    // (on the right: plan, navigator, side column)
-    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + (navR ? 0 : NV.w + ngap), sy = Math.round((H - sh) / 2);
-    if (nav) Object.assign(nav.style, { left: `${navR ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
+    const H = avail || Math.round(sh + 2 * padY + nh);
+    // navigator, plan and side column together in the middle of the card (on the right: plan, navigator, side column)
+    let sx = Math.round((W - sw - sideW - sgap - nw) / 2) + (fs === 'left' ? nw : 0), sy = Math.round((H - sh - nh) / 2) + (fs === 'top' ? nh : 0);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -523,12 +525,20 @@ class GlassFloorplanCard extends HTMLElement {
     if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     if (side) {
       const g = 13 * u, h = (B[3] - B[1]) * pu - g;
-      // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height)
-      const sh2 = box ? Math.min(Math.max(h, 200), H - 2 * padY) : Math.max(h, 200);
-      const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), padY, H - padY - sh2) : sy + (B[1] - S.y) * pu + g / 2;
-      Object.assign(side.style, { left: `${sx + sw + sgap + (navR ? NV.w + ngap : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
-      side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 1.7).toFixed(4)}px`);
+      // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height – less the
+      // floor slider's row above or below the plan)
+      const lo = padY + (fs === 'top' ? nh : 0), hi = H - padY - (fs === 'bottom' ? nh : 0);
+      const sh2 = box ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
+      const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), lo, hi - sh2) : sy + (B[1] - S.y) * pu + g / 2;
+      Object.assign(side.style, { left: `${sx + sw + sgap + (fs === 'right' ? nw : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
+      // (a column lower than its Home card – a low box: drawn smaller, so the card stays inside the column)
+      side.style.setProperty('--su', `${clamp(Math.min(sideW / 400, box ? sh2 / 220 : Infinity), 0.56, 1.7).toFixed(4)}px`);
     }
+    // a column in the card's middle height, a row in the middle of the plan's width (inside the card)
+    if (nav && fRow) {
+      const t = fs === 'top' ? sy - ngap - NV.h : sy + sh + ngap;
+      Object.assign(nav.style, { left: `${Math.round(clamp(sx + (sw - NV.w) / 2, padX, W - padX - NV.w))}px`, top: `${Math.round(t)}px` });
+    } else if (nav) Object.assign(nav.style, { left: `${fs === 'right' ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);

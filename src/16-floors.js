@@ -20,10 +20,12 @@ function floorList(cfg) {
  * only the floor's name under it, `both` – the label beside it and the name under it (v0.14's `subtitle`: `name`) */
 const FLOOR_LABELS = ['short', 'name', 'both'];
 const floorLabels = (cfg) => { const v = cfg?.floor_labels === 'subtitle' ? 'name' : cfg?.floor_labels; return FLOOR_LABELS.includes(v) ? v : 'short'; };
-/* where the floor slider with the miniatures goes (floor_slider): `auto` – on the left of the plan on a laptop, above it in the
- * middle on a phone (the default), `left` / `right` – on that side of the plan (a phone: above it, at that edge) */
-const FLOOR_SIDES = ['auto', 'left', 'right'];
-const floorSide = (cfg) => (FLOOR_SIDES.includes(cfg?.floor_slider) ? cfg.floor_slider : 'auto');
+/* where the floor slider with the miniatures goes, always in the middle of that side of the plan:
+ * `floor_slider` (laptop, tablet): `left` (the default), `right`, `top` or `bottom`;
+ * `mobile: { floor_slider }` (phone): `top` (the default) or `bottom`. v0.19's `auto` is `left` */
+const FLOOR_SIDES = ['left', 'right', 'top', 'bottom'], FLOOR_SIDES_M = ['top', 'bottom'];
+const floorSide = (cfg) => (FLOOR_SIDES.includes(cfg?.floor_slider) ? cfg.floor_slider : 'left');
+const floorSideM = (cfg) => (FLOOR_SIDES_M.includes(cfg?.mobile?.floor_slider) ? cfg.mobile.floor_slider : 'top');
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;
@@ -139,7 +141,7 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
   _floorNavHtml() {
-    const M = this._M, F = M.floors, B = M.bbox, h = this._m, cur = F[M.floor], mode = floorLabels(this._config);
+    const M = this._M, F = M.floors, B = M.bbox, h = this._m || ['top', 'bottom'].includes(floorSide(this._config)), cur = F[M.floor], mode = floorLabels(this._config);
     const vb = `${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}`;
     // drawn when its size is known (_drawMinis): rooms with the plan's gaps and rounded corners, lamps with its glow
     const mini = (f) => `<svg class="fmini" data-f="${f.i}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>`;
