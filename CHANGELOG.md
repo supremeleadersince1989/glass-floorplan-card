@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.22.0
+
+Nothing to change in your configuration – but a narrow card on a laptop or tablet now keeps the laptop layout. Add `layout: mobile` to a card that should keep the phone layout there.
+
+**Changed**
+- **The phone layout on phones, by the screen**: the card picks the phone layout when the device's screen is less than 600 px on its short side – every phone, upright or turned – and the laptop layout on tablets and computers, however wide the card is. It used to go by the card's width (below 700 px), so a narrow column in a sections view or a tablet in portrait got the phone layout. `layout: mobile` or `layout: desktop` (editor: *Settings → Layout*) still decides instead
+
+**Fixed**
+- **The laptop layout in a narrow card**: the plan, the floor slider and the tiles beside the plan get smaller so all of them fit side by side in a narrow column – nothing sticks out of the card
+
 ## 0.21.0
 
 Nothing to change in your configuration. `floor_slider: auto` from 0.19.0 keeps working as `left`.

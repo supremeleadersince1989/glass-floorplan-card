@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.21.0';
+const VERSION = '0.22.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -109,6 +109,14 @@ function fitText(els, min = 0.8) {
     el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * Math.max(min, w / need) * 0.99).toFixed(2)}px`;
   }
 }
+
+/* a phone: a screen less than 600 px (CSS pixels) on its short side – phones are about 320–440, tablets 600 and more.
+ * Turning the phone does not change it */
+const PHONE_SCREEN = 600;
+const isPhoneScreen = () => {
+  const s = window.screen, w = s?.width || 0, h = s?.height || 0;
+  return w > 0 && h > 0 && Math.min(w, h) < PHONE_SCREEN;
+};
 
 /* ================================================================== Texts (English, German) + number / time formats from hass.locale */
 let LANG = 'en';
@@ -2348,11 +2356,13 @@ class GlassFloorplanCard extends HTMLElement {
     const H = this.offsetHeight;
     return H >= 80 ? H : 0;
   }
-  _wantMobile(W) {
+  /* the phone layout on a phone: the device's screen (not the card's width) is less than 600 px on its short side – a narrow
+   * column on a laptop or tablet keeps the laptop layout. `layout: mobile | desktop` decides instead */
+  _wantMobile() {
     const l = this._config.layout;
     if (l === 'mobile') return true;
     if (l === 'desktop') return false;
-    return W > 0 && W < 700;
+    return isPhoneScreen();
   }
 
   /* ---------------------------------------------------------------- Build */
@@ -2597,7 +2607,8 @@ class GlassFloorplanCard extends HTMLElement {
     // a gap to the card's rounded corners: nothing of the plan reaches into the curve
     const cp = this._cornerPad();
     const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
-    const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
+    // (a narrow card – a column on a laptop: the side column gives up its minimum width)
+    const sideW = side ? clamp(Math.round(W * 0.2), Math.min(220, Math.round(W * 0.28)), 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let avail = 0, padY;
     // a box from the dashboard (rows in a sections view, `height`): exactly its height, whatever it is
     const screen = !!box || ((this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview()));
@@ -2611,13 +2622,14 @@ class GlassFloorplanCard extends HTMLElement {
     // left / right a column, top / bottom a row
     const nav = this._navEl, fs = nav ? floorSide(this._config) : 'left', fRow = fs === 'top' || fs === 'bottom';
     const ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, availH = (avail || window.innerHeight * 0.8) - 2 * (padY || 16);
-    const NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(W, availH);
+    const NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(Math.round(W * 0.2), availH);
     // the room it takes beside the plan (nw) or above / below it (nh)
     const nw = nav && !fRow ? NV.w + ngap : 0, nh = nav && fRow ? NV.h + ngap : 0;
     let pu = (W - 2 * padX - sideW - sgap - nw) / S.w;
     if (screen) pu = Math.min(pu, (avail - 2 * padY - nh) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
-    let u = clamp(pu * D, box ? 0.05 : 0.25, 4);
+    // (a narrow card – a column on a laptop – may draw it smaller than a quarter, so everything still fits side by side)
+    let u = clamp(pu * D, box || W < 900 ? 0.05 : 0.25, 4);
     pu = u / D;
     if (!screen) padY = Math.max(cp, clamp(Math.round(14 * u), 8, 22));
     let sw = S.w * pu, sh = S.h * pu;
@@ -2636,18 +2648,23 @@ class GlassFloorplanCard extends HTMLElement {
     if (side) {
       const g = 13 * u, h = (B[3] - B[1]) * pu - g;
       // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height – less the
-      // floor slider's row above or below the plan)
-      const lo = padY + (fs === 'top' ? nh : 0), hi = H - padY - (fs === 'bottom' ? nh : 0);
-      const sh2 = box ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
-      const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), lo, hi - sh2) : sy + (B[1] - S.y) * pu + g / 2;
+      // floor slider's row above or below the plan: the column stays on the plan's side of it, also in a free-size card)
+      const lo = fs === 'top' ? Math.max(padY, sy - ngap / 2) : padY, hi = fs === 'bottom' ? Math.min(H - padY, sy + sh + ngap / 2) : H - padY;
+      const fit = box || fRow, sh2 = fit ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
+      const top = fit ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), lo, hi - sh2) : sy + (B[1] - S.y) * pu + g / 2;
       Object.assign(side.style, { left: `${sx + sw + sgap + (fs === 'right' ? nw : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       // (a column lower than its Home card – a low box: drawn smaller, so the card stays inside the column)
-      side.style.setProperty('--su', `${clamp(Math.min(sideW / 400, box ? sh2 / 220 : Infinity), 0.56, 1.7).toFixed(4)}px`);
+      side.style.setProperty('--su', `${clamp(Math.min(sideW / 400, fit ? sh2 / 220 : Infinity), 0.4, 1.7).toFixed(4)}px`);
     }
     // a column in the card's middle height, a row in the middle of the plan's width (inside the card)
     if (nav && fRow) {
-      const t = fs === 'top' ? sy - ngap - NV.h : sy + sh + ngap;
-      Object.assign(nav.style, { left: `${Math.round(clamp(sx + (sw - NV.w) / 2, padX, W - padX - NV.w))}px`, top: `${Math.round(t)}px` });
+      // a row wider than the card (a very narrow one) is drawn smaller; the tiles beside the plan keep out of its band
+      const end = W - padX, room = end - padX, k = Math.min(1, room / Math.max(1, NV.w)), rw = NV.w * k;
+      const t = fs === 'top' ? sy - ngap - NV.h * k : sy + sh + ngap;
+      Object.assign(nav.style, {
+        left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, end - rw))}px`, top: `${Math.round(t)}px`,
+        transform: k < 1 ? `scale(${k.toFixed(4)})` : '', transformOrigin: k < 1 ? '0 0' : '',
+      });
     } else if (nav) Object.assign(nav.style, { left: `${fs === 'right' ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
@@ -7968,16 +7985,17 @@ Object.assign(GlassFloorplanCard.prototype, {
         return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${fig}${mode === 'name' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
       }).join('')}</div>`;
   },
-  /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
+  /* its size for the room it has (maxW across and maxH high): the miniatures as large as fit – a column no wider than maxW
+   * either (a narrow card on a laptop) */
   _sizeNav(maxW, maxH) {
     const el = this._navEl, B = this._M.bbox, n = this._M.floors.length, h = el.classList.contains('h');
     const a = clamp((B[3] - B[1]) / Math.max(1, B[2] - B[0]), 0.4, 1.5);
-    let mw = h ? clamp(Math.round(maxW / n - 62), 40, 120) : clamp(Math.round(maxW * 0.08), 72, 180);
+    let mw = h ? clamp(Math.round(maxW / n - 62), 40, 120) : clamp(Math.round(maxW * 0.4), 28, 180);
     for (let k = 0; k < 10; k++) {
       el.style.setProperty('--mw', `${mw}px`);
       el.style.setProperty('--mh', `${Math.round(mw * a)}px`);
       el.style.setProperty('--fs', `${clamp(Math.round(mw * (h ? 0.26 : 0.19)), 14, 28)}px`);
-      if (h ? el.offsetWidth <= maxW && el.offsetHeight <= maxH : el.offsetHeight <= maxH) break;
+      if (el.offsetWidth <= maxW && el.offsetHeight <= maxH) break;
       mw = Math.round(mw * 0.86);
       if (mw < 28) break;
     }
@@ -12235,7 +12253,7 @@ Object.assign(STR.en, {
   ed_layerDevices: (n) => `More devices (${n})`, ed_addDevices: 'Add devices', ed_kind_media: 'Media',
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
-  ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: phone layout below 700 px card width.', ed_rotate_phone: 'Turn the plan on phones',
+  ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: the phone layout on a phone (a screen less than 600 px on its short side), the laptop layout on a tablet or computer – however wide the card is.', ed_rotate_phone: 'Turn the plan on phones',
   ed_background: 'Background', ed_bg_card: 'Like your cards', ed_bg_dark: 'Dark', ed_bg_on: 'Shown', ed_bg_glass: 'Glass', ed_bg_off: 'None', ed_background_help: 'Like your cards: the background, corners and rim of your theme’s cards. Dark: the card’s own dark background. Glass: a semi-transparent, blurred pane that suits glass themes like Liquid Glass. None: no background of its own. Either way the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_fit_box: 'Fixed size', ed_boxHeight: 'Card height', ed_boxHeight_ph: 'e.g. 600 or 70vh – empty: the dashboard\'s rows', ed_boxWidth: 'Card width', ed_boxWidth_ph: 'Full width – e.g. 900 or 80%', ed_box_help: 'Fixed size: the card is exactly this high (in a sections view also the rows you give it in the dashboard editor, tab Layout) and the plan, floor slider and tiles scale to fit. Numbers are pixels.', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
@@ -12318,7 +12336,7 @@ Object.assign(STR.de, {
   ed_layerDevices: (n) => `Weitere Geräte (${n})`, ed_addDevices: 'Geräte hinzufügen', ed_kind_media: 'Medien',
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
-  ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: Handy-Ansicht unter 700 px Kartenbreite.', ed_rotate_phone: 'Plan am Handy drehen',
+  ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: die Handy-Ansicht auf einem Handy (Bildschirm unter 600 px an der kurzen Seite), die Laptop-Ansicht auf Tablet und Computer – egal wie breit die Karte ist.', ed_rotate_phone: 'Plan am Handy drehen',
   ed_background: 'Hintergrund', ed_bg_card: 'Wie deine Karten', ed_bg_dark: 'Dunkel', ed_bg_on: 'Anzeigen', ed_bg_glass: 'Glas', ed_bg_off: 'Keiner', ed_background_help: 'Wie deine Karten: Hintergrund, Ecken und Rand der Karten deines Themes. Dunkel: der eigene dunkle Hintergrund der Karte. Glas: eine halbdurchsichtige, weichgezeichnete Fläche, passend zu Glas-Themes wie Liquid Glass. Keiner: gar kein eigener Hintergrund. In beiden Fällen scheint das Dashboard durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_fit_box: 'Feste Größe', ed_boxHeight: 'Kartenhöhe', ed_boxHeight_ph: 'z. B. 600 oder 70vh – leer: Zeilen im Dashboard', ed_boxWidth: 'Kartenbreite', ed_boxWidth_ph: 'Volle Breite – z. B. 900 oder 80%', ed_box_help: 'Feste Größe: Die Karte ist genau so hoch (in einer Abschnitte-Ansicht auch die Zeilen, die du ihr im Dashboard-Editor gibst, Reiter Layout) und Plan, Etagen-Leiste und Kacheln passen sich an. Zahlen sind Pixel.', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',

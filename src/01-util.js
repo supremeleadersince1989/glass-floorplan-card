@@ -108,3 +108,11 @@ function fitText(els, min = 0.8) {
     el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * Math.max(min, w / need) * 0.99).toFixed(2)}px`;
   }
 }
+
+/* a phone: a screen less than 600 px (CSS pixels) on its short side – phones are about 320–440, tablets 600 and more.
+ * Turning the phone does not change it */
+const PHONE_SCREEN = 600;
+const isPhoneScreen = () => {
+  const s = window.screen, w = s?.width || 0, h = s?.height || 0;
+  return w > 0 && h > 0 && Math.min(w, h) < PHONE_SCREEN;
+};

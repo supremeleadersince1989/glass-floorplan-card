@@ -114,7 +114,7 @@ floors:                    # from the bottom up
 - The floor plan editor draws every floor (see [step 8](#the-editor-step-by-step)). What a floor shares with the card's own plan, like the front door, it keeps sharing; a floor added in the editor starts with nothing of its own.
 - All floors share one frame – the box around the rooms of every floor, drawn on top of each other – so the card keeps its size and the plan its scale when you switch floors. When the Home card has no room in the plan on one floor, it sits beside the plan on every floor.
 - `floor_labels` (a card key): what the miniatures show – `short` (default: the short label beside the miniature), `name` (only the floor's name under it) or `both`. In the editor: *Settings → Floors → Labels on the floor slider*.
-- `floor_slider` (a card key): the side of the plan the floor slider with the miniatures sits on, always in the middle of that side – `left` (default), `right`, `top` or `bottom` (laptop and tablet). A phone has its own: `mobile: { floor_slider: bottom }` – `top` (default) or `bottom`; a card narrow enough for the phone layout uses that one. With the slider above or below the plan, the plan and the tiles beside it share the rest of the card's height. In the editor: *Settings → Floors → Floor slider – laptop, tablet* and *Floor slider – phone*.
+- `floor_slider` (a card key): the side of the plan the floor slider with the miniatures sits on, always in the middle of that side – `left` (default), `right`, `top` or `bottom` (laptop and tablet). A phone has its own: `mobile: { floor_slider: bottom }` – `top` (default) or `bottom`; it applies wherever the phone layout is used (on a phone, or `layout: mobile`). With the slider above or below the plan, the plan and the tiles beside it share the rest of the card's height. In the editor: *Settings → Floors → Floor slider – laptop, tablet* and *Floor slider – phone*.
 - `floor_align` (a card key, not a floor key): where a smaller floor sits in that frame – `top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`. Not set: `center`; `none` keeps each floor where it is drawn. The corner is the plan's own (as drawn on a laptop): on a phone that turns the plan, it turns with it. In the editor: *Settings → Floors → Line up the floors* (the editor keeps drawing each floor where it is).
 - The slider stays in the same place on every floor, beside the plan (it takes no room in it). Placed yourself, it is the small slider without miniatures, inside the plan: place it with `widgets: { floors: [x1, y1, x2, y2] }`, lay it down with `{ direction: horizontal }` or hide it with `false` (also under `mobile.widgets`).
 
@@ -198,7 +198,7 @@ tiles:                     # own tiles
       - { name: Energy, icon: bolt, tap_action: { action: navigate, navigation_path: /energy } }
     size: [1, 1]
 modes_label: Dashboard mode
-layout: auto               # auto | desktop | mobile
+layout: auto               # auto: the phone layout on a phone (screen under 600 px on its short side), else the laptop layout | desktop | mobile
 auto_reload: true          # after an update of the card, open dashboards reload themselves when idle; false on any card switches it off
 fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given | container (the box the dashboard gives it)
 height: 600                # a fixed height (px or any CSS length, e.g. 70vh) – the content scales to fit; see Size
