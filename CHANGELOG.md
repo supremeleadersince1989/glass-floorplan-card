@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0
+
+Nothing to change in your configuration.
+
+**Changed**
+- **Walls stop the light**: the soft light around a lamp that is on no longer shines through walls into the rooms next to it or out of the house. It fills the lamp's own room and falls only through the room's doors into the room behind them and through its windows and the front door to the outside, as wide as the opening lets it through, seen from the lamp. A room without doors keeps its light to itself. The same goes for the blue light of a playing TV
+
 ## 0.26.0
 
 Nothing to change in your configuration.
