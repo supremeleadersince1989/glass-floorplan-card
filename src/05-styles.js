@@ -57,6 +57,13 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: var(--ha-card-box-shadow, none);
   -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none); }
 .root.cardbg .bg { opacity: .4; }
+/* the theme's edge – its rim, the light on its corners (an inset shadow, a border, what card-mod draws) – on top of the colour
+ * wash, as on the theme's other cards: a second ha-card over the wash with nothing but its edge (the card below keeps the
+ * surface, the blur and the shadow, and gives up its border so it is not drawn twice) */
+.root.cardbg > .hcrim { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: block; margin: 0;
+  background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.root.cardbg > .hcrim:not(:defined) { display: none; }
+.root.cardbg > .hcbg:defined { border-color: transparent !important; }
 
 /* ---------------------------------------------------------------- Layout */
 .lay { position: absolute; inset: 0; z-index: 1; }
