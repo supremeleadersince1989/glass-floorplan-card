@@ -38,6 +38,25 @@ A window or door contact shows **on its window**, not as a button: when the wind
 - A contact in a room without a drawn window stays a button. Draw the window under **Windows & doors** and it moves there.
 - **Devices that open something** can show there too (*On*): a door opener (button) swings the door open in green for a minute after it was pressed, a lock while it reports *open*, a switch (e.g. a window drive) while it is on. Like contacts they show only there, without a round button.
 
+## Size
+
+By default the card fills the visible height of the screen below the header and draws the plan as large as fits (`fit: screen`); `fit: width` makes it only as high as the plan needs at the card's width.
+
+You can also give the card a **fixed size**, and everything in it – plan, floor slider, tiles, Home card – scales to fit:
+
+- **Sections view**: set the card's rows (and columns) in the dashboard editor, tab *Layout*. The card fills exactly that box.
+- **Any view**: `height:` (e.g. `600`, `70vh`) and `width:` (e.g. `900`, `80%`, centred). Numbers are pixels. In the floor plan editor: *Settings → Height → Fixed size*.
+
+On a phone, a box too low for the plan, the tiles and the Home card scrolls inside the card.
+
+```yaml
+height: 600                # the card's height – the content scales to fit (also: fit: container with the rows of a sections view)
+width: 80%                 # the card's width, centred
+grid_options:              # set by the dashboard editor in a sections view
+  rows: 10
+  columns: 12
+```
+
 ## Floors
 
 A house with several storeys gets one card with a **floor slider** (set up in the floor plan editor, or in YAML): a large glass column on the left of the card, in the middle of its height, with one stop per floor – the top floor on top, each a miniature of that floor's plan whose rooms light up with their lamps, next to its label. On a phone it is a row above the plan. Tap a floor, drag the knob up or down, or use the arrow keys. Each viewer's choice is remembered in their browser. One floor is shown at a time.
@@ -158,7 +177,9 @@ tiles:                     # own tiles
 modes_label: Dashboard mode
 layout: auto               # auto | desktop | mobile
 auto_reload: true          # after an update of the card, open dashboards reload themselves when idle; false on any card switches it off
-fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given
+fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given | container (the box the dashboard gives it)
+height: 600                # a fixed height (px or any CSS length, e.g. 70vh) – the content scales to fit; see Size
+width: 80%                 # a fixed width (px or any CSS length), centred
 home_card: true            # false hides the Home card on laptop and phone; widgets: { card: false } hides it in one view
 background: card           # card (default): like your theme's other cards – background, rounded corners, rim, blur | dark: the card's own dark background | glass: semi-transparent, blurred | false: none – the dashboard shows through
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)

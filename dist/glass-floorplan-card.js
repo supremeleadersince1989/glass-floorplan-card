@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -2169,7 +2169,9 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._built) this._rebuild();
   }
   getCardSize() { return 12; }
-  getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 6 }; }
+  /* sections view: full width and its own height by default; a number of rows (and columns) set in the dashboard
+   * editor is a fixed box that the card fills – everything in it scales to fit (see _boxHeight) */
+  getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 3, min_rows: 2 }; }
   set preview(v) { this._previewFlag = !!v; }
 
   /* The floor plan editor shows the card live on a virtual screen: { w, h } size of that screen, the layer `tab`,
@@ -2274,6 +2276,25 @@ class GlassFloorplanCard extends HTMLElement {
   _cornerPad() {
     const r = this._root && !this._ev ? parseFloat(getComputedStyle(this._root).borderTopLeftRadius) || 0 : 0;
     return r > 0 ? Math.round(0.3 * r + 10) : 0;
+  }
+  /* The size the dashboard (or the configuration) gives the card. `width` (px, %, any CSS length) narrows the card and
+   * centres it. A fixed box – `height`, `fit: container` or a number of rows in a sections view (grid_options.rows,
+   * older dashboards: layout_options.grid_rows) – makes the card exactly that high and returns its height in px: the
+   * plan, the floor slider and the tiles then scale to fit inside. 0 = no box (the card sizes itself). */
+  _boxHeight() {
+    const c = this._config, st = this.style;
+    const len = (v) => (v == null || v === '' ? '' : /^\d+(\.\d+)?$/.test(String(v).trim()) ? `${String(v).trim()}px` : String(v).trim());
+    const w = this._ev ? '' : len(c.width);
+    if (st.width !== w) { st.width = w; st.maxWidth = w ? '100%' : ''; st.marginLeft = st.marginRight = w ? 'auto' : ''; }
+    const rows = c.grid_options?.rows ?? c.layout_options?.grid_rows;
+    const box = !this._ev && (len(c.height) !== '' || c.fit === 'container' || (rows != null && rows !== '' && Number.isFinite(+rows)));
+    if (!box) return 0;
+    const h = len(c.height) || '100%';
+    if (st.height !== h) st.height = h;
+    this._h = null;
+    // a box whose height is not known yet (e.g. 100 % of a parent that sizes itself): the card sizes itself instead
+    const H = this.offsetHeight;
+    return H >= 80 ? H : 0;
   }
   _wantMobile(W) {
     const l = this._config.layout;
@@ -2512,21 +2533,26 @@ class GlassFloorplanCard extends HTMLElement {
   /* Everything at a glance: the plan gets as large as width AND visible window height allow; the card fills
    * exactly the space below the header – the page does not scroll. "fit: width" scales by width only. */
   _layout() {
-    const ev = this._ev, W = ev ? ev.w : this._root?.clientWidth;
+    if (!this._root) return;
+    const box = this._boxHeight();
+    this._root.classList.toggle('box', !!box);
+    const ev = this._ev, W = ev ? ev.w : this._root.clientWidth;
     if (!W) return;
     if (this._wantMobile(W) !== this._m && this._hass) { clearTimeout(this._rbT); this._rbT = setTimeout(() => this._rebuild(), 30); return; }
-    if (this._m) { this._layoutMobile(W); return; }
+    if (this._m) { this._layoutMobile(W, box); return; }
+    this._boxScroll(0);
     const S = this._M.stage, D = this._M.D, B = this._M.bbox, side = this._sideEl;
     // a gap to the card's rounded corners: nothing of the plan reaches into the curve
     const cp = this._cornerPad();
     const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let avail = 0, padY;
-    const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
+    // a box from the dashboard (rows in a sections view, `height`): exactly its height, whatever it is
+    const screen = !!box || ((this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview()));
     if (screen) {
-      const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
+      const top = ev || box ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
       // a card with rounded corners ends a little above the screen's edge, so its bottom corners show like the other cards'
-      avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
+      avail = ev ? ev.h : box || Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
     }
     // the floor navigator: a column on the left of the plan, as large as the card allows (16-floors)
@@ -2535,7 +2561,7 @@ class GlassFloorplanCard extends HTMLElement {
     let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
     if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
-    let u = clamp(pu * D, 0.25, 4);
+    let u = clamp(pu * D, box ? 0.05 : 0.25, 4);
     pu = u / D;
     if (!screen) padY = Math.max(cp, clamp(Math.round(14 * u), 8, 22));
     let sw = S.w * pu, sh = S.h * pu;
@@ -2551,10 +2577,13 @@ class GlassFloorplanCard extends HTMLElement {
       sw = S.w * pu; sh = S.h * pu;
       sx = ev.fix.ox + S.x * pu; sy = ev.fix.oy + S.y * pu;
     }
-    if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
+    if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     if (side) {
-      const g = 13 * u, top = sy + (B[1] - S.y) * pu + g / 2, h = (B[3] - B[1]) * pu - g;
-      Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
+      const g = 13 * u, h = (B[3] - B[1]) * pu - g;
+      // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height)
+      const sh2 = box ? Math.min(Math.max(h, 200), H - 2 * padY) : Math.max(h, 200);
+      const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), padY, H - padY - sh2) : sy + (B[1] - S.y) * pu + g / 2;
+      Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 1.7).toFixed(4)}px`);
     }
     const s = this._root.style;
@@ -5363,7 +5392,9 @@ const STYLES_M = `
 .m .tabs.dock .knob { top: 5px; bottom: 5px; left: 0; right: auto; height: auto; width: 0; transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
 
 /* in Home Assistant's card preview the bar stays inside the card */
-.m.pv .tabs.dock { position: absolute; bottom: 12px; }
+.m.pv .tabs.dock, .m.box .tabs.dock { position: absolute; bottom: 12px; }
+.root.bscroll { overflow-y: auto; overscroll-behavior: contain; }
+.bfill { position: absolute; left: 0; top: 0; width: 1px; pointer-events: none; visibility: hidden; }
 /* pop-ups as a floating glass sheet from below (slightly smaller blur radii: just as soft on a phone screen, but cheaper) */
 .sheet .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
 .sheet .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
@@ -5429,41 +5460,47 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* width sets the scale (the plan may shrink a little so card + bar still fit on screen);
    * the layer card goes below the plan, room for the layer bar at the bottom */
-  _layoutMobile(W) {
+  _layoutMobile(W, box = 0) {
     const cs = this._safe ? getComputedStyle(this._safe) : null;
     this._safeB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
     const M = this._M, S = M.stage, D = M.D, B = M.bbox;
     const cp = this._cornerPad(), pad = Math.max(cp, clamp(Math.round(W * 0.022), 6, 18));
     const top = this.getBoundingClientRect().top + (window.scrollY || 0);
     const preview = this._inPreview();
-    const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
+    // a box from the dashboard (rows in a sections view, `height`): exactly its height – the plan shrinks as far as needed
+    const avail = this._ev ? this._ev.h : box || preview ? box : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
     // the floor navigator: a row above the plan, in the middle (16-floors)
     if (this._navEl) {
-      const NV = this._sizeNav(W - 2 * pad, Infinity);
+      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity);
       Object.assign(this._navEl.style, { left: `${Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
       sy += NV.h + 10;
     }
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * (box ? 0.55 : 0.74), (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.9);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
-    const H = Math.max(avail, gTop + gH + tabsH);
-    if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
+    const need = gTop + gH + tabsH, H = box || Math.max(avail, need);
+    if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
+    this._boxScroll(box && need > box ? need : 0);
+    // in a box the tab bar sits at the bottom of the card (or of what scrolls in it), not at the screen's edge
+    const tabs = dock && this.$('.tabs.dock');
+    if (tabs) Object.assign(tabs.style, box ? { top: `${Math.max(need, box) - 66 - Math.max(12, this._safeB)}px`, bottom: 'auto' } : { top: '', bottom: '' });
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
     s.setProperty('--sh', `${sh.toFixed(1)}px`);
     s.setProperty('--sx', `${sx}px`);
     s.setProperty('--sy', `${sy}px`);
-    const g = 13 * u, l = sx + (B[0] - S.x) * pu + g / 2, w = (B[2] - B[0]) * pu - g;
+    // (a plan that shrank to fit a box: the Home card and the tiles below it keep the card's width)
+    const g = 13 * u, l = box ? pad : sx + (B[0] - S.x) * pu + g / 2, w = box ? W - 2 * pad : (B[2] - B[0]) * pu - g;
     if (below) Object.assign(this._gcard.style, { left: `${l.toFixed(1)}px`, top: `${gTop}px`, width: `${w.toFixed(1)}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });
     this._u = u;
@@ -5479,6 +5516,15 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._depLayout();
     this._tmLayout();
     this._declutter();
+  },
+
+  /* a box too low for the phone layout (the plan may only shrink so far): the card scrolls inside it */
+  _boxScroll(need) {
+    this._root.classList.toggle('bscroll', !!need);
+    let f = this._root.querySelector(':scope > .bfill');
+    if (!need) { f?.remove(); return; }
+    if (!f) { f = mk('i', 'bfill'); this._root.append(f); }
+    f.style.height = `${need}px`;
   },
 
   /* drag the sheet down by its header to close it (like on the iPhone) */
@@ -7788,7 +7834,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       el.style.setProperty('--mw', `${mw}px`);
       el.style.setProperty('--mh', `${Math.round(mw * a)}px`);
       el.style.setProperty('--fs', `${clamp(Math.round(mw * (h ? 0.26 : 0.19)), 14, 28)}px`);
-      if (h ? el.offsetWidth <= maxW : el.offsetHeight <= maxH) break;
+      if (h ? el.offsetWidth <= maxW && el.offsetHeight <= maxH : el.offsetHeight <= maxH) break;
       mw = Math.round(mw * 0.86);
       if (mw < 28) break;
     }
@@ -11669,7 +11715,15 @@ Object.assign(GfcEditor.prototype, {
       for (const [k, w] of Object.entries(m.widgets || {})) { if (Array.isArray(w)) delete m.widgets[k]; else if (w && typeof w === 'object') delete w.rect; }
       c.mobile = m;
     }))));
-    I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
+    // the card's size: the visible screen, its own height by width, or a fixed box (own height, or the rows of a sections view)
+    const fixed = c.fit === 'container' || (c.height != null && c.height !== '');
+    I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')], ['container', t('ed_fit_box')]], fixed ? 'container' : c.fit || 'screen', (v) => this._change(() => {
+      set('fit', v, 'screen');
+      if (v !== 'container') delete c.height;
+    }))));
+    if (fixed) I.append(this._fieldEl(t('ed_boxHeight'), this._inp(c.height ?? '', (v) => set('height', /^\s*\d+(\.\d+)?\s*$/.test(v) ? +v : v.trim(), ''), { placeholder: t('ed_boxHeight_ph') })));
+    I.append(this._fieldEl(t('ed_boxWidth'), this._inp(c.width ?? '', (v) => set('width', /^\s*\d+(\.\d+)?\s*$/.test(v) ? +v : v.trim(), ''), { placeholder: t('ed_boxWidth_ph') })));
+    I.append(this._el(`<p class="small">${esc(t('ed_box_help'))}</p>`));
     I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['dark', t('ed_bg_dark')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', { off: false, glass: 'glass', dark: 'dark' }[v] ?? 'card', 'card')))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
@@ -11987,7 +12041,7 @@ Object.assign(STR.en, {
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: phone layout below 700 px card width.', ed_rotate_phone: 'Turn the plan on phones',
   ed_background: 'Background', ed_bg_card: 'Like your cards', ed_bg_dark: 'Dark', ed_bg_on: 'Shown', ed_bg_glass: 'Glass', ed_bg_off: 'None', ed_background_help: 'Like your cards: the background, corners and rim of your theme’s cards. Dark: the card’s own dark background. Glass: a semi-transparent, blurred pane that suits glass themes like Liquid Glass. None: no background of its own. Either way the dashboard shows through.',
-  ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
+  ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_fit_box: 'Fixed size', ed_boxHeight: 'Card height', ed_boxHeight_ph: 'e.g. 600 or 70vh – empty: the dashboard\'s rows', ed_boxWidth: 'Card width', ed_boxWidth_ph: 'Full width – e.g. 900 or 80%', ed_box_help: 'Fixed size: the card is exactly this high (in a sections view also the rows you give it in the dashboard editor, tab Layout) and the plan, floor slider and tiles scale to fit. Numbers are pixels.', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
   ed_ha_empty: 'No floor plan yet. Open the editor and draw your home – a photo of your floor plan helps.',
   furn_sofa: 'Sofa', furn_armchair: 'Armchair', furn_bed: 'Bed', furn_bed_single: 'Single bed', furn_table: 'Table', furn_round_table: 'Round table', furn_chair: 'Chair', furn_desk: 'Desk',
@@ -12070,7 +12124,7 @@ Object.assign(STR.de, {
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: Handy-Ansicht unter 700 px Kartenbreite.', ed_rotate_phone: 'Plan am Handy drehen',
   ed_background: 'Hintergrund', ed_bg_card: 'Wie deine Karten', ed_bg_dark: 'Dunkel', ed_bg_on: 'Anzeigen', ed_bg_glass: 'Glas', ed_bg_off: 'Keiner', ed_background_help: 'Wie deine Karten: Hintergrund, Ecken und Rand der Karten deines Themes. Dunkel: der eigene dunkle Hintergrund der Karte. Glas: eine halbdurchsichtige, weichgezeichnete Fläche, passend zu Glas-Themes wie Liquid Glass. Keiner: gar kein eigener Hintergrund. In beiden Fällen scheint das Dashboard durch.',
-  ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
+  ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_fit_box: 'Feste Größe', ed_boxHeight: 'Kartenhöhe', ed_boxHeight_ph: 'z. B. 600 oder 70vh – leer: Zeilen im Dashboard', ed_boxWidth: 'Kartenbreite', ed_boxWidth_ph: 'Volle Breite – z. B. 900 oder 80%', ed_box_help: 'Feste Größe: Die Karte ist genau so hoch (in einer Abschnitte-Ansicht auch die Zeilen, die du ihr im Dashboard-Editor gibst, Reiter Layout) und Plan, Etagen-Leiste und Kacheln passen sich an. Zahlen sind Pixel.', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',
   ed_ha_empty: 'Noch kein Grundriss. Öffne den Editor und zeichne deine Wohnung – ein Foto deines Grundrisses hilft.',
   furn_sofa: 'Sofa', furn_armchair: 'Sessel', furn_bed: 'Bett', furn_bed_single: 'Einzelbett', furn_table: 'Tisch', furn_round_table: 'Runder Tisch', furn_chair: 'Stuhl', furn_desk: 'Schreibtisch',

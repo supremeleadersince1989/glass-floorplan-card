@@ -157,7 +157,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       el.style.setProperty('--mw', `${mw}px`);
       el.style.setProperty('--mh', `${Math.round(mw * a)}px`);
       el.style.setProperty('--fs', `${clamp(Math.round(mw * (h ? 0.26 : 0.19)), 14, 28)}px`);
-      if (h ? el.offsetWidth <= maxW : el.offsetHeight <= maxH) break;
+      if (h ? el.offsetWidth <= maxW && el.offsetHeight <= maxH : el.offsetHeight <= maxH) break;
       mw = Math.round(mw * 0.86);
       if (mw < 28) break;
     }

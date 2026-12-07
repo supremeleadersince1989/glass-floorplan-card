@@ -8,7 +8,7 @@ The `demo/` folder contains a made-up flat with simulated devices, and nothing i
 
 ```bash
 python3 -m http.server 8765 --bind 127.0.0.1
-# open http://127.0.0.1:8765/demo/        (?floors=1, ?lang=de, ?scene=day|off|playing|cold, ?open=kitchen, ?labels=name|both, ?edit=1, ?blank=1, ?reset=1)
+# open http://127.0.0.1:8765/demo/        (?floors=1, ?lang=de, ?scene=day|off|playing|cold, ?open=kitchen, ?labels=name|both, ?height=600|70vh, ?width=80%, ?rows=8, ?edit=1, ?blank=1, ?reset=1)
 #      http://127.0.0.1:8765/demo/phone.html
 ```
 
