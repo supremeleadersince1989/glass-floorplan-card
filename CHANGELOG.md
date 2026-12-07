@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.0
+
+Nothing to change in your configuration.
+
+**New**
+- **The card fits the size you give it**: in a sections view, set the card's rows and columns in the dashboard editor (tab *Layout*) – the card fills exactly that box and the plan, the floor slider, the tiles and the Home card scale to fit. A free size by default (`rows: auto`), as before; the card now goes down to 3 columns and 2 rows
+- **Height and width in the configuration**: `height:` (e.g. `600` or `70vh`) and `width:` (e.g. `900` or `80%`, centred) set the card's size in any view, numbers are pixels. In the floor plan editor: *Settings → Height → Fixed size*, with fields for both
+- **Phone layout in a low box**: the plan shrinks to fit; if the tiles and the Home card still do not fit below it, they scroll inside the card, and the layer bar sits at the card's bottom instead of the screen's
+
 ## 0.17.0
 
 Nothing to change in your configuration.

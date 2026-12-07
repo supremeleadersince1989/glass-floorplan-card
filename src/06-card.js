@@ -111,7 +111,9 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._built) this._rebuild();
   }
   getCardSize() { return 12; }
-  getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 6 }; }
+  /* sections view: full width and its own height by default; a number of rows (and columns) set in the dashboard
+   * editor is a fixed box that the card fills – everything in it scales to fit (see _boxHeight) */
+  getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 3, min_rows: 2 }; }
   set preview(v) { this._previewFlag = !!v; }
 
   /* The floor plan editor shows the card live on a virtual screen: { w, h } size of that screen, the layer `tab`,
@@ -216,6 +218,25 @@ class GlassFloorplanCard extends HTMLElement {
   _cornerPad() {
     const r = this._root && !this._ev ? parseFloat(getComputedStyle(this._root).borderTopLeftRadius) || 0 : 0;
     return r > 0 ? Math.round(0.3 * r + 10) : 0;
+  }
+  /* The size the dashboard (or the configuration) gives the card. `width` (px, %, any CSS length) narrows the card and
+   * centres it. A fixed box – `height`, `fit: container` or a number of rows in a sections view (grid_options.rows,
+   * older dashboards: layout_options.grid_rows) – makes the card exactly that high and returns its height in px: the
+   * plan, the floor slider and the tiles then scale to fit inside. 0 = no box (the card sizes itself). */
+  _boxHeight() {
+    const c = this._config, st = this.style;
+    const len = (v) => (v == null || v === '' ? '' : /^\d+(\.\d+)?$/.test(String(v).trim()) ? `${String(v).trim()}px` : String(v).trim());
+    const w = this._ev ? '' : len(c.width);
+    if (st.width !== w) { st.width = w; st.maxWidth = w ? '100%' : ''; st.marginLeft = st.marginRight = w ? 'auto' : ''; }
+    const rows = c.grid_options?.rows ?? c.layout_options?.grid_rows;
+    const box = !this._ev && (len(c.height) !== '' || c.fit === 'container' || (rows != null && rows !== '' && Number.isFinite(+rows)));
+    if (!box) return 0;
+    const h = len(c.height) || '100%';
+    if (st.height !== h) st.height = h;
+    this._h = null;
+    // a box whose height is not known yet (e.g. 100 % of a parent that sizes itself): the card sizes itself instead
+    const H = this.offsetHeight;
+    return H >= 80 ? H : 0;
   }
   _wantMobile(W) {
     const l = this._config.layout;
@@ -454,21 +475,26 @@ class GlassFloorplanCard extends HTMLElement {
   /* Everything at a glance: the plan gets as large as width AND visible window height allow; the card fills
    * exactly the space below the header – the page does not scroll. "fit: width" scales by width only. */
   _layout() {
-    const ev = this._ev, W = ev ? ev.w : this._root?.clientWidth;
+    if (!this._root) return;
+    const box = this._boxHeight();
+    this._root.classList.toggle('box', !!box);
+    const ev = this._ev, W = ev ? ev.w : this._root.clientWidth;
     if (!W) return;
     if (this._wantMobile(W) !== this._m && this._hass) { clearTimeout(this._rbT); this._rbT = setTimeout(() => this._rebuild(), 30); return; }
-    if (this._m) { this._layoutMobile(W); return; }
+    if (this._m) { this._layoutMobile(W, box); return; }
+    this._boxScroll(0);
     const S = this._M.stage, D = this._M.D, B = this._M.bbox, side = this._sideEl;
     // a gap to the card's rounded corners: nothing of the plan reaches into the curve
     const cp = this._cornerPad();
     const padX = Math.max(cp, clamp(Math.round(W * 0.02), 12, 34));
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 640) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let avail = 0, padY;
-    const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
+    // a box from the dashboard (rows in a sections view, `height`): exactly its height, whatever it is
+    const screen = !!box || ((this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview()));
     if (screen) {
-      const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
+      const top = ev || box ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
       // a card with rounded corners ends a little above the screen's edge, so its bottom corners show like the other cards'
-      avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
+      avail = ev ? ev.h : box || Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
     }
     // the floor navigator: a column on the left of the plan, as large as the card allows (16-floors)
@@ -477,7 +503,7 @@ class GlassFloorplanCard extends HTMLElement {
     let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
     if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
-    let u = clamp(pu * D, 0.25, 4);
+    let u = clamp(pu * D, box ? 0.05 : 0.25, 4);
     pu = u / D;
     if (!screen) padY = Math.max(cp, clamp(Math.round(14 * u), 8, 22));
     let sw = S.w * pu, sh = S.h * pu;
@@ -493,10 +519,13 @@ class GlassFloorplanCard extends HTMLElement {
       sw = S.w * pu; sh = S.h * pu;
       sx = ev.fix.ox + S.x * pu; sy = ev.fix.oy + S.y * pu;
     }
-    if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
+    if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     if (side) {
-      const g = 13 * u, top = sy + (B[1] - S.y) * pu + g / 2, h = (B[3] - B[1]) * pu - g;
-      Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
+      const g = 13 * u, h = (B[3] - B[1]) * pu - g;
+      // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height)
+      const sh2 = box ? Math.min(Math.max(h, 200), H - 2 * padY) : Math.max(h, 200);
+      const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), padY, H - padY - sh2) : sy + (B[1] - S.y) * pu + g / 2;
+      Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 1.7).toFixed(4)}px`);
     }
     const s = this._root.style;

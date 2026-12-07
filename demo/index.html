@@ -117,7 +117,14 @@ function mount() {
   if (P.get('tab')) try { localStorage.setItem('glass-floorplan-card:default', JSON.stringify({ tab: P.get('tab') })); } catch (e) { /* ignore */ }
   card = document.createElement('glass-floorplan-card');
   card.id = 'card';
-  document.getElementById('main').replaceChildren(card);
+  // ?rows=8: like a sections view with 8 rows set in the dashboard editor (56 px a row, 8 px gaps) – the card fills the box
+  const rows = +config.grid_options?.rows;
+  if (rows) {
+    const cell = document.createElement('div');
+    cell.style.cssText = `height:${rows * 56 + (rows - 1) * 8}px;margin:16px;outline:1px dashed #444`;
+    cell.append(card);
+    document.getElementById('main').replaceChildren(cell);
+  } else document.getElementById('main').replaceChildren(card);
   card.setConfig(config);
   card.hass = sim.hass();
   window.__card = card;
@@ -129,6 +136,9 @@ function start() {
   if (P.get('floors') === '1' && P.get('blank') !== '1') config.floors = demoFloors();
   // ?labels=name|both: what the floor miniatures show
   if (P.get('labels')) config.floor_labels = P.get('labels');
+  // ?height=600 / ?width=80% / ?rows=8: the card's size (a fixed height or a sections view's rows: everything scales to fit)
+  for (const k of ['height', 'width']) if (P.get(k)) config[k] = /^\d+$/.test(P.get(k)) ? +P.get(k) : P.get(k);
+  if (P.get('rows')) config.grid_options = { rows: +P.get('rows') };
   // a few rooms link to their own view: a tap on the room opens it in the card's pop-up (demo/cards.js draws its cards)
   for (const r of [...(config.rooms || []), ...(config.floors || []).flatMap((f) => f.rooms || [])]) if (DEMO_LINKS[r.id] && !('link' in r)) r.link = DEMO_LINKS[r.id];
   mount();

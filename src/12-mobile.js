@@ -78,7 +78,9 @@ const STYLES_M = `
 .m .tabs.dock .knob { top: 5px; bottom: 5px; left: 0; right: auto; height: auto; width: 0; transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
 
 /* in Home Assistant's card preview the bar stays inside the card */
-.m.pv .tabs.dock { position: absolute; bottom: 12px; }
+.m.pv .tabs.dock, .m.box .tabs.dock { position: absolute; bottom: 12px; }
+.root.bscroll { overflow-y: auto; overscroll-behavior: contain; }
+.bfill { position: absolute; left: 0; top: 0; width: 1px; pointer-events: none; visibility: hidden; }
 /* pop-ups as a floating glass sheet from below (slightly smaller blur radii: just as soft on a phone screen, but cheaper) */
 .sheet .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
 .sheet .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
@@ -144,41 +146,47 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* width sets the scale (the plan may shrink a little so card + bar still fit on screen);
    * the layer card goes below the plan, room for the layer bar at the bottom */
-  _layoutMobile(W) {
+  _layoutMobile(W, box = 0) {
     const cs = this._safe ? getComputedStyle(this._safe) : null;
     this._safeB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
     const M = this._M, S = M.stage, D = M.D, B = M.bbox;
     const cp = this._cornerPad(), pad = Math.max(cp, clamp(Math.round(W * 0.022), 6, 18));
     const top = this.getBoundingClientRect().top + (window.scrollY || 0);
     const preview = this._inPreview();
-    const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
+    // a box from the dashboard (rows in a sections view, `height`): exactly its height – the plan shrinks as far as needed
+    const avail = this._ev ? this._ev.h : box || preview ? box : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
     // the floor navigator: a row above the plan, in the middle (16-floors)
     if (this._navEl) {
-      const NV = this._sizeNav(W - 2 * pad, Infinity);
+      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity);
       Object.assign(this._navEl.style, { left: `${Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
       sy += NV.h + 10;
     }
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * (box ? 0.55 : 0.74), (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.9);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
-    const H = Math.max(avail, gTop + gH + tabsH);
-    if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
+    const need = gTop + gH + tabsH, H = box || Math.max(avail, need);
+    if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
+    this._boxScroll(box && need > box ? need : 0);
+    // in a box the tab bar sits at the bottom of the card (or of what scrolls in it), not at the screen's edge
+    const tabs = dock && this.$('.tabs.dock');
+    if (tabs) Object.assign(tabs.style, box ? { top: `${Math.max(need, box) - 66 - Math.max(12, this._safeB)}px`, bottom: 'auto' } : { top: '', bottom: '' });
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
     s.setProperty('--sh', `${sh.toFixed(1)}px`);
     s.setProperty('--sx', `${sx}px`);
     s.setProperty('--sy', `${sy}px`);
-    const g = 13 * u, l = sx + (B[0] - S.x) * pu + g / 2, w = (B[2] - B[0]) * pu - g;
+    // (a plan that shrank to fit a box: the Home card and the tiles below it keep the card's width)
+    const g = 13 * u, l = box ? pad : sx + (B[0] - S.x) * pu + g / 2, w = box ? W - 2 * pad : (B[2] - B[0]) * pu - g;
     if (below) Object.assign(this._gcard.style, { left: `${l.toFixed(1)}px`, top: `${gTop}px`, width: `${w.toFixed(1)}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });
     this._u = u;
@@ -194,6 +202,15 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._depLayout();
     this._tmLayout();
     this._declutter();
+  },
+
+  /* a box too low for the phone layout (the plan may only shrink so far): the card scrolls inside it */
+  _boxScroll(need) {
+    this._root.classList.toggle('bscroll', !!need);
+    let f = this._root.querySelector(':scope > .bfill');
+    if (!need) { f?.remove(); return; }
+    if (!f) { f = mk('i', 'bfill'); this._root.append(f); }
+    f.style.height = `${need}px`;
   },
 
   /* drag the sheet down by its header to close it (like on the iPhone) */

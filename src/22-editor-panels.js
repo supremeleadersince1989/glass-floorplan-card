@@ -991,7 +991,15 @@ Object.assign(GfcEditor.prototype, {
       for (const [k, w] of Object.entries(m.widgets || {})) { if (Array.isArray(w)) delete m.widgets[k]; else if (w && typeof w === 'object') delete w.rect; }
       c.mobile = m;
     }))));
-    I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')]], c.fit || 'screen', (v) => this._change(() => set('fit', v, 'screen')))));
+    // the card's size: the visible screen, its own height by width, or a fixed box (own height, or the rows of a sections view)
+    const fixed = c.fit === 'container' || (c.height != null && c.height !== '');
+    I.append(this._fieldEl(t('ed_height'), this._segEl([['screen', t('ed_fit_screen')], ['width', t('ed_fit_width')], ['container', t('ed_fit_box')]], fixed ? 'container' : c.fit || 'screen', (v) => this._change(() => {
+      set('fit', v, 'screen');
+      if (v !== 'container') delete c.height;
+    }))));
+    if (fixed) I.append(this._fieldEl(t('ed_boxHeight'), this._inp(c.height ?? '', (v) => set('height', /^\s*\d+(\.\d+)?\s*$/.test(v) ? +v : v.trim(), ''), { placeholder: t('ed_boxHeight_ph') })));
+    I.append(this._fieldEl(t('ed_boxWidth'), this._inp(c.width ?? '', (v) => set('width', /^\s*\d+(\.\d+)?\s*$/.test(v) ? +v : v.trim(), ''), { placeholder: t('ed_boxWidth_ph') })));
+    I.append(this._el(`<p class="small">${esc(t('ed_box_help'))}</p>`));
     I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['dark', t('ed_bg_dark')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', { off: false, glass: 'glass', dark: 'dark' }[v] ?? 'card', 'card')))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
