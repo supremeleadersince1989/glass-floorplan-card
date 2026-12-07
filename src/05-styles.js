@@ -78,7 +78,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
   -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
   mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my)); }
-.olights i.on { opacity: var(--o, 1); }
+.olights i.on { opacity: calc(var(--o, 1) * var(--k, 1)); }
 .glows .lgm { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 
 .pas { position: absolute; z-index: 0; border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
@@ -164,9 +164,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .rgl i.cone.on { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
 /* a lamp next door: its light through the door, in this room's glass, fading with the distance from the lamp */
 .rgl i.dsp { border-radius: 0; inset: 0; width: auto; height: auto; transform: none;
-  background: radial-gradient(circle calc(var(--r) * 2.6 * var(--u)) at var(--lx) var(--ly), rgba(var(--c), .5), rgba(var(--c), .26) 35%, rgba(var(--c), .08) 70%, rgba(var(--c), 0));
+  background: radial-gradient(circle calc(var(--r) * 2.6 * var(--u)) at var(--lx) var(--ly), rgba(var(--c), .36), rgba(var(--c), .18) 35%, rgba(var(--c), .05) 70%, rgba(var(--c), 0));
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; transition: opacity 1.1s ease; }
-.rgl i.dsp.on { transform: none; }
+.rgl i.dsp.on { transform: none; opacity: calc(var(--o, 1) * var(--k, 1)); }
 /* daylight through the windows (direction = wall of the window) */
 .rgl i.dl { border-radius: 0; transform: none; width: auto; height: auto; opacity: calc(var(--dli, 0) * var(--op, 1)); transition: opacity 2s ease;
   background: radial-gradient(50% 100% at 50% 0%, rgba(var(--dlc, 226, 236, 255), .2), rgba(var(--dlc, 226, 236, 255), .07) 55%, rgba(var(--dlc, 226, 236, 255), 0)); }
