@@ -66,6 +66,16 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   transform: translate(-50%, -50%) scale(.6); transition: opacity 1.1s ease, transform 1.6s cubic-bezier(.16, .8, .24, 1); }
 .glows i.on { opacity: var(--o, 1); transform: translate(-50%, -50%) scale(1); }
 /* a lamp's light stays in its room and falls through its doors and windows only (lightMask) */
+/* the light through the windows: from the lamp to the card's farthest corner, fading all the way */
+.olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease; }
+.olights i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease;
+  --ox: calc(var(--sx, 24px) + var(--sw, 700px) * var(--lx)); --oy: calc(var(--sy, 20px) + var(--sh, 640px) * var(--ly));
+  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), .3), rgba(var(--c), .14) 22%, rgba(var(--c), .05) 60%, rgba(var(--c), 0));
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
+  -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
+  mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my)); }
+.olights i.on { opacity: var(--o, 1); }
 .glows .lgm { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 
 .pas { position: absolute; z-index: 0; border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
@@ -228,7 +238,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.on .act { opacity: 1; transform: none; }
 /* markers of other layers fade out */
 .lamp.hid, .dev.hid { opacity: 0; transform: scale(.5); pointer-events: none; }
-.root[data-glow="dim"] .rgl, .root[data-glow="dim"] .glows { opacity: .3; }
+.root[data-glow="dim"] .rgl, .root[data-glow="dim"] .glows, .root[data-glow="dim"] .olights { opacity: .3; }
 .root[data-glow="dim"] .room.lit::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .root[data-glow="dim"] .room.lit { box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 
@@ -275,7 +285,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .gcard > .gv { display: flex; flex-direction: column; height: 100%; animation: fadein .5s cubic-bezier(.2, .8, .2, 1) both; }
 .root.ev .gcard > .gv { animation: none; }
 /* editor, while the plan itself is built: only rooms, furniture, windows and doors – no devices, lamp light or layer bar */
-.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .rgl > i[data-e], .root.bare .bot, .root.bare .dockm, .root.bare .trail,
+.root.bare .lamp, .root.bare .dev, .root.bare .glows, .root.bare .olights, .root.bare .rgl > i[data-e], .root.bare .bot, .root.bare .dockm, .root.bare .trail,
 .root.bare .tabs, .root.bare .badge, .root.bare .ctint { visibility: hidden !important; }
 @keyframes fadein { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
 /* small layer card: name and state on the left, the buttons as round icons on the right, the strip below */

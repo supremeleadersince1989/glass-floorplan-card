@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0
+
+Nothing to change in your configuration.
+
+**Changed**
+- **Light through the windows reaches the edge of the card**: the light that falls out of a room through its windows or the front door no longer stops close to the house. It goes on to the edges and corners of the whole card, getting dimmer all the way, and softly spreads to the sides. Inside the house nothing changes: walls still stop the light and only doors let it into the next room
+
 ## 0.27.0
 
 Nothing to change in your configuration.

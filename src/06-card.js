@@ -43,10 +43,10 @@ function wallOf(M, s) {
  * each door (`doors`) of the room into the room behind it, through each window and the front door to the outside – as
  * far as the opening lets it, seen from the lamp. The walls keep the rest. Returns a CSS mask (an SVG in plan units laid
  * over the stage), or '' when the lamp is in no room. */
-function lightMask(M, S, roomId, at) {
+function lightMask(M, S, roomId, at, out = false) {
   const own = M.rooms.find((r) => r.id === roomId);
   if (!own || !at) return '';
-  const D = M.D, K = (S.w + S.h) * 2, n = (v) => +v.toFixed(1);
+  const D = M.D, K = (S.w + S.h) * 6, n = (v) => +v.toFixed(1);
   const poly = (P) => `<polygon points="${P.map((p) => `${n(p[0])},${n(p[1])}`).join(' ')}"/>`;
   const on = (r, s) => !!wallOf({ D, rooms: [r] }, s);
   // the fan of light from the lamp through the opening s (a lamp at the wall is taken a little into the room)
@@ -67,17 +67,23 @@ function lightMask(M, S, roomId, at) {
     if (f) { doors.push(f); behind.forEach((r) => next.add(r)); }
   }
   const outs = M.windows.concat(M.entrance ? [M.entrance] : []).filter((s) => on(own, s)).map(fan).filter(Boolean);
-  const box = `x="${n(S.x)}" y="${n(S.y)}" width="${n(S.w)}" height="${n(S.h)}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(S.x)} ${n(S.y)} ${n(S.w)} ${n(S.h)}" preserveAspectRatio="none"><defs>`
+  // out: only the light that leaves through the windows, over the plan and E times its size around it (the whole card)
+  if (out && !outs.length) return '';
+  const E = out ? 2 : 0, V = [S.x - E * S.w, S.y - E * S.h, (2 * E + 1) * S.w, (2 * E + 1) * S.h];
+  if (out) { doors.length = 0; }
+  const box = `x="${n(V[0])}" y="${n(V[1])}" width="${n(V[2])}" height="${n(V[3])}"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${V.map(n).join(' ')}" preserveAspectRatio="none"><defs>`
     + `<filter id="b" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(2.5 * D)}"/></filter>`
+    + (out ? `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(14 * D)}"/></filter>` : '')
     + (doors.length ? `<clipPath id="n">${[...next].map((r) => poly(r.pts)).join('')}</clipPath>` : '')
     + (outs.length ? `<mask id="o" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g fill="#000">${M.rooms.filter((r) => r !== own).map((r) => poly(r.pts)).join('')}</g></mask>` : '')
-    + `</defs><g fill="#fff" filter="url(#b)">${poly(own.pts)}`
+    + `</defs><g fill="#fff" filter="url(#b)">${out ? '' : poly(own.pts)}`
     + (doors.length ? `<g clip-path="url(#n)">${doors.join('')}</g>` : '')
-    + (outs.length ? `<g mask="url(#o)">${outs.join('')}</g>` : '')
+    + (outs.length ? `<g mask="url(#o)">${out ? `<g filter="url(#s)">${outs.join('')}</g>` : outs.join('')}</g>` : '')
     + '</g></svg>';
   const u = `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
-  return `-webkit-mask-image:${u};mask-image:${u}`;
+  const at2 = out ? `;--mx:${E};--my:${E};--mk:${2 * E + 1}` : '';
+  return `-webkit-mask-image:${u};mask-image:${u}${at2}`;
 }
 /* The glass tile of a room that is not a plain rectangle: its outline as a clip-path (corners rounded like the tile's),
  * the same outline as a thin rim (the tile's own frame only runs along its rectangle) and where the name and the badge fit.
@@ -353,6 +359,9 @@ class GlassFloorplanCard extends HTMLElement {
 
     // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightMask)
     const lit = (e, i) => { const mk = lightMask(M, S, e.room, e.at); return mk ? `<div class="lgm" style="${mk}">${i}</div>` : i; };
+    // … and its light through the windows to the outside: fading out only at the card's corners
+    const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
+    const olights = lights.map(far).join('') + M.ents.filter((e) => e.kind === 'media' && e.at).map(far).join('');
     const glows = lights.map((l) => lit(l, `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
@@ -391,6 +400,7 @@ class GlassFloorplanCard extends HTMLElement {
   </defs></svg>
   ${bgMode(this._config.background) === 'card' ? '<ha-card class="hcbg" aria-hidden="true"></ha-card>' : ''}<div class="bg"><i class="g3"></i><i class="g4"></i><i class="g5"></i><i class="g6"></i><i class="g1"></i><i class="g2"></i></div>${bgMode(this._config.background) === 'card' ? '<ha-card class="hcrim" aria-hidden="true"></ha-card>' : ''}
   <div class="lay">
+    <div class="olights">${olights}</div>
     <div class="stage">
       <div class="glows">${glows}</div>
       ${pas}${rooms}${wins}${this._openingsHtml(G)}${vac}${markers}${dock ? '' : bar}${Wd.floors ? this._floorHtml(G) : ''}
@@ -1100,7 +1110,7 @@ class GlassFloorplanCard extends HTMLElement {
       const on = isOn(st), b = on ? briPct(st) : 0, rgb = lightRgb(l, st), dim = dimmable(st);
       if (this._mk[l.entity]) this._updLampEl(l, this._mk[l.entity]);
       const o = (0.5 + 0.5 * (dim ? b / 100 : 1)).toFixed(2);
-      for (const g of sr.querySelectorAll(`.rgl i[data-e="${CSS.escape(l.entity)}"], .glows i[data-e="${CSS.escape(l.entity)}"]`)) {
+      for (const g of sr.querySelectorAll(`.rgl i[data-e="${CSS.escape(l.entity)}"], .glows i[data-e="${CSS.escape(l.entity)}"], .olights i[data-e="${CSS.escape(l.entity)}"]`)) {
         g.style.setProperty('--c', rgb.join(','));
         g.style.setProperty('--o', o);
         g.classList.toggle('on', on);
