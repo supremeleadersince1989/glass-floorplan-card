@@ -159,10 +159,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
-    // the floor navigator: a row above the plan, in the middle (16-floors)
+    // the floor navigator: a row above the plan, in the middle – or at the left / right edge (floor_slider, 16-floors)
     if (this._navEl) {
-      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity);
-      Object.assign(this._navEl.style, { left: `${Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
+      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity), fs = floorSide(this._config);
+      Object.assign(this._navEl.style, { left: `${fs === 'left' ? pad : fs === 'right' ? W - pad - NV.w : Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
       sy += NV.h + 10;
     }
     // tiles that did not fit into the plan: rows under it

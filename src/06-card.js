@@ -497,8 +497,8 @@ class GlassFloorplanCard extends HTMLElement {
       avail = ev ? ev.h : box || Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
     }
-    // the floor navigator: a column on the left of the plan, as large as the card allows (16-floors)
-    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0;
+    // the floor navigator: a column beside the plan, as large as the card allows – on the left unless `floor_slider: right` (16-floors)
+    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, navR = !!nav && floorSide(this._config) === 'right';
     const NV = nav ? this._sizeNav(W, (avail || window.innerHeight * 0.8) - 2 * (padY || 16)) : { w: 0, h: 0 };
     let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
     if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
@@ -511,8 +511,9 @@ class GlassFloorplanCard extends HTMLElement {
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
     const H = avail || Math.round(sh + 2 * padY);
     // navigator, plan and side column together in the middle of the card
-    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + NV.w + ngap, sy = Math.round((H - sh) / 2);
-    if (nav) Object.assign(nav.style, { left: `${sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
+    // (on the right: plan, navigator, side column)
+    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + (navR ? 0 : NV.w + ngap), sy = Math.round((H - sh) / 2);
+    if (nav) Object.assign(nav.style, { left: `${navR ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -525,7 +526,7 @@ class GlassFloorplanCard extends HTMLElement {
       // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height)
       const sh2 = box ? Math.min(Math.max(h, 200), H - 2 * padY) : Math.max(h, 200);
       const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), padY, H - padY - sh2) : sy + (B[1] - S.y) * pu + g / 2;
-      Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
+      Object.assign(side.style, { left: `${sx + sw + sgap + (navR ? NV.w + ngap : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 1.7).toFixed(4)}px`);
     }
     const s = this._root.style;

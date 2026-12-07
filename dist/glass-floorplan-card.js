@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.18.0';
+const VERSION = '0.19.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -2555,8 +2555,8 @@ class GlassFloorplanCard extends HTMLElement {
       avail = ev ? ev.h : box || Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 16 : 0)));
       padY = Math.max(cp, clamp(Math.round(avail * 0.018), 8, 22));
     }
-    // the floor navigator: a column on the left of the plan, as large as the card allows (16-floors)
-    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0;
+    // the floor navigator: a column beside the plan, as large as the card allows – on the left unless `floor_slider: right` (16-floors)
+    const nav = this._navEl, ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, navR = !!nav && floorSide(this._config) === 'right';
     const NV = nav ? this._sizeNav(W, (avail || window.innerHeight * 0.8) - 2 * (padY || 16)) : { w: 0, h: 0 };
     let pu = (W - 2 * padX - sideW - sgap - NV.w - ngap) / S.w;
     if (screen) pu = Math.min(pu, (avail - 2 * padY) / S.h);
@@ -2569,8 +2569,9 @@ class GlassFloorplanCard extends HTMLElement {
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
     const H = avail || Math.round(sh + 2 * padY);
     // navigator, plan and side column together in the middle of the card
-    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + NV.w + ngap, sy = Math.round((H - sh) / 2);
-    if (nav) Object.assign(nav.style, { left: `${sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
+    // (on the right: plan, navigator, side column)
+    let sx = Math.round((W - sw - sideW - sgap - NV.w - ngap) / 2) + (navR ? 0 : NV.w + ngap), sy = Math.round((H - sh) / 2);
+    if (nav) Object.assign(nav.style, { left: `${navR ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -2583,7 +2584,7 @@ class GlassFloorplanCard extends HTMLElement {
       // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height)
       const sh2 = box ? Math.min(Math.max(h, 200), H - 2 * padY) : Math.max(h, 200);
       const top = box ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), padY, H - padY - sh2) : sy + (B[1] - S.y) * pu + g / 2;
-      Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
+      Object.assign(side.style, { left: `${sx + sw + sgap + (navR ? NV.w + ngap : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 1.7).toFixed(4)}px`);
     }
     const s = this._root.style;
@@ -5473,10 +5474,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
-    // the floor navigator: a row above the plan, in the middle (16-floors)
+    // the floor navigator: a row above the plan, in the middle – or at the left / right edge (floor_slider, 16-floors)
     if (this._navEl) {
-      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity);
-      Object.assign(this._navEl.style, { left: `${Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
+      const NV = this._sizeNav(W - 2 * pad, box ? Math.max(48, box * 0.18) : Infinity), fs = floorSide(this._config);
+      Object.assign(this._navEl.style, { left: `${fs === 'left' ? pad : fs === 'right' ? W - pad - NV.w : Math.round((W - NV.w) / 2)}px`, top: `${sy}px` });
       sy += NV.h + 10;
     }
     // tiles that did not fit into the plan: rows under it
@@ -7697,6 +7698,10 @@ function floorList(cfg) {
  * only the floor's name under it, `both` – the label beside it and the name under it (v0.14's `subtitle`: `name`) */
 const FLOOR_LABELS = ['short', 'name', 'both'];
 const floorLabels = (cfg) => { const v = cfg?.floor_labels === 'subtitle' ? 'name' : cfg?.floor_labels; return FLOOR_LABELS.includes(v) ? v : 'short'; };
+/* where the floor slider with the miniatures goes (floor_slider): `auto` – on the left of the plan on a laptop, above it in the
+ * middle on a phone (the default), `left` / `right` – on that side of the plan (a phone: above it, at that edge) */
+const FLOOR_SIDES = ['auto', 'left', 'right'];
+const floorSide = (cfg) => (FLOOR_SIDES.includes(cfg?.floor_slider) ? cfg.floor_slider : 'auto');
 /* "Ground floor" → GF, "Basement" → B, "2" → 2 */
 function floorShort(name) {
   if (name.length <= 3) return name;
@@ -13243,6 +13248,8 @@ Object.assign(STR.en, {
   ed_floorShown: (n) => `Now drawing: ${n}`, ed_floorSettings: 'Floor settings',
   ed_floorLabels: 'Labels on the floor slider',
   ed_fl_short: 'Short label beside', ed_fl_name: 'Name under the miniature', ed_fl_both: 'Both',
+  ed_floorSide: 'Place of the floor slider', ed_fs_auto: 'Automatic', ed_fs_left: 'Left', ed_fs_right: 'Right',
+  ed_floorSideHelp: 'Automatic: on the left of the plan, on a phone above it in the middle. Left or right: on that side of the plan, on a phone above it at that edge.',
   ed_floorAlign: 'Line up the floors', ed_floorAlignNone: 'Where they are drawn', ed_floorAlignHelp: 'A smaller floor sits at this place of the card (the middle unless you pick another). The editor keeps drawing each floor where it is.',
   ed_fa_top_left: 'Top left', ed_fa_top: 'Top', ed_fa_top_right: 'Top right', ed_fa_left: 'Left', ed_fa_center: 'Middle', ed_fa_right: 'Right', ed_fa_bottom_left: 'Bottom left', ed_fa_bottom: 'Bottom', ed_fa_bottom_right: 'Bottom right',
 });
@@ -13255,6 +13262,8 @@ Object.assign(STR.de, {
   ed_floorShown: (n) => `Du zeichnest: ${n}`, ed_floorSettings: 'Etagen einstellen',
   ed_floorLabels: 'Beschriftung im Etagenregler',
   ed_fl_short: 'Kürzel daneben', ed_fl_name: 'Name unter der Miniatur', ed_fl_both: 'Beides',
+  ed_floorSide: 'Platz des Etagenreglers', ed_fs_auto: 'Automatisch', ed_fs_left: 'Links', ed_fs_right: 'Rechts',
+  ed_floorSideHelp: 'Automatisch: links neben dem Plan, auf dem Handy mittig darüber. Links oder rechts: auf dieser Seite des Plans, auf dem Handy darüber am jeweiligen Rand.',
   ed_floorAlign: 'Etagen ausrichten', ed_floorAlignNone: 'Wie gezeichnet', ed_floorAlignHelp: 'Eine kleinere Etage sitzt an dieser Stelle der Karte (in der Mitte, wenn nichts anderes gewählt ist). Der Editor zeichnet jede Etage weiter dort, wo sie ist.',
   ed_fa_top_left: 'Oben links', ed_fa_top: 'Oben', ed_fa_top_right: 'Oben rechts', ed_fa_left: 'Links', ed_fa_center: 'Mitte', ed_fa_right: 'Rechts', ed_fa_bottom_left: 'Unten links', ed_fa_bottom: 'Unten', ed_fa_bottom_right: 'Unten rechts',
 });
@@ -13420,6 +13429,11 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_floorLabels'), this._drop(FLOOR_LABELS.map((k) => [k, t(`ed_fl_${k}`)]), floorLabels(c), (v) => {
       if (v && v !== 'short') c.floor_labels = v; else delete c.floor_labels;
     })));
+    // where the floor slider goes: beside the plan on the left (auto), or forced to the left or right
+    I.append(this._fieldEl(t('ed_floorSide'), this._drop(FLOOR_SIDES.map((k) => [k, t(`ed_fs_${k}`)]), floorSide(c), (v) => {
+      if (v && v !== 'auto') c.floor_slider = v; else delete c.floor_slider;
+    })));
+    I.append(this._el(`<p class="small">${esc(t('ed_floorSideHelp'))}</p>`));
     // floors of different sizes: lined up at a corner of the card (or where they are drawn)
     I.append(this._fieldEl(t('ed_floorAlign'), this._drop([['none', t('ed_floorAlignNone')], ...Object.keys(FLOOR_ALIGN).map((k) => [k, t(`ed_fa_${k}`)])], c.floor_align || 'center', (v) => {
       // the middle is the default

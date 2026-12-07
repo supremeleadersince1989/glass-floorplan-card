@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Choose where the floor slider goes**: `floor_slider: left` or `floor_slider: right` puts the floor slider with the miniatures on that side of the plan; `auto` (the default) keeps it where it was, on the left. With tiles beside the plan, a slider on the right sits between the plan and the tiles. On a phone it stays above the plan and moves to that edge. In the floor plan editor: *Settings → Floors → Place of the floor slider*
+
 ## 0.18.0
 
 Nothing to change in your configuration.
