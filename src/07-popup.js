@@ -521,9 +521,10 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* "Slide to open" – only opens when pushed all the way to the right */
   _doorSlide(upd, whenEl) {
     const D = this._M.door, label = whenEl ? t('openDoor') : t('slideToOpen');
-    const lockish = domainOf(D.open) === 'lock';
-    const info = `<div class="dinfo">${D.bell ? `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>` : ''}<div class="drow open">${icon('door')}<span>${esc(t('opened'))}</span><b></b></div></div>`;
-    const w = mk('div', 'dwrap', `${whenEl ? '' : info}<div class="slide"><div class="tx">${esc(label)}</div><div class="kb">${icon('chevR')}</div></div>`);
+    // the door opener, else the lock (unlatches it, or unlocks a lock that can't)
+    const opener = D.open || D.lock, lockish = domainOf(opener) === 'lock';
+    const info = `<div class="dinfo">${D.bell ? `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>` : ''}${D.open ? `<div class="drow open">${icon('door')}<span>${esc(t('opened'))}</span><b></b></div>` : ''}</div>`;
+    const w = mk('div', 'dwrap', `${whenEl || (!D.bell && !D.open) ? '' : info}<div class="slide"><div class="tx">${esc(label)}</div><div class="kb">${icon('chevR')}</div></div>`);
     const slide = w.querySelector('.slide'), kb = slide.querySelector('.kb'), tx = slide.querySelector('.tx');
     if (!whenEl) { this._hold(w.querySelector('.dinfo .ring'), D.bell); this._hold(w.querySelector('.dinfo .open'), D.open); }
     let drag = false, sx = 0, x = 0, done = false;
@@ -550,9 +551,9 @@ Object.assign(GlassFloorplanCard.prototype, {
         slide.classList.add('done');
         kb.innerHTML = icon('doorOpen');
         tx.textContent = t('opening');
-        const d = domainOf(D.open);
-        const p = d === 'lock' ? this._call('lock', 'open', { entity_id: D.open }).catch(() => this._call('lock', 'unlock', { entity_id: D.open }))
-          : PRESS_DOMAINS.includes(d) ? this._pressEntity(D.open) : this._call('homeassistant', 'turn_on', { entity_id: D.open });
+        const d = domainOf(opener);
+        const p = d === 'lock' ? this._call('lock', 'open', { entity_id: opener }).catch(() => this._call('lock', 'unlock', { entity_id: opener }))
+          : PRESS_DOMAINS.includes(d) ? this._pressEntity(opener) : this._call('homeassistant', 'turn_on', { entity_id: opener });
         p.then(() => { slide.classList.add('ok'); tx.textContent = t('doorOpen'); setTimeout(reset, 3200); }).catch(() => reset());
       } else { x = 0; slide.style.setProperty('--x', '0px'); slide.style.setProperty('--p', '0'); }
     };
@@ -560,18 +561,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     kb.addEventListener('pointercancel', up);
     w.addEventListener('click', (e) => e.stopPropagation());
     upd.push(() => {
-      const s = this._hass.states[D.open];
+      const s = this._hass.states[opener];
       const when = s && isTime(s.state) ? s.state : lockish ? s?.last_changed : null;
-      if (whenEl) whenEl.textContent = when && !lockish ? relTime(when) : this._bellText();
+      if (whenEl) whenEl.textContent = D.lock ? (unavailable(this._hass.states[D.lock]) ? t('offline') : this._stateText(D.lock, this._hass.states[D.lock])) : when && !lockish ? relTime(when) : this._bellText();
       else {
         const rows = w.querySelector('.dinfo');
+        if (!rows) return;
         const ring = this._hass.states[D.bell];
         const rang = ring && isTime(ring.state) ? ring.state : ring && domainOf(D.bell) === 'binary_sensor' ? ring.last_changed : null;
         if (D.bell) {
           rows.querySelector('.ring b').textContent = rang ? whenText(rang) : t('never');
           rows.querySelector('.ring').classList.toggle('new', !!rang && Date.now() - Date.parse(rang) < 10 * 60e3);
         }
-        rows.querySelector('.open b').textContent = lockish ? this._stateText(D.open, s) : when ? whenText(when) : t('never');
+        const ob = rows.querySelector('.open b');
+        if (ob) ob.textContent = lockish ? this._stateText(opener, s) : when ? whenText(when) : t('never');
       }
     });
     return w;
@@ -580,14 +583,46 @@ Object.assign(GlassFloorplanCard.prototype, {
   _doorSection(upd, standalone) {
     const w = mk('div', 'psec');
     w.dataset.focus = '__door';
-    if (!standalone) w.append(this._secHead(this._M.door.name || t('frontDoor'), true));
-    if (this._M.door.open) w.append(this._doorSlide(upd));
-    else {
+    const D = this._M.door;
+    if (!standalone) w.append(this._secHead(D.name || t('frontDoor'), true));
+    if (D.lock) w.append(this._lockRow(upd));
+    if (D.open || (D.lock && lockCanOpen(this._hass.states[D.lock]))) w.append(this._doorSlide(upd));
+    else if (D.bell) {
       const r = mk('div', 'dinfo', `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>`);
       this._hold(r.querySelector('.ring'), this._M.door.bell);
       upd.push(() => { const ring = this._hass.states[this._M.door.bell]; r.querySelector('b').textContent = ring && isTime(ring.state) ? whenText(ring.state) : t('never'); });
       w.append(r);
     }
+    return w;
+  },
+
+  /* The front door's lock: state (and the door sensor), a button to lock / unlock – unlocking wants a second tap */
+  _lockRow(upd) {
+    const D = this._M.door, w = mk('div', 'lkrow', `<span class="lki"></span><div class="lkt"><b></b><small></small></div><button class="lkbtn"></button>`);
+    const btn = w.querySelector('.lkbtn');
+    this._hold(w, D.lock);
+    let arm = 0;
+    const show = () => {
+      const st = this._hass.states[D.lock], s = st?.state, na = unavailable(st), locked = s === 'locked' || s === 'jammed';
+      w.dataset.s = na ? 'na' : s || '';
+      w.querySelector('.lki').innerHTML = icon(locked || na ? 'lock' : 'unlock');
+      w.querySelector('b').textContent = na ? t('offline') : this._stateText(D.lock, st);
+      const c = D.contact && this._hass.states[D.contact];
+      w.querySelector('small').textContent = c && !unavailable(c) ? t(openState(D.contact, c) === 'open' ? 'doorIsOpen' : 'doorIsClosed') : this._nameOf(D.lock);
+      btn.textContent = arm ? t('tapToConfirm') : t(locked ? 'unlock' : 'lock');
+      btn.classList.toggle('arm', !!arm);
+      btn.disabled = na || ['locking', 'unlocking', 'opening'].includes(s);
+    };
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const s = this._hass.states[D.lock]?.state, unlock = s === 'locked' || s === 'jammed';
+      if (unlock && !arm) { arm = setTimeout(() => { arm = 0; show(); }, 3000); show(); return; }
+      clearTimeout(arm); arm = 0;
+      try { navigator.vibrate?.(10); } catch (x) { /* never mind */ }
+      this._call('lock', unlock ? 'unlock' : 'lock', { entity_id: D.lock }).catch(() => {});
+      show();
+    });
+    upd.push(show);
     return w;
   },
 

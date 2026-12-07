@@ -107,6 +107,14 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .wsn[data-st="tilt"] { --ty: calc(var(--sg) * 7 * var(--u)); }
 .wsn.v[data-st="tilt"] { --ty: 0px; --tx: calc(var(--sg) * -7 * var(--u)); }
 .wsn.go .wl, .wsn.go .sa { background: rgb(var(--green)); box-shadow: 0 0 calc(10 * var(--u)) rgba(var(--green), .8), 0 0 calc(26 * var(--u)) rgba(var(--green), .35); }
+/* the front door's lock: a small glass disc in the middle of the door – white locked, orange unlocked, red jammed */
+.wsn .lkb { position: absolute; left: 50%; top: 50%; width: max(16px, calc(24 * var(--u))); height: max(16px, calc(24 * var(--u))); transform: translate(-50%, -50%); border-radius: 50%;
+  display: grid; place-items: center; pointer-events: none; color: #fff; background: rgba(28, 30, 36, .78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 2px 8px rgba(0, 0, 0, .35); transition: background .4s, color .4s; }
+.wsn .lkb .ic { width: 62%; height: 62%; --ip: currentColor; stroke-width: 2.2; }
+.wsn .lkb[data-s="unlocked"], .wsn .lkb[data-s="unlocking"], .wsn .lkb[data-s="locking"] { background: rgb(var(--orange)); color: #2a1600; }
+.wsn .lkb[data-s="open"], .wsn .lkb[data-s="opening"] { background: rgb(var(--green)); color: #04210c; }
+.wsn .lkb[data-s="jammed"] { background: rgb(255, 90, 70); color: #fff; }
+.wsn .lkb[data-s="unavailable"], .wsn .lkb[data-s="unknown"] { opacity: .45; }
 .wsn:focus-visible { outline: 2px solid rgba(var(--blue), .9); outline-offset: 2px; border-radius: 6px; }
 
 .room { position: absolute; z-index: 1; border-radius: calc(15 * var(--u)); overflow: hidden; cursor: pointer; outline: none;
@@ -622,6 +630,25 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .media:not(.compact) > .lgrow, .media.compact > :not(.lgrow) { display: none; }
 .media.compact + .media, .media + .media.compact { margin-top: 12px; padding-top: 0; border-top: 0; }
 
+/* front door: the lock */
+.lkrow { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; margin-bottom: 12px; border-radius: 18px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.lkrow .lki { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 20px; color: #fff; background: rgba(255, 255, 255, .1); transition: background .4s, color .4s; }
+.lkrow .lki .ic { --ip: currentColor; stroke-width: 2; }
+.lkrow[data-s="unlocked"] .lki, .lkrow[data-s="unlocking"] .lki, .lkrow[data-s="locking"] .lki { background: rgb(var(--orange)); color: #2a1600; }
+.lkrow[data-s="open"] .lki, .lkrow[data-s="opening"] .lki { background: rgb(var(--green)); color: #04210c; }
+.lkrow[data-s="jammed"] .lki { background: rgb(var(--red)); }
+.lkrow[data-s="na"] { opacity: .55; }
+.lkrow .lkt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lkrow .lkt b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.lkrow .lkt small { font-size: 12.5px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lkrow .lkbtn { flex: none; border: 0; border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 600; color: #111; background: rgba(255, 255, 255, .92); cursor: pointer; }
+.lkrow .lkbtn.arm { background: rgb(var(--orange)); color: #2a1600; }
+.lkrow .lkbtn:disabled { opacity: .45; cursor: default; }
+.card .dslot .lkrow { margin: 0; padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u)) calc(8 * var(--u)); background: none; box-shadow: none; gap: calc(8 * var(--u)); }
+.card .dslot .lkrow .lki { width: max(28px, calc(36 * var(--u))); height: max(28px, calc(36 * var(--u))); font-size: max(15px, calc(19 * var(--u))); }
+.card .dslot .lkrow .lkt b { font-size: max(12px, calc(15 * var(--u))); }
+.card .dslot .lkrow .lkt small { font-size: max(10.5px, calc(12 * var(--u))); }
+.card .dslot .lkrow .lkbtn { padding: calc(7 * var(--u)) calc(13 * var(--u)); font-size: max(11.5px, calc(13.5 * var(--u))); }
 .dwrap { display: flex; flex-direction: column; gap: 12px; }
 .slide { --sh: 56px; --p: 0; position: relative; height: var(--sh); border-radius: 999px; overflow: hidden; touch-action: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .1)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 1px 2px rgba(0, 0, 0, .25);
