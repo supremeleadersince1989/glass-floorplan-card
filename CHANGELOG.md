@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.1
+
+Nothing to change in your configuration.
+
+**Fixed**
+- **Soft light through doors and windows**: the light that falls through a door into the next room, or through a window out across the card, now has soft edges instead of sharp rays. A room with many lamps no longer throws a bright starburst into the room next door: lamps behind the same door or window share its light, so together they are only a little brighter than one
+- **No bright strip beside a window**: a lamp close to a window no longer draws a bright strip along the outside of the wall that ended in a hard edge. Its light now spreads softly away from the window
+
 ## 0.29.0
 
 Nothing to change in your configuration.
