@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.29.1';
+const VERSION = '0.29.2';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1409,11 +1409,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* the light through the doors and windows: from the lamp to the card's farthest corner, fading all the way – and gone
  * at every corner of the card */
 .olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease;
-  -webkit-mask: radial-gradient(farthest-corner at 50% 50%, #000 25%, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, .15) 82%, transparent);
-  mask: radial-gradient(farthest-corner at 50% 50%, #000 25%, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, .15) 82%, transparent); }
+  -webkit-mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent);
+  mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent); }
 .olights i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease;
   --ox: calc(var(--sx, 24px) + var(--sw, 700px) * var(--lx)); --oy: calc(var(--sy, 20px) + var(--sh, 640px) * var(--ly));
-  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), .3), rgba(var(--c), .13) 20%, rgba(var(--c), .045) 50%, rgba(var(--c), .01) 80%, rgba(var(--c), 0));
+  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), 1), rgba(var(--c), .66) 16%, rgba(var(--c), .3) 42%, rgba(var(--c), .1) 72%, rgba(var(--c), 0));
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
   -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
@@ -2231,7 +2231,7 @@ function lightMask(M, S, roomId, at, out = false, into = null) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${V.map(n).join(' ')}" preserveAspectRatio="none"><defs>`
     + `<filter id="b" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n(2.5 * D)}"/></filter>`
     // the fans' edges soft (a half shadow, not a cut), the walls of the rooms they fall into stay sharp
-    + `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n((out ? 30 : 20) * D)}"/></filter>`
+    + `<filter id="s" filterUnits="userSpaceOnUse" ${box}><feGaussianBlur stdDeviation="${n((out ? 18 : 20) * D)}"/></filter>`
     + (doors.length ? `<clipPath id="n">${[...next].map((r) => poly(r.pts)).join('')}</clipPath>` : '')
     + (outs.length ? `<mask id="o" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g fill="#000">${M.rooms.filter((r) => r !== own).map((r) => poly(r.pts)).join('')}</g></mask>` : '')
     + `</defs><g fill="#fff">${out || into ? '' : `<g filter="url(#b)">${poly(own.pts)}</g>`}`
@@ -2527,7 +2527,7 @@ class GlassFloorplanCard extends HTMLElement {
     const lit = (e, i) => { const mk = lightMask(M, S, e.room, e.at); return mk ? `<div class="lgm" style="${mk}">${i}</div>` : i; };
     // … and its light through the doors into the next rooms and through the windows to the outside, far across the card
     const nIn = (id) => M.ents.filter((x) => (x.kind === 'light' || x.kind === 'media') && x.at && x.room === id).length || 1;
-    const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)};--k:${(1 / Math.pow(nIn(e.room), 0.7)).toFixed(3)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
+    const far = (e) => { const mk = lightMask(M, S, e.room, e.at, true); return mk ? `<i data-e="${esc(e.entity)}"${e.kind === 'media' ? ' data-tvglow' : ''} style="${mk};--lx:${(((e.at[0] - S.x) / S.w)).toFixed(4)};--ly:${(((e.at[1] - S.y) / S.h)).toFixed(4)};--k:${(1 / Math.pow(nIn(e.room), 0.35)).toFixed(3)}${e.kind === 'media' ? ';--c:120,160,255' : ''}"></i>` : ''; };
     const olights = lights.map(far).join('') + M.ents.filter((e) => e.kind === 'media' && e.at).map(far).join('');
     const glows = lights.map((l) => lit(l, `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');

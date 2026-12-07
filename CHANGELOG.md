@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.2
+
+Nothing to change in your configuration.
+
+**Changed**
+- **Brighter light outside the house**: the light that falls through the windows and the front door out across the card is clearly brighter now. It stays soft at its sides, fades with the distance from the lamp and is gone at the card's corners
+
 ## 0.29.1
 
 Nothing to change in your configuration.

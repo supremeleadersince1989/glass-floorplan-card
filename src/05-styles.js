@@ -69,11 +69,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* the light through the doors and windows: from the lamp to the card's farthest corner, fading all the way – and gone
  * at every corner of the card */
 .olights { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease;
-  -webkit-mask: radial-gradient(farthest-corner at 50% 50%, #000 25%, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, .15) 82%, transparent);
-  mask: radial-gradient(farthest-corner at 50% 50%, #000 25%, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, .15) 82%, transparent); }
+  -webkit-mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent);
+  mask: radial-gradient(farthest-corner at 50% 50%, #000 52%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .15) 92%, transparent); }
 .olights i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease;
   --ox: calc(var(--sx, 24px) + var(--sw, 700px) * var(--lx)); --oy: calc(var(--sy, 20px) + var(--sh, 640px) * var(--ly));
-  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), .3), rgba(var(--c), .13) 20%, rgba(var(--c), .045) 50%, rgba(var(--c), .01) 80%, rgba(var(--c), 0));
+  background: radial-gradient(farthest-corner at var(--ox) var(--oy), rgba(var(--c), 1), rgba(var(--c), .66) 16%, rgba(var(--c), .3) 42%, rgba(var(--c), .1) 72%, rgba(var(--c), 0));
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   -webkit-mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk)); mask-size: calc(var(--sw, 700px) * var(--mk)) calc(var(--sh, 640px) * var(--mk));
   -webkit-mask-position: calc(var(--sx, 24px) - var(--sw, 700px) * var(--mx)) calc(var(--sy, 20px) - var(--sh, 640px) * var(--my));
