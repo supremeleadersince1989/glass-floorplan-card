@@ -340,6 +340,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
+    const pov = TOP_LAYER ? ' popover="manual"' : '';
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
@@ -362,9 +363,9 @@ class GlassFloorplanCard extends HTMLElement {
   ${M.dep ? '<div class="dview"></div>' : ''}
   ${M.dep?.map ? '<div class="tview"></div>' : ''}
   ${dock ? bar : ''}
-  <div class="pop-wrap"><div class="scrim"></div><div class="pshell"></div><div class="pop" role="dialog" aria-modal="true" tabindex="-1"></div></div>
-  <div class="menu" role="menu"></div>
-  <div class="toast" role="status"></div>
+  <div class="pop-wrap"${pov}><div class="scrim"></div><div class="pshell"></div><div class="pop" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+  <div class="menu" role="menu"${pov}></div>
+  <div class="toast" role="status"${pov}></div>
 </div>`;
 
     const $ = (s) => this.shadowRoot.querySelector(s);
@@ -934,9 +935,12 @@ class GlassFloorplanCard extends HTMLElement {
     if (!tt) return;
     tt.style.left = `${Math.max(0, r.left) + (Math.min(window.innerWidth, r.right) - Math.max(0, r.left)) / 2}px`;
     tt.textContent = text;
-    tt.classList.add('show');
     clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => tt.classList.remove('show'), 2800);
+    clearTimeout(this._toastH);
+    // in the top layer, above an open pop-up (shown again: on top of the pop-up opened since)
+    if (TOP_LAYER && !tt.matches(':popover-open')) { tt.classList.remove('show'); topShow(tt); void tt.offsetWidth; } else topShow(tt);
+    tt.classList.add('show');
+    this._toastT = setTimeout(() => { tt.classList.remove('show'); this._toastH = setTimeout(() => topHide(tt), 600); }, 2800);
   }
 
   /* ---------------------------------------------------------------- Layers */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0
+
+Nothing to change in your configuration.
+
+**Changed**
+- **The pop-up above everything**: every pop-up of the card – a room, a room's dashboard view, the front door, the weather – now opens in the browser's top layer, above Home Assistant's header and sidebar and every other card on the dashboard. It is centred on the whole screen and its blurred background covers all of it; nothing is cut off or drawn over it any more. The *Mode* menu and the card's short messages come up above it too
+
+**Fixed**
+- **The floor plan vanished after a room's view**: closing the pop-up of a room's dashboard view took the whole floor plan away until the page was reloaded – only the floor slider stayed
+
 ## 0.22.0
 
 Nothing to change in your configuration – but a narrow card on a laptop or tablet now keeps the laptop layout. Add `layout: mobile` to a card that should keep the phone layout there.

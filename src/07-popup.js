@@ -12,13 +12,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._showPop((upd) => this._weatherView(upd), { from, cls: 'wide wxp', label: t('weather'), kind: 'weather' });
   },
 
-  /* The pop-up's area: the whole dashboard view the card is in (below Home Assistant's header, beside its sidebar), so it
-   * opens centred there and fits it, wherever the card sits – a card in a column or a section is often narrower than the
-   * screen. Without a view around it (a preview, the demo): the window below the card's top, at most 120 px down.
+  /* The pop-up's area: the whole window, in the browser's top layer – above Home Assistant's header and sidebar and every
+   * other card, however the dashboard stacks them. A browser without a top layer: the whole dashboard view the card is in
+   * (below Home Assistant's header, beside its sidebar), so it opens centred there and fits it, wherever the card sits;
+   * without a view around it (a preview, the demo) the window below the card's top, at most 120 px down.
    * Fixed to the window – where something around the card frames fixed elements anyway (a transform or a filter of the
    * dashboard), the frame's offset is taken out. */
   _placeOverlay() {
     const vv = window.visualViewport, VW = Math.round(vv?.width || window.innerWidth), VH = Math.round(vv?.height || window.innerHeight);
+    if (TOP_LAYER) {
+      const O = { left: 0, top: 0, width: VW, height: VH };
+      Object.assign(this._popWrap.style, { left: '0px', top: '0px', width: `${VW}px`, height: `${VH}px` });
+      this._O = O;
+      return O;
+    }
     let view = null;
     for (let n = this; n && !view; n = n.parentNode || n.host) if (/^hui-(sections-|masonry-|panel-|sidebar-)?view$/.test(n.localName || '')) view = n;
     const vr = view?.getBoundingClientRect();
@@ -109,6 +116,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     pop.append(zb);
     this._upd.forEach((f) => f());
     wrap.classList.add('open', 'vis');
+    topShow(wrap);
     const O = this._placeOverlay();
     const T = this._popTarget(O);
     Object.assign(pop.style, { left: `${T.l}px`, top: `${T.t}px` });
@@ -138,10 +146,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         for (const p of ['transform', 'opacity', 'filter', 'backdropFilter', 'webkitBackdropFilter', 'backgroundColor']) el.style[p] = '';
       }
       wrap.classList.remove('vis');
+      topHide(wrap);
       pop.innerHTML = '';
       this._upd = [];
       this._popKind = '';
-      if (!this._stage) this._viewCards = [];
+      if (!this._vStage) this._viewCards = [];
     };
     if (this._reduced) { done(); return; }
     const O = this._O || this._placeOverlay();
@@ -749,8 +758,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       b.addEventListener('click', () => { if (!it.keep) this._closeMenu(); it.onClick?.(); });
       m.append(b);
     }
-    // above (or below) the button
-    const rr = this._root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    // above (or below) the button – in the top layer within the window, otherwise within the card
+    m.getAnimations().forEach((an) => an.cancel());
+    topShow(m);
+    const rr = TOP_LAYER ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight } : this._root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
     m.style.minWidth = `${Math.max(250, ar.width)}px`;
     const mw = m.offsetWidth, mh = m.offsetHeight;
     const left = clamp(ar.left - rr.left, 12, rr.width - mw - 12);
@@ -763,7 +774,6 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._menuAnchor = anchor;
     anchor.classList.add('open');
     anchor.setAttribute('aria-expanded', 'true');
-    m.getAnimations().forEach((an) => an.cancel());
     m.classList.add('open');
     if (this._reduced) return;
     const oy = above ? 10 : -10;
@@ -778,11 +788,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (!m || !m.classList.contains('open')) return;
     if (this._menuAnchor) { this._menuAnchor.classList.remove('open'); this._menuAnchor.setAttribute('aria-expanded', 'false'); }
     this._menuAnchor = null;
-    if (this._reduced) { m.classList.remove('open'); return; }
+    if (this._reduced) { m.classList.remove('open'); topHide(m); return; }
     m.getAnimations().forEach((an) => an.cancel());
     const an = m.animate([{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(.96)', filter: 'blur(4px)' }],
       { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
-    an.onfinish = () => { m.classList.remove('open'); an.cancel(); };
+    an.onfinish = () => { m.classList.remove('open'); an.cancel(); topHide(m); };
   },
 
   /* ---------------------------------------------------------------- Modes: scenes + scripts with a label in Home Assistant */
