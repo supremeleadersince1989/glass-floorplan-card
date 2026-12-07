@@ -155,9 +155,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     const preview = this._inPreview();
     // a box from the dashboard (rows in a sections view, `height`): exactly its height – the plan shrinks as far as needed
     const avail = this._ev ? this._ev.h : box || preview ? box : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
-    // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
-    const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
+    // the Home card as a row on the side opposite the floor slider – below the tiles, or above the plan when the slider is
+    // below it (_dockSide) – and the tab bar at the bottom – unless they were put into the plan
+    const below = !!this._gcard?.classList.contains('dock'), cTop = below && this._dockSide().side === 'top', dock = M.layers.length > 1 && !M.widgets.bar;
+    const gH = below ? 72 : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
     // the floor navigator: a row above the plan or below it (`mobile: { floor_slider: bottom }`, 16-floors), in the middle
     let NV = null, nh = 0;
@@ -173,18 +174,19 @@ Object.assign(GlassFloorplanCard.prototype, {
       });
       if (!fb) { this._navEl.style.top = `${sy}px`; sy += nh; }
     }
+    if (cTop) { this._gcard.style.top = `${sy}px`; sy += gH + 10; }
     // below the plan: the row comes first, then the tiles and the Home card
     const nb = fb ? nh : 0;
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    if (avail) pu = Math.min(pu, Math.max(pu * (box ? 0.55 : 0.74), (avail - gH - 8 - tabsH - sy - 6 - nb - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * (box ? 0.55 : 0.74), (avail - (cTop ? 0 : gH + 8) - tabsH - sy - 6 - nb - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.9);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + nb + (rowH ? rowH + 10 : 0));
     if (fb && this._navEl) this._navEl.style.top = `${Math.round(sy + sh + 10)}px`;
-    const need = gTop + gH + tabsH, H = box || Math.max(avail, need);
+    const need = (cTop ? gTop - 8 : gTop + gH) + tabsH, H = box || Math.max(avail, need);
     if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     this._boxScroll(box && need > box ? need : 0);
     // in a box the tab bar sits at the bottom of the card (or of what scrolls in it), not at the screen's edge
@@ -198,7 +200,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     s.setProperty('--sy', `${sy}px`);
     // (a plan that shrank to fit a box: the Home card and the tiles below it keep the card's width)
     const g = 13 * u, l = box ? pad : sx + (B[0] - S.x) * pu + g / 2, w = box ? W - 2 * pad : (B[2] - B[0]) * pu - g;
-    if (below) Object.assign(this._gcard.style, { left: `${l.toFixed(1)}px`, top: `${gTop}px`, width: `${w.toFixed(1)}px`, height: `${gH}px` });
+    // (the Home card: the card's whole width, like the slider's row)
+    if (below) Object.assign(this._gcard.style, { left: `${pad}px`, ...(cTop ? {} : { top: `${gTop}px` }), width: `${W - 2 * pad}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8 + nb)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });
     this._u = u;
     this._pu = pu;

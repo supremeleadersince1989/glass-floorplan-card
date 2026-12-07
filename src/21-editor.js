@@ -1787,6 +1787,8 @@ class GfcEditor extends HTMLElement {
 function normEditorConfig(c) {
   // the card follows Home Assistant's language: an old `language` key goes
   delete c.language;
+  // the backgrounds `dark` (`true`) and `glass` are gone: like the dashboard's cards (the default)
+  if (c.background === true || c.background === 'dark' || c.background === 'glass') delete c.background;
   // rooms by their corner points (rounded; points in the middle of a wall stay – they are where a wall can be moved in
   // part); a room without a usable outline is dropped
   c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).map((r, i) => {

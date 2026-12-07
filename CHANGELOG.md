@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0
+
+Nothing to change in your configuration. `background: dark` (or `true`) and `background: glass` are gone: such a card looks like your other cards now (the default); the editor removes the key the next time you save.
+
+**Changed**
+- **The Home card beside the plan, opposite the floor slider**: it leaves the plan's corner and sits outside the plan on the side across from the floor slider, in the slider's glass – a column with *Mode* and *All off* stacked when the slider is on the left or right (by default: the slider left, the card right), a row with the buttons side by side when the slider is above or below the plan. On a phone it is a row as wide as the card: at the bottom, or at the top when the slider is below the plan. With little room it leaves out the strip, then the buttons' words. Floor plan editor: *Tiles → Layer card → Place*: *Beside the plan* or *In the plan* (a free corner as before, with its three sizes; `widgets: { card: { place: plan } }`)
+- **Two backgrounds**: *Like your cards* (the default) and *None*. *Dark* and *Glass* are gone
+
 ## 0.23.2
 
 Nothing to change in your configuration.

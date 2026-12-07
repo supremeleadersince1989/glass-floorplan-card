@@ -36,16 +36,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* background: false – no own background, the dashboard shows through (the glass blurs it) */
 .root.nobg { background: transparent; }
 .root.nobg .bg { display: none; }
-/* background: glass – a tinted, blurred pane like the cards of glass themes (Liquid Glass): the dashboard shows through,
- * the plan's own colour wash stays faintly. Takes the theme's blur, corner radius and border colour when it sets them. */
-.root.glassbg { background: transparent; border-radius: var(--ha-card-border-radius, 22px); }
-/* the pane is its own layer: a backdrop-filter on .root itself would make it the frame of the fixed pop-up – which then
- * opened shifted and was cut off at the card's edge */
-.root.glassbg::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: rgba(20, 25, 40, .42);
-  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4)); backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4));
-  box-shadow: inset 0 0 0 var(--ha-card-border-width, 1px) var(--ha-card-border-color, rgba(255, 255, 255, .1)); }
-.root.glassbg .bg { opacity: .55; }
 /* background: card (the default) – the card looks like the dashboard's other cards: a real ha-card behind the plan takes the
  * theme's background, corners, rim, shadow and blur (also those a theme sets through card-mod); outside Home Assistant the
  * same variables with Home Assistant's defaults. The plan's own colour wash stays faintly. */

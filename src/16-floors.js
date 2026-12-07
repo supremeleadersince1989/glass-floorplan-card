@@ -63,6 +63,45 @@ function roundedInset(P, inset, rad) {
 }
 
 const STYLES_F = `
+/* the Home card beside the plan, on the side opposite the floor slider: in the slider's glass, a column (laptop, slider left or
+ * right) or a row (slider above or below, and on a phone) – its buttons stacked or side by side like the slider's floors */
+.gcard.dock { --ds: 1; z-index: 6; padding: 8px; border-radius: 26px; overflow: hidden;
+  background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
+.gcard.dock > .gv { height: auto; }
+.gcard.dock .gk { font-size: calc(11.5px * var(--ds)); }
+.gcard.dock .gt b { font-size: calc(21px * var(--ds)); }
+.gcard.dock .gt span { font-size: calc(13.5px * var(--ds)); }
+.gcard.dock .gs { font-size: calc(12.5px * var(--ds)); }
+.gcard.dock .segs i { height: 5px; }
+.gcard.dock .gbtns { gap: 6px; }
+.gcard.dock .gbtn { flex: none; height: calc(46px * var(--ds)); border-radius: 999px; padding: 0 calc(16px * var(--ds)); font-size: calc(15px * var(--ds)); }
+.gcard.dock.fi .gbtn { width: calc(46px * var(--ds)); padding: 0; }
+/* a column: the words on top, the strip, the buttons stacked below – in the middle of the card's height */
+.gcard.dock.v { transform: translateY(-50%); }
+.gcard.dock.v > .gv { padding: 8px 8px 0; }
+.gcard.dock.v .gt { flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
+.gcard.dock.v .gt b { max-width: 100%; }
+.gcard.dock.v .gs { white-space: normal; }
+.gcard.dock.v .segs { margin: 0; padding: 12px 0 4px; flex-wrap: wrap; row-gap: 5px; }
+.gcard.dock.v .segs i { flex: 1 0 10px; }
+.gcard.dock.v .gbtns { flex-direction: column; margin: 12px -8px 0; }
+.gcard.dock.v.fi .gbtns { flex-direction: row; justify-content: center; }
+/* a row: the words on the left, the strip in the middle, the buttons side by side on the right */
+.gcard.dock.h > .gv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 16px;
+  height: 100%; padding-left: 12px; }
+.gcard.dock.h .gk { grid-column: 1; grid-row: 1; }
+.gcard.dock.h .gt { grid-column: 1; grid-row: 2; justify-content: flex-start; gap: 8px; margin-top: 1px; }
+.gcard.dock.h .gt b { min-width: 0; }
+.gcard.dock.h .gs { display: none; }
+.gcard.dock.h .segs { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; padding: 0; }
+.gcard.dock.h .gbtns { grid-column: 3; grid-row: 1 / 3; align-self: center; margin: 0; }
+.gcard.dock.h .gbtn { height: calc(100% - 0px); min-height: 40px; max-height: 56px; }
+.gcard.dock.h .gbtns { height: 100%; align-items: center; }
+.m .gcard.dock { padding: 6px; }
+.m .gcard.dock .gbtn { height: 48px; }
+.m .gcard.dock.fi .gbtn { width: 48px; }
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
   border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;
@@ -137,6 +176,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     return `<div class="floors${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}" style="${M.fopt.corner ? `left:calc(${G.px(R[0])}% + var(--gap) / 2);top:calc(${G.py(R[1])}% + var(--gap) / 2);transform:none` : G.at(center(R))}"><i class="fknob"></i>
       ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}"><b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+
+  /* where the Home card goes when it is not in the plan: the side opposite the floor slider – laptop: `floor_slider` (also
+   * without floors: by default the slider's place is the left, the card's the right), phone: `mobile.floor_slider` */
+  _dockSide() {
+    const opp = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
+    const side = opp[this._m ? floorSideM(this._config) : floorSide(this._config)];
+    return { side, row: side === 'top' || side === 'bottom' };
   },
 
   /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */

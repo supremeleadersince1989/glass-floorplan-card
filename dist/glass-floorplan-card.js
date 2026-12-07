@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.23.2';
+const VERSION = '0.24.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1019,7 +1019,9 @@ function placeWidgets(M, mobile) {
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
   // the layer card ("Home") can be switched off: `home_card: false` (both views) or `widgets: { card: false }` (one view)
   M.showCard = M.cfg.home_card !== false && !oc.off;
-  const needCard = M.showCard && (!mobile || !!oc.rect || oc.place === 'plan') && !(M.sideCard && !mobile && !oc.rect);
+  // the Home card goes into the plan only when it was placed there (a rect, or `place: plan`); otherwise it sits beside the
+  // plan on the side opposite the floor slider (laptop) / below or above it (phone) – `M.cardDock`
+  const needCard = M.showCard && (!!oc.rect || oc.place === 'plan');
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -1195,7 +1197,8 @@ function placeWidgets(M, mobile) {
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;
   // the layer bar next to the plan (desktop) or back at the bottom of the screen (phone)
   const left = tiles.filter((k) => !out[k]);
-  if (left.length || (!mobile && !out.card && M.showCard)) out.side = { tiles: left, card: !mobile && !out.card && M.showCard };
+  if (left.length) out.side = { tiles: left, card: false };
+  M.cardDock = M.showCard && !out.card;
   if (needBar && !out.bar && !mobile) {
     if (M.wopt.barH) { const cx = (B[0] + B[2]) / 2; out.bar = [cx - BAR.w / 2, B[3], cx + BAR.w / 2, B[3] + BAR.h]; }
     else { const cy = B[1] + (B[3] - B[1]) * 0.36; out.bar = [B[0] - BAR.w, cy - BAR.h / 2, B[0], cy + BAR.h / 2]; }
@@ -1373,16 +1376,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 /* background: false – no own background, the dashboard shows through (the glass blurs it) */
 .root.nobg { background: transparent; }
 .root.nobg .bg { display: none; }
-/* background: glass – a tinted, blurred pane like the cards of glass themes (Liquid Glass): the dashboard shows through,
- * the plan's own colour wash stays faintly. Takes the theme's blur, corner radius and border colour when it sets them. */
-.root.glassbg { background: transparent; border-radius: var(--ha-card-border-radius, 22px); }
-/* the pane is its own layer: a backdrop-filter on .root itself would make it the frame of the fixed pop-up – which then
- * opened shifted and was cut off at the card's edge */
-.root.glassbg::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: rgba(20, 25, 40, .42);
-  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4)); backdrop-filter: var(--glass-blur, blur(30px) saturate(1.4));
-  box-shadow: inset 0 0 0 var(--ha-card-border-width, 1px) var(--ha-card-border-color, rgba(255, 255, 255, .1)); }
-.root.glassbg .bg { opacity: .55; }
 /* background: card (the default) – the card looks like the dashboard's other cards: a real ha-card behind the plan takes the
  * theme's background, corners, rim, shadow and blur (also those a theme sets through card-mod); outside Home Assistant the
  * same variables with Home Assistant's defaults. The plan's own colour wash stays faintly. */
@@ -2220,9 +2213,9 @@ function roomShape(R, P) {
 }
 const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.max(s[1] - y, 0, y - s[3]));
 
-/* background: not set / card – like the dashboard's other cards (a real ha-card, styled by the theme) · true / dark – the
- * card's own dark background · glass – a tinted, blurred pane · false – none */
-const bgMode = (b) => (b === false || b === 'none' ? 'off' : b === 'glass' ? 'glass' : b === true || b === 'dark' ? 'dark' : 'card');
+/* background: not set / card – like the dashboard's other cards (a real ha-card, styled by the theme) · false – none.
+ * The former `dark` / `true` and `glass` are `card` now */
+const bgMode = (b) => (b === false || b === 'none' ? 'off' : 'card');
 
 class GlassFloorplanCard extends HTMLElement {
   constructor() {
@@ -2481,7 +2474,7 @@ class GlassFloorplanCard extends HTMLElement {
 
     const pov = TOP_LAYER ? ' popover="manual"' : '';
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${{ off: ' nobg', glass: ' glassbg', dark: '', card: ' cardbg' }[bgMode(this._config.background)]}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
@@ -2494,9 +2487,9 @@ class GlassFloorplanCard extends HTMLElement {
       ${Wd.card ? `<div class="gcard${cmp}" style="${G.tile(Wd.card)}"></div>` : ''}
       <div class="tip"></div>
     </div>
-    ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
+    ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}"></div>` : ''}
     ${M.fnav ? this._floorNavHtml() : ''}
-    ${this._m && M.rooms.length && !Wd.card && M.showCard ? `<div class="gcard${cmp}"></div>` : ''}
+    ${M.rooms.length && M.cardDock ? `<div class="gcard dock ${this._dockSide().row ? 'h' : 'v'}"></div>` : ''}
     ${empty}
   </div>
   ${M.dep ? '<div class="dview"></div>' : ''}
@@ -2644,11 +2637,25 @@ class GlassFloorplanCard extends HTMLElement {
     // left / right a column, top / bottom a row
     const nav = this._navEl, fs = nav ? floorSide(this._config) : 'left', fRow = fs === 'top' || fs === 'bottom';
     const ngap = nav ? clamp(Math.round(W * 0.018), 14, 30) : 0, availH = (avail || window.innerHeight * 0.8) - 2 * (padY || 16);
-    const NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(Math.round(W * 0.2), availH);
+    let NV = !nav ? { w: 0, h: 0 } : fRow ? this._sizeNav(W - 2 * padX - sideW - sgap, Math.max(56, availH * 0.24)) : this._sizeNav(Math.round(W * 0.2), availH);
     // the room it takes beside the plan (nw) or above / below it (nh)
-    const nw = nav && !fRow ? NV.w + ngap : 0, nh = nav && fRow ? NV.h + ngap : 0;
-    let pu = (W - 2 * padX - sideW - sgap - nw) / S.w;
-    if (screen) pu = Math.min(pu, (avail - 2 * padY - nh) / S.h);
+    let nw = nav && !fRow ? NV.w + ngap : 0;
+    const nh = nav && fRow ? NV.h + ngap : 0;
+    // the Home card on the side opposite the floor slider (_dockSide): a column as wide as its words and buttons need, or a
+    // row one line high – like the slider, outside the plan
+    // (a card too narrow for one more column beside the plan – a column on a laptop: the Home card turns into a row below it)
+    const gd = this._gcard?.classList.contains('dock') ? this._gcard : null, dgap = gd ? clamp(Math.round(W * 0.018), 14, 30) : 0;
+    let ds = gd ? this._dockSide().side : null;
+    if ((ds === 'left' || ds === 'right') && W - 2 * padX - nw - sideW - sgap - Math.min(170, Math.round(W * 0.24)) - dgap < W * 0.4) ds = 'bottom';
+    const dRow = ds === 'top' || ds === 'bottom';
+    if (gd) { gd.classList.toggle('h', dRow); gd.classList.toggle('v', !dRow); }
+    const DW = gd && !dRow ? clamp(Math.round(W * 0.16), Math.min(170, Math.round(W * 0.24)), 250) : 0;
+    const DH = gd && dRow ? clamp(Math.round(availH * 0.11), 60, 80) : 0;
+    // a slider column beside a Home card row: it stays within the plan's height
+    if (nav && !fRow && dRow) { NV = this._sizeNav(Math.round(W * 0.2), availH - DH - dgap); nw = NV.w + ngap; }
+    const cw = DW ? DW + dgap : 0, ch = DH ? DH + dgap : 0;
+    let pu = (W - 2 * padX - sideW - sgap - nw - cw) / S.w;
+    if (screen) pu = Math.min(pu, (avail - 2 * padY - nh - ch) / S.h);
     // the plan grows and shrinks with the space it is given – a wide screen draws it large, a narrow column small
     // (a narrow card – a column on a laptop – may draw it smaller than a quarter, so everything still fits side by side)
     let u = clamp(pu * D, box || W < 900 ? 0.05 : 0.25, 4);
@@ -2657,9 +2664,11 @@ class GlassFloorplanCard extends HTMLElement {
     let sw = S.w * pu, sh = S.h * pu;
     // `fit: screen` (the default): the card takes the whole visible height and the plan sits in its middle – also where
     // the width limits the plan (a tall window, a column), and on every floor alike. `fit: width`: the plan's own height
-    const H = avail || Math.round(sh + 2 * padY + nh);
-    // navigator, plan and side column together in the middle of the card (on the right: plan, navigator, side column)
-    let sx = Math.round((W - sw - sideW - sgap - nw) / 2) + (fs === 'left' ? nw : 0), sy = Math.round((H - sh - nh) / 2) + (fs === 'top' ? nh : 0);
+    const H = avail || Math.round(sh + 2 * padY + nh + ch);
+    // navigator, Home card, plan and side column together in the middle of the card (on the right: plan, navigator or Home card,
+    // side column)
+    let sx = Math.round((W - sw - sideW - sgap - nw - cw) / 2) + (fs === 'left' ? nw : 0) + (ds === 'left' ? cw : 0);
+    let sy = Math.round((H - sh - nh - ch) / 2) + (fs === 'top' ? nh : 0) + (ds === 'top' ? ch : 0);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -2671,10 +2680,11 @@ class GlassFloorplanCard extends HTMLElement {
       const g = 13 * u, h = (B[3] - B[1]) * pu - g;
       // in a box the column may not reach past the card's bottom edge (a low box: it gets the card's whole height – less the
       // floor slider's row above or below the plan: the column stays on the plan's side of it, also in a free-size card)
-      const lo = fs === 'top' ? Math.max(padY, sy - ngap / 2) : padY, hi = fs === 'bottom' ? Math.min(H - padY, sy + sh + ngap / 2) : H - padY;
-      const fit = box || fRow, sh2 = fit ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
+      const above = fs === 'top' || ds === 'top', below = fs === 'bottom' || ds === 'bottom';
+      const lo = above ? Math.max(padY, sy - ngap / 2) : padY, hi = below ? Math.min(H - padY, sy + sh + ngap / 2) : H - padY;
+      const fit = box || fRow || dRow, sh2 = fit ? Math.min(Math.max(h, 200), hi - lo) : Math.max(h, 200);
       const top = fit ? clamp(sy + (B[1] - S.y) * pu + g / 2 - Math.max(0, (sh2 - h) / 2), lo, hi - sh2) : sy + (B[1] - S.y) * pu + g / 2;
-      Object.assign(side.style, { left: `${sx + sw + sgap + (fs === 'right' ? nw : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
+      Object.assign(side.style, { left: `${sx + sw + sgap + (fs === 'right' ? nw : 0) + (ds === 'right' ? cw : 0)}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${sh2.toFixed(1)}px` });
       // (a column lower than its Home card – a low box: drawn smaller, so the card stays inside the column)
       side.style.setProperty('--su', `${clamp(Math.min(sideW / 400, fit ? sh2 / 220 : Infinity), 0.4, 1.7).toFixed(4)}px`);
     }
@@ -2687,7 +2697,21 @@ class GlassFloorplanCard extends HTMLElement {
         left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, end - rw))}px`, top: `${Math.round(t)}px`,
         transform: k < 1 ? `scale(${k.toFixed(4)})` : '', transformOrigin: k < 1 ? '0 0' : '',
       });
-    } else if (nav) Object.assign(nav.style, { left: `${fs === 'right' ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round((H - NV.h) / 2)}px` });
+    } else if (nav) {
+      const t0 = ds === 'top' ? sy - dgap / 2 : padY, t1 = ds === 'bottom' ? sy + sh + dgap / 2 : H - padY;
+      Object.assign(nav.style, { left: `${fs === 'right' ? sx + sw + ngap : sx - ngap - NV.w}px`, top: `${Math.round(clamp((dRow ? t0 + t1 : H) / 2 - NV.h / 2, t0, Math.max(t0, t1 - NV.h)))}px` });
+    }
+    // the Home card: a column in the card's middle height, a row in the middle of the plan's width (at least wide enough for
+    // its words, the strip and the buttons – inside the card)
+    if (gd && dRow) {
+      const rw = Math.min(W - 2 * padX, Math.max(sw, Math.min(440, W - 2 * padX)));
+      Object.assign(gd.style, { left: `${Math.round(clamp(sx + (sw - rw) / 2, padX, W - padX - rw))}px`, top: `${Math.round(ds === 'top' ? sy - dgap - DH : sy + sh + dgap)}px`,
+        width: `${Math.round(rw)}px`, height: `${DH}px`, maxHeight: '' });
+    } else if (gd) {
+      Object.assign(gd.style, { left: `${ds === 'right' ? sx + sw + dgap : sx - dgap - DW}px`, top: `${Math.round(H / 2)}px`, width: `${DW}px`, height: '',
+        maxHeight: `${Math.round(H - 2 * padY)}px` });
+    }
+    if (gd) gd.style.setProperty('--ds', `${clamp(W / 1440, 0.82, 1.15).toFixed(3)}`);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -3348,6 +3372,14 @@ class GlassFloorplanCard extends HTMLElement {
   _fitGcard() {
     const g = this._gcard, v = g?.firstElementChild;
     if (!v || !g.clientHeight) return;
+    // beside the plan: a row gives up the strip, then the buttons' words; a column the subtitle, the strip, the words
+    if (g.classList.contains('dock')) {
+      g.classList.remove('f1', 'f2', 'f3', 'fi');
+      const row = g.classList.contains('h'), over = () => (row ? v.scrollWidth > v.clientWidth + 1 : g.scrollHeight > g.clientHeight + 1)
+        || [...g.querySelectorAll('.gbtn > span, .gt b')].some((s) => s.scrollWidth > s.clientWidth + 1);
+      for (const c of row ? ['f2', 'fi'] : ['f1', 'f2', 'fi']) { if (!over()) break; g.classList.add(c); }
+      return;
+    }
     g.classList.remove('f1', 'f2', 'f3', 'fi');
     for (const c of ['f1', 'f2', 'f3']) { if (v.scrollHeight <= v.clientHeight + 1) break; g.classList.add(c); }
     if ([...g.querySelectorAll('.gbtn > span')].some((s) => s.scrollWidth > s.clientWidth + 1)) g.classList.add('fi');
@@ -5622,9 +5654,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     const preview = this._inPreview();
     // a box from the dashboard (rows in a sections view, `height`): exactly its height – the plan shrinks as far as needed
     const avail = this._ev ? this._ev.h : box || preview ? box : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0) - (cp ? 12 : 0)));
-    // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
-    const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
+    // the Home card as a row on the side opposite the floor slider – below the tiles, or above the plan when the slider is
+    // below it (_dockSide) – and the tab bar at the bottom – unless they were put into the plan
+    const below = !!this._gcard?.classList.contains('dock'), cTop = below && this._dockSide().side === 'top', dock = M.layers.length > 1 && !M.widgets.bar;
+    const gH = below ? 72 : 0, tabsH = dock ? 78 + this._safeB : Math.max(16, cp);
     let sy = Math.max(4, cp);
     // the floor navigator: a row above the plan or below it (`mobile: { floor_slider: bottom }`, 16-floors), in the middle
     let NV = null, nh = 0;
@@ -5640,18 +5673,19 @@ Object.assign(GlassFloorplanCard.prototype, {
       });
       if (!fb) { this._navEl.style.top = `${sy}px`; sy += nh; }
     }
+    if (cTop) { this._gcard.style.top = `${sy}px`; sy += gH + 10; }
     // below the plan: the row comes first, then the tiles and the Home card
     const nb = fb ? nh : 0;
     // tiles that did not fit into the plan: rows under it
     const rows = Math.max(this._sideEl ? this._sideRows || 1 : 0, M.sideRowsAll || 0), rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    if (avail) pu = Math.min(pu, Math.max(pu * (box ? 0.55 : 0.74), (avail - gH - 8 - tabsH - sy - 6 - nb - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * (box ? 0.55 : 0.74), (avail - (cTop ? 0 : gH + 8) - tabsH - sy - 6 - nb - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.9);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + nb + (rowH ? rowH + 10 : 0));
     if (fb && this._navEl) this._navEl.style.top = `${Math.round(sy + sh + 10)}px`;
-    const need = gTop + gH + tabsH, H = box || Math.max(avail, need);
+    const need = (cTop ? gTop - 8 : gTop + gH) + tabsH, H = box || Math.max(avail, need);
     if (!box && this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     this._boxScroll(box && need > box ? need : 0);
     // in a box the tab bar sits at the bottom of the card (or of what scrolls in it), not at the screen's edge
@@ -5665,7 +5699,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     s.setProperty('--sy', `${sy}px`);
     // (a plan that shrank to fit a box: the Home card and the tiles below it keep the card's width)
     const g = 13 * u, l = box ? pad : sx + (B[0] - S.x) * pu + g / 2, w = box ? W - 2 * pad : (B[2] - B[0]) * pu - g;
-    if (below) Object.assign(this._gcard.style, { left: `${l.toFixed(1)}px`, top: `${gTop}px`, width: `${w.toFixed(1)}px`, height: `${gH}px` });
+    // (the Home card: the card's whole width, like the slider's row)
+    if (below) Object.assign(this._gcard.style, { left: `${pad}px`, ...(cTop ? {} : { top: `${gTop}px` }), width: `${W - 2 * pad}px`, height: `${gH}px` });
     if (this._sideEl) Object.assign(this._sideEl.style, { left: `${l.toFixed(1)}px`, top: `${Math.round(sy + sh + 8 + nb)}px`, width: `${w.toFixed(1)}px`, height: `${rowH}px` });
     this._u = u;
     this._pu = pu;
@@ -7932,6 +7967,45 @@ function roundedInset(P, inset, rad) {
 }
 
 const STYLES_F = `
+/* the Home card beside the plan, on the side opposite the floor slider: in the slider's glass, a column (laptop, slider left or
+ * right) or a row (slider above or below, and on a phone) – its buttons stacked or side by side like the slider's floors */
+.gcard.dock { --ds: 1; z-index: 6; padding: 8px; border-radius: 26px; overflow: hidden;
+  background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
+.gcard.dock > .gv { height: auto; }
+.gcard.dock .gk { font-size: calc(11.5px * var(--ds)); }
+.gcard.dock .gt b { font-size: calc(21px * var(--ds)); }
+.gcard.dock .gt span { font-size: calc(13.5px * var(--ds)); }
+.gcard.dock .gs { font-size: calc(12.5px * var(--ds)); }
+.gcard.dock .segs i { height: 5px; }
+.gcard.dock .gbtns { gap: 6px; }
+.gcard.dock .gbtn { flex: none; height: calc(46px * var(--ds)); border-radius: 999px; padding: 0 calc(16px * var(--ds)); font-size: calc(15px * var(--ds)); }
+.gcard.dock.fi .gbtn { width: calc(46px * var(--ds)); padding: 0; }
+/* a column: the words on top, the strip, the buttons stacked below – in the middle of the card's height */
+.gcard.dock.v { transform: translateY(-50%); }
+.gcard.dock.v > .gv { padding: 8px 8px 0; }
+.gcard.dock.v .gt { flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
+.gcard.dock.v .gt b { max-width: 100%; }
+.gcard.dock.v .gs { white-space: normal; }
+.gcard.dock.v .segs { margin: 0; padding: 12px 0 4px; flex-wrap: wrap; row-gap: 5px; }
+.gcard.dock.v .segs i { flex: 1 0 10px; }
+.gcard.dock.v .gbtns { flex-direction: column; margin: 12px -8px 0; }
+.gcard.dock.v.fi .gbtns { flex-direction: row; justify-content: center; }
+/* a row: the words on the left, the strip in the middle, the buttons side by side on the right */
+.gcard.dock.h > .gv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 16px;
+  height: 100%; padding-left: 12px; }
+.gcard.dock.h .gk { grid-column: 1; grid-row: 1; }
+.gcard.dock.h .gt { grid-column: 1; grid-row: 2; justify-content: flex-start; gap: 8px; margin-top: 1px; }
+.gcard.dock.h .gt b { min-width: 0; }
+.gcard.dock.h .gs { display: none; }
+.gcard.dock.h .segs { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; padding: 0; }
+.gcard.dock.h .gbtns { grid-column: 3; grid-row: 1 / 3; align-self: center; margin: 0; }
+.gcard.dock.h .gbtn { height: calc(100% - 0px); min-height: 40px; max-height: 56px; }
+.gcard.dock.h .gbtns { height: 100%; align-items: center; }
+.m .gcard.dock { padding: 6px; }
+.m .gcard.dock .gbtn { height: 48px; }
+.m .gcard.dock.fi .gbtn { width: 48px; }
 /* Floors: a glass slider – the top floor on top, a white knob springs (or is dragged) to the floor shown */
 .floors { position: absolute; z-index: 8; display: flex; flex-direction: column-reverse; gap: calc(4 * var(--u)); padding: max(4px, calc(6 * var(--u)));
   border-radius: 999px; transform: translate(-50%, -50%); touch-action: none; cursor: grab;
@@ -8006,6 +8080,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     return `<div class="floors${h ? ' h' : ''}" role="slider" tabindex="0" aria-label="${esc(t('floors'))}" aria-orientation="${h ? 'horizontal' : 'vertical'}"
       aria-valuemin="0" aria-valuemax="${F.length - 1}" aria-valuenow="${M.floor}" aria-valuetext="${esc(cur.name)}" style="${M.fopt.corner ? `left:calc(${G.px(R[0])}% + var(--gap) / 2);top:calc(${G.py(R[1])}% + var(--gap) / 2);transform:none` : G.at(center(R))}"><i class="fknob"></i>
       ${F.map((f) => `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}"><b>${esc(f.short)}</b></button>`).join('')}</div>`;
+  },
+
+  /* where the Home card goes when it is not in the plan: the side opposite the floor slider – laptop: `floor_slider` (also
+   * without floors: by default the slider's place is the left, the card's the right), phone: `mobile.floor_slider` */
+  _dockSide() {
+    const opp = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
+    const side = opp[this._m ? floorSideM(this._config) : floorSide(this._config)];
+    return { side, row: side === 'top' || side === 'bottom' };
   },
 
   /* the floor navigator (when the slider was not placed by hand): a miniature of every floor next to its label */
@@ -10690,6 +10772,8 @@ class GfcEditor extends HTMLElement {
 function normEditorConfig(c) {
   // the card follows Home Assistant's language: an old `language` key goes
   delete c.language;
+  // the backgrounds `dark` (`true`) and `glass` are gone: like the dashboard's cards (the default)
+  if (c.background === true || c.background === 'dark' || c.background === 'glass') delete c.background;
   // rooms by their corner points (rounded; points in the middle of a wall stay – they are where a wall can be moved in
   // part); a room without a usable outline is dropped
   c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).map((r, i) => {
@@ -11976,7 +12060,7 @@ Object.assign(GfcEditor.prototype, {
     if (fixed) I.append(this._fieldEl(t('ed_boxHeight'), this._inp(c.height ?? '', (v) => set('height', /^\s*\d+(\.\d+)?\s*$/.test(v) ? +v : v.trim(), ''), { placeholder: t('ed_boxHeight_ph') })));
     I.append(this._fieldEl(t('ed_boxWidth'), this._inp(c.width ?? '', (v) => set('width', /^\s*\d+(\.\d+)?\s*$/.test(v) ? +v : v.trim(), ''), { placeholder: t('ed_boxWidth_ph') })));
     I.append(this._el(`<p class="small">${esc(t('ed_box_help'))}</p>`));
-    I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['dark', t('ed_bg_dark')], ['glass', t('ed_bg_glass')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', { off: false, glass: 'glass', dark: 'dark' }[v] ?? 'card', 'card')))));
+    I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', v === 'off' ? false : 'card', 'card')))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
     I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
@@ -12292,7 +12376,7 @@ Object.assign(STR.en, {
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: the phone layout on a phone (a screen less than 600 px on its short side), the laptop layout on a tablet or computer – however wide the card is.', ed_rotate_phone: 'Turn the plan on phones',
-  ed_background: 'Background', ed_bg_card: 'Like your cards', ed_bg_dark: 'Dark', ed_bg_on: 'Shown', ed_bg_glass: 'Glass', ed_bg_off: 'None', ed_background_help: 'Like your cards: the background, corners and rim of your theme’s cards. Dark: the card’s own dark background. Glass: a semi-transparent, blurred pane that suits glass themes like Liquid Glass. None: no background of its own. Either way the dashboard shows through.',
+  ed_background: 'Background', ed_bg_card: 'Like your cards', ed_bg_on: 'Shown', ed_bg_off: 'None', ed_background_help: 'Like your cards: the background, corners and rim of your theme’s cards. None: no background of its own – the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_fit_box: 'Fixed size', ed_boxHeight: 'Card height', ed_boxHeight_ph: 'e.g. 600 or 70vh – empty: the dashboard\'s rows', ed_boxWidth: 'Card width', ed_boxWidth_ph: 'Full width – e.g. 900 or 80%', ed_box_help: 'Fixed size: the card is exactly this high (in a sections view also the rows you give it in the dashboard editor, tab Layout) and the plan, floor slider and tiles scale to fit. Numbers are pixels.', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
   ed_ha_empty: 'No floor plan yet. Open the editor and draw your home – a photo of your floor plan helps.',
@@ -12375,7 +12459,7 @@ Object.assign(STR.de, {
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: die Handy-Ansicht auf einem Handy (Bildschirm unter 600 px an der kurzen Seite), die Laptop-Ansicht auf Tablet und Computer – egal wie breit die Karte ist.', ed_rotate_phone: 'Plan am Handy drehen',
-  ed_background: 'Hintergrund', ed_bg_card: 'Wie deine Karten', ed_bg_dark: 'Dunkel', ed_bg_on: 'Anzeigen', ed_bg_glass: 'Glas', ed_bg_off: 'Keiner', ed_background_help: 'Wie deine Karten: Hintergrund, Ecken und Rand der Karten deines Themes. Dunkel: der eigene dunkle Hintergrund der Karte. Glas: eine halbdurchsichtige, weichgezeichnete Fläche, passend zu Glas-Themes wie Liquid Glass. Keiner: gar kein eigener Hintergrund. In beiden Fällen scheint das Dashboard durch.',
+  ed_background: 'Hintergrund', ed_bg_card: 'Wie deine Karten', ed_bg_on: 'Anzeigen', ed_bg_off: 'Keiner', ed_background_help: 'Wie deine Karten: Hintergrund, Ecken und Rand der Karten deines Themes. Keiner: gar kein eigener Hintergrund – das Dashboard scheint durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_fit_box: 'Feste Größe', ed_boxHeight: 'Kartenhöhe', ed_boxHeight_ph: 'z. B. 600 oder 70vh – leer: Zeilen im Dashboard', ed_boxWidth: 'Kartenbreite', ed_boxWidth_ph: 'Volle Breite – z. B. 900 oder 80%', ed_box_help: 'Feste Größe: Die Karte ist genau so hoch (in einer Abschnitte-Ansicht auch die Zeilen, die du ihr im Dashboard-Editor gibst, Reiter Layout) und Plan, Etagen-Leiste und Kacheln passen sich an. Zahlen sind Pixel.', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',
   ed_ha_empty: 'Noch kein Grundriss. Öffne den Editor und zeichne deine Wohnung – ein Foto deines Grundrisses hilft.',
@@ -12993,8 +13077,8 @@ Object.assign(GfcEditor.prototype, {
     for (const k of ['card', 'bar']) {
       if (k === 'bar' && (M?.layers.length || 0) < 2) continue;
       const o = this._widGet(k), inPlan = !!M?.widgets?.[k];
-      const where = phone && !inPlan ? t(k === 'card' ? 'ed_placeBelow' : 'ed_placeBottom') : t(o.rect ? 'ed_placedByYou' : 'ed_auto');
-      const what = k === 'card' ? (this._c.home_card === false ? t('ed_cardHidden') : t(`ed_card_${M?.wopt?.size || 'normal'}`)) : phone && !inPlan ? '' : t(M?.wopt?.barH ? 'ed_barH' : 'ed_barV');
+      const where = k === 'card' && !inPlan ? t('ed_placeBeside') : phone && !inPlan ? t('ed_placeBottom') : t(o.rect ? 'ed_placedByYou' : 'ed_auto');
+      const what = k === 'card' ? (this._c.home_card === false ? t('ed_cardHidden') : inPlan ? t(`ed_card_${M?.wopt?.size || 'normal'}`) : '') : phone && !inPlan ? '' : t(M?.wopt?.barH ? 'ed_barH' : 'ed_barV');
       const row = this._el(`<span class="ei">${icon(k === 'card' ? 'widget' : 'layers')}</span><div><b>${esc(t(`ed_tile_${k}`))}</b><small>${esc([what, where].filter(Boolean).join(' · '))}</small></div><span class="ego">${icon('chevR')}</span>`, 'erow');
       row.style.cursor = 'pointer';
       row.classList.toggle('on', s?.t === 'wid' && s.k === k);
@@ -13006,13 +13090,14 @@ Object.assign(GfcEditor.prototype, {
   /* settings of the layer card / the layer bar in the view shown */
   _cardBarPanel(I, k) {
     const o = this._widGet(k), phone = this._mode === 'phone', M = this._card?._M, inPlan = !!M?.widgets?.[k];
-    const lead = o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : !phone ? 'ed_tileSide' : o.place === 'plan' ? 'ed_noFreeSpot' : k === 'card' ? 'ed_cardBelowLead' : 'ed_barDockLead';
+    const lead = o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : o.place === 'plan' ? 'ed_noFreeSpot' : k === 'card' ? 'ed_cardBesideLead' : !phone ? 'ed_tileSide' : 'ed_barDockLead';
     I.append(this._el(`<h2>${esc(t(`ed_tile_${k}`))}</h2><p class="lead">${esc(t(k === 'card' ? 'ed_cardWhat' : 'ed_barWhat'))} ${esc(t(lead))}</p>`));
     this._viewSwitch(I);
     const set = (patch) => this._change(() => this._widSet(k, patch), { keepSel: true });
-    if (phone) {
+    // the Home card beside the plan (laptop and phone), or in it; the bar on a phone at the bottom of the screen, or in the plan
+    if (phone || k === 'card') {
       const v = o.rect || o.place === 'plan' ? 'plan' : 'out';
-      I.append(this._fieldEl(t('ed_place'), this._segEl([['out', t(k === 'card' ? 'ed_placeBelow' : 'ed_placeBottom')], ['plan', t('ed_placePlan')]], v, (x) => {
+      I.append(this._fieldEl(t('ed_place'), this._segEl([['out', t(k === 'card' ? 'ed_placeBeside' : 'ed_placeBottom')], ['plan', t('ed_placePlan')]], v, (x) => {
         if (x !== v) set(x === 'plan' ? { place: 'plan' } : { place: null, rect: null });
       })));
     }
@@ -13023,8 +13108,11 @@ Object.assign(GfcEditor.prototype, {
         if ((x === 'on') !== on) this._change(() => { if (x === 'on') delete c.home_card; else c.home_card = false; }, { keepSel: true });
       })));
       if (!on) { I.append(this._el(`<p class="small">${esc(t('ed_cardHiddenHelp'))}</p>`)); return; }
-      I.append(this._fieldEl(t('ed_cardSize'), this._segEl(CARD_SIZES.map((z) => [z, t(`ed_card_${z}`)]), CARD_SIZES.includes(o.size) ? o.size : 'normal', (x) => set({ size: x === 'normal' ? null : x }))));
-      I.append(this._el(`<p class="small">${esc(t('ed_cardHelp'))}</p>`));
+      // the size: only in the plan (beside it the card takes the slider's shape)
+      if (o.rect || o.place === 'plan') {
+        I.append(this._fieldEl(t('ed_cardSize'), this._segEl(CARD_SIZES.map((z) => [z, t(`ed_card_${z}`)]), CARD_SIZES.includes(o.size) ? o.size : 'normal', (x) => set({ size: x === 'normal' ? null : x }))));
+        I.append(this._el(`<p class="small">${esc(t('ed_cardHelp'))}</p>`));
+      }
     } else if (!phone || inPlan || o.place === 'plan') {
       // turning the bar keeps its middle where it is
       const h = phone ? o.direction !== 'vertical' : o.direction === 'horizontal';
@@ -13375,6 +13463,7 @@ Object.assign(STR.en, {
   ed_place: 'Place', ed_placeBelow: 'Below the plan', ed_placeBottom: 'Bottom of the screen', ed_placePlan: 'In the plan',
   ed_barDir: 'Direction', ed_barV: 'Vertical', ed_barH: 'Horizontal',
   ed_cardBelowLead: 'It sits below the plan, where your thumb is – put it into the plan to place it yourself.',
+  ed_placeBeside: 'Beside the plan', ed_cardBesideLead: 'It sits beside the plan on the side opposite the floor slider (Settings → Floors), in the slider’s glass – a column beside a column, a row across from a row. Put it into the plan to place it yourself.',
   ed_barDockLead: 'It floats at the bottom of the screen – put it into the plan to place it yourself.',
   ed_noFreeSpot: 'No free corner in the plan – drag it where you like.',
   ed_hint_tiles_phone: 'Drag tiles, the layer card or the layer bar – the phone has places of its own',
@@ -13417,6 +13506,7 @@ Object.assign(STR.de, {
   ed_place: 'Platz', ed_placeBelow: 'Unter dem Plan', ed_placeBottom: 'Unten am Bildschirm', ed_placePlan: 'Im Plan',
   ed_barDir: 'Ausrichtung', ed_barV: 'Senkrecht', ed_barH: 'Waagerecht',
   ed_cardBelowLead: 'Sie liegt unter dem Plan, wo der Daumen ist – in den Plan gesetzt, platzierst du sie selbst.',
+  ed_placeBeside: 'Neben dem Plan', ed_cardBesideLead: 'Sie sitzt neben dem Plan, gegenüber dem Etagenregler (Optionen → Etagen), im Glas des Reglers – eine Spalte gegenüber einer Spalte, eine Zeile gegenüber einer Zeile. In den Plan gesetzt, platzierst du sie selbst.',
   ed_barDockLead: 'Sie schwebt unten am Bildschirm – in den Plan gesetzt, platzierst du sie selbst.',
   ed_noFreeSpot: 'Keine freie Ecke im Plan – zieh sie, wohin du möchtest.',
   ed_hint_tiles_phone: 'Kacheln, Ebenen-Karte oder Ebenen-Leiste ziehen – das Handy hat eigene Plätze',
