@@ -8,7 +8,7 @@
   Demo without Home Assistant: a made-up flat with a simulated `hass` (nothing leaves the browser).
   The page imitates the Home Assistant frame (sidebar 256 px, header 56 px).
   Parameters: ?floors=1 three floors with the floor slider · ?scene=evening|day|off|cleaning|playing|cold|nomodes · ?lang=en|de · ?mobile=1 (used by phone.html; below 870 px the sidebar is a drawer anyway) · ?blank=1 empty plan · ?reset=1 forget edits
-              ?sidebar=0 hides the sidebar · ?edit=1 opens the floor plan editor · ?open=kitchen opens a room's view · ?labels=name|both floor slider labels
+              ?sidebar=0 hides the sidebar · ?edit=1 opens the floor plan editor · ?open=kitchen opens a room's view · ?labels=name|both floor slider labels · ?slider=left|right floor slider side
   Local: python3 -m http.server 8765 --bind 127.0.0.1  →  http://127.0.0.1:8765/demo/
 -->
 <style>
@@ -136,6 +136,8 @@ function start() {
   if (P.get('floors') === '1' && P.get('blank') !== '1') config.floors = demoFloors();
   // ?labels=name|both: what the floor miniatures show
   if (P.get('labels')) config.floor_labels = P.get('labels');
+  // ?slider=left|right: which side of the plan the floor slider goes
+  if (P.get('slider')) config.floor_slider = P.get('slider');
   // ?height=600 / ?width=80% / ?rows=8: the card's size (a fixed height or a sections view's rows: everything scales to fit)
   for (const k of ['height', 'width']) if (P.get(k)) config[k] = /^\d+$/.test(P.get(k)) ? +P.get(k) : P.get(k);
   if (P.get('rows')) config.grid_options = { rows: +P.get('rows') };
