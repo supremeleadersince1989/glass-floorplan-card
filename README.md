@@ -48,7 +48,7 @@ One card for the whole house. The **floor slider** on the left shows a miniature
 <img src="docs/images/phone-2x.jpg" alt="Phone layout: the floor slider as a row on top, the plan upright with its lamps glowing, tiles and the Home card below" width="240" align="right">
 <img src="docs/images/phone-view-2x.jpg" alt="On the phone a room's view opens as a sheet from below" width="240" align="right">
 
-The same card turns into a phone layout on its own: the plan stands upright, the floor slider becomes a row on top, the tiles and the Home card sit below, and a room's view opens as a sheet from below.
+On a phone the same card turns into a phone layout on its own: the plan stands upright, the floor slider becomes a row on top, the tiles and the Home card sit below, and a room's view opens as a sheet from below.
 
 No second dashboard, no extra configuration.
 

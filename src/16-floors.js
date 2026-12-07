@@ -154,16 +154,17 @@ Object.assign(GlassFloorplanCard.prototype, {
         return `<button data-floor="${f.i}" tabindex="-1" class="${f.i === M.floor ? 'act' : ''}" aria-label="${esc(f.name)}">${fig}${mode === 'name' ? '' : `<b>${esc(f.short)}</b>`}</button>`;
       }).join('')}</div>`;
   },
-  /* its size for the room it has (maxW across on a phone, maxH high on a laptop): the miniatures as large as fit */
+  /* its size for the room it has (maxW across and maxH high): the miniatures as large as fit – a column no wider than maxW
+   * either (a narrow card on a laptop) */
   _sizeNav(maxW, maxH) {
     const el = this._navEl, B = this._M.bbox, n = this._M.floors.length, h = el.classList.contains('h');
     const a = clamp((B[3] - B[1]) / Math.max(1, B[2] - B[0]), 0.4, 1.5);
-    let mw = h ? clamp(Math.round(maxW / n - 62), 40, 120) : clamp(Math.round(maxW * 0.08), 72, 180);
+    let mw = h ? clamp(Math.round(maxW / n - 62), 40, 120) : clamp(Math.round(maxW * 0.4), 28, 180);
     for (let k = 0; k < 10; k++) {
       el.style.setProperty('--mw', `${mw}px`);
       el.style.setProperty('--mh', `${Math.round(mw * a)}px`);
       el.style.setProperty('--fs', `${clamp(Math.round(mw * (h ? 0.26 : 0.19)), 14, 28)}px`);
-      if (h ? el.offsetWidth <= maxW && el.offsetHeight <= maxH : el.offsetHeight <= maxH) break;
+      if (el.offsetWidth <= maxW && el.offsetHeight <= maxH) break;
       mw = Math.round(mw * 0.86);
       if (mw < 28) break;
     }

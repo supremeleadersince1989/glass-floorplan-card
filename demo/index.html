@@ -137,6 +137,8 @@ function start() {
   // ?labels=name|both: what the floor miniatures show
   if (P.get('labels')) config.floor_labels = P.get('labels');
   // ?slider=left|right|top|bottom, ?mslider=top|bottom (phone): which side of the plan the floor slider goes
+  // ?mobile=1 (phone.html): the phone layout – the card looks at the device's screen, and the demo's is the computer's
+  if (P.get('mobile') === '1' && !config.layout) config.layout = 'mobile';
   if (P.get('slider')) config.floor_slider = P.get('slider');
   if (P.get('mslider')) config.mobile = { ...config.mobile, floor_slider: P.get('mslider') };
   // ?height=600 / ?width=80% / ?rows=8: the card's size (a fixed height or a sections view's rows: everything scales to fit)
