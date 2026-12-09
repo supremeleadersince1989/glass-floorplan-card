@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.30.1
+
+Nothing to change in your configuration. The card looks exactly as before.
+
+**Faster**
+- **Switching floors**: two to five times faster with many lamps on, on a laptop and on a phone, the most on a floor shown before. The soft light of every lamp is worked out once and kept, instead of again on every switch
+- **Opening the dashboard**: the card is complete about a fifth sooner, and building it again (another view and back, a new window size) takes a third of the time
+- **Updates from Home Assistant**: a new temperature, power reading or lamp state no longer makes the browser measure and lay out the whole card again; an update takes less than half the time
+- **Less work in the background**: the card's styles are read once for all cards on the page, and texts that did not change are no longer written again
+
 ## 0.30.0
 
 Nothing to change in your configuration.

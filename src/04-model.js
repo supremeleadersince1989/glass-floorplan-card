@@ -294,11 +294,23 @@ const inPoly = (P, [x, y]) => {
   }
   return inside;
 };
-const wallDist = (P, p) => Math.min(...roomWalls(P).map((w) => rectDist(w.s, p)));
-/* inside the room – m > 0: or at most m outside of it; m < 0: at least −m away from its walls */
+/* the distance to the nearest wall (walls are upright or lying: each one a thin rectangle) – a plain loop, it runs for every
+ * cell of the widgets' grid and every point of the light's shapes */
+const wallDist = (P, [x, y]) => {
+  let best = Infinity;
+  for (let i = 0, n = P.length; i < n; i++) {
+    const a = P[i], b = P[i + 1 === n ? 0 : i + 1];
+    const x0 = a[0] < b[0] ? a[0] : b[0], x1 = a[0] < b[0] ? b[0] : a[0], y0 = a[1] < b[1] ? a[1] : b[1], y1 = a[1] < b[1] ? b[1] : a[1];
+    const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+    if (d < best) best = d;
+  }
+  return best;
+};
+/* inside the room – m > 0: or at most m outside of it; m < 0: at least −m away from its walls
+ * (the point-in-polygon test first: the distance to the walls is only needed near them) */
 const inRoomShape = (P, p, m = 0) => {
-  const d = wallDist(P, p), inside = d < 1e-6 || inPoly(P, p);
-  return m >= 0 ? inside || d <= m : inside && d >= -m;
+  if (m >= 0) return inPoly(P, p) || wallDist(P, p) <= Math.max(m, 1e-6);
+  return inPoly(P, p) && wallDist(P, p) >= -m;
 };
 const roomShapeArea = (P) => Math.abs(polyArea2(P)) / 2;
 const roomShapeDist = (P, p) => (inRoomShape(P, p) ? 0 : wallDist(P, p));
@@ -585,7 +597,7 @@ function placeWidgets(M, mobile) {
   const occ = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-    if (M.rooms.some((r) => inRoomShape(r.pts, p))) occ[j * nx + i] = 1;
+    if (M.rooms.some((r) => p[0] >= r.r[0] && p[0] <= r.r[2] && p[1] >= r.r[1] && p[1] <= r.r[3] && inRoomShape(r.pts, p))) occ[j * nx + i] = 1;
   }
   let P;
   const sums = () => {

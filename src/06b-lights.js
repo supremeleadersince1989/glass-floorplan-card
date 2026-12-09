@@ -8,6 +8,7 @@
  * memory and the app started over.) */
 const LC_RES = 420, LC_FAR_RES = 480, LC_SOFT = 1, LC_TV = '120,160,255';
 let LC_TMP = null;
+const LC_MASKS = new Map();
 function lcScratch(w, h) {
   const c = LC_TMP || (LC_TMP = document.createElement('canvas'));
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -24,24 +25,48 @@ function lcBlur(x, w, h, sigma, inner = false) {
   if (sigma < 1.5 && !inner) return;
   sigma = Math.max(1, sigma);
   const r = Math.round(sigma), img = x.getImageData(0, 0, w, h), d = img.data, n = w * h, k = 1 / (2 * r + 1);
-  const a = new Float32Array(n), b = new Float32Array(n);
-  for (let i = 0; i < n; i++) a[i] = d[i * 4 + 3];
-  const pass = (src, dst, len, count, step, stride) => {
-    for (let j = 0; j < count; j++) {
-      const o = j * stride, last = o + (len - 1) * step;
+  const a = new Float32Array(n), b = new Float32Array(n), col = new Float64Array(w);
+  lcAlpha(d, a);
+  // a box along each row (the edges continue)
+  const rows = (src, dst) => {
+    for (let o = 0, last = w - 1; o < n; o += w) {
       let sum = 0;
-      for (let i = -r; i <= r; i++) sum += src[i < 0 ? o : i >= len ? last : o + i * step];
-      for (let i = 0; i < len; i++) {
-        dst[o + i * step] = sum * k;
+      for (let i = -r; i <= r; i++) sum += src[o + (i < 0 ? 0 : i > last ? last : i)];
+      for (let i = 0; i < w; i++) {
+        dst[o + i] = sum * k;
         const ia = i + r + 1, ib = i - r;
-        sum += src[ia >= len ? last : o + ia * step] - src[ib < 0 ? o : o + ib * step];
+        sum += src[o + (ia > last ? last : ia)] - src[o + (ib < 0 ? 0 : ib)];
       }
     }
   };
-  for (let p = 0; p < 3; p++) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1); }
+  // … and along each column, a row at a time (every column's sum at once: the pixels are read in the order they lie in
+  // memory – the same sums as column by column, several times faster)
+  const cols = (src, dst) => {
+    const last = h - 1;
+    col.fill(0);
+    for (let i = -r; i <= r; i++) { const o = (i < 0 ? 0 : i > last ? last : i) * w; for (let x2 = 0; x2 < w; x2++) col[x2] += src[o + x2]; }
+    for (let j = 0; j < h; j++) {
+      const o = j * w, ia = j + r + 1, ib = j - r, oa = (ia > last ? last : ia) * w, ob = (ib < 0 ? 0 : ib) * w;
+      for (let x2 = 0; x2 < w; x2++) { const v = col[x2]; dst[o + x2] = v * k; col[x2] = v + (src[oa + x2] - src[ob + x2]); }
+    }
+  };
+  for (let p = 0; p < 3; p++) { rows(a, b); cols(b, a); }
   if (inner) for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, (a[i] / 255 - 0.5) / 0.47)); a[i] = 255 * t * t * (3 - 2 * t); }
-  for (let i = 0; i < n; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = a[i]; }
+  lcWhite(d, new Uint8ClampedArray(a));
   x.putImageData(img, 0, 0);
+}
+/* the alpha of the RGBA bytes d into A – four bytes at a time */
+function lcAlpha(d, A) {
+  if (!LC_LE) { for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3]; return; }
+  const D = new Uint32Array(d.buffer, d.byteOffset, A.length);
+  for (let i = 0; i < A.length; i++) A[i] = D[i] >>> 24;
+}
+/* white pixels with the alpha A (0–255) into the RGBA bytes d – four bytes at a time */
+const LC_LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+function lcWhite(d, A) {
+  if (!LC_LE) { for (let i = 0; i < A.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = A[i]; } return; }
+  const D = new Uint32Array(d.buffer, d.byteOffset, A.length);
+  for (let i = 0; i < A.length; i++) D[i] = (A[i] << 24 | 0xffffff) >>> 0;
 }
 const lcPath = (x, list) => { x.beginPath(); for (const P of list) { P.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); } };
 
@@ -62,6 +87,22 @@ function lcShapes(g, B, k, w, h) {
     lcBlur(tx, sw, sh, (sigma * k) / f, inner);
     return [t, sw, sh, f];
   };
+  // the soft masks of the rooms the light is cut to: the same for every lamp of a room (and the far light of each one
+  // covers the whole card) – made once while the lamps are drawn (LC_MASKS, forgotten right after)
+  const mask = (shapes, sigma) => {
+    const key = `${JSON.stringify(shapes)}|${sigma}|${B.join(',')}|${k}|${w}x${h}`;
+    let m = LC_MASKS.get(key);
+    if (!m) {
+      const [t, sw, sh, f] = soft(shapes, sigma, true);
+      const cv = document.createElement('canvas');
+      cv.width = sw; cv.height = sh;
+      cv.getContext('2d', { willReadFrequently: true }).drawImage(t, 0, 0);
+      m = [cv, sw, sh, f];
+      if (!LC_MASKS.size) setTimeout(() => { for (const [c2] of LC_MASKS.values()) c2.width = c2.height = 0; LC_MASKS.clear(); });
+      LC_MASKS.set(key, m);
+    }
+    return m;
+  };
   // one layer of shapes, blurred, then put on c (clip: only inside these rooms · cut: not in these – both with an edge
   // as soft as the room's own light, inside the rooms: a hard cut showed square corners in the gaps around the tiles)
   const layer = (shapes, sigma, clip, cut, clipSigma, inner = false) => {
@@ -76,12 +117,12 @@ function lcShapes(g, B, k, w, h) {
       if (cut?.length) {
         // what falls on the other rooms is cut away – softly inside them, so the light still fills the wall's gap
         // around their glass tiles and has no square corners there
-        const [m, mw, mh, mf] = soft(cut, clipSigma, true);
+        const [m, mw, mh, mf] = mask(cut, clipSigma);
         uc.globalCompositeOperation = 'destination-out';
         uc.drawImage(m, 0, 0, mw, mh, 0, 0, mw * mf, mh * mf);
       }
       if (clip) {
-        const [m, mw, mh, mf] = soft(clip, clipSigma, true);
+        const [m, mw, mh, mf] = mask(clip, clipSigma);
         uc.globalCompositeOperation = 'destination-in';
         uc.drawImage(m, 0, 0, mw, mh, 0, 0, mw * mf, mh * mf);
       }
@@ -93,9 +134,28 @@ function lcShapes(g, B, k, w, h) {
   if (g.own) layer([g.own], g.sOwn, null, null, 0, true);
   layer(g.doors, g.sFan, g.next, null, g.sOwn);
   layer(g.outs, g.sFan, null, g.others, g.sOwn);
-  const d = cx.getImageData(0, 0, w, h).data, A = new Uint8Array(w * h);
-  for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3];
+  const A = new Uint8Array(w * h);
+  lcAlpha(cx.getImageData(0, 0, w, h).data, A);
   c.width = c.height = 0;
+  return A;
+}
+/* The shapes stay known when the card is built again – another floor and back, the dashboard left and opened again, a new
+ * size of the window: the same lamp in the same place is not blurred again. The most recently used, up to LC_CACHE_MAX
+ * bytes (one byte a pixel) */
+const LC_CACHE = new Map(), LC_CACHE_MAX = 16e6;
+let lcCacheBytes = 0;
+function lcShapesCached(g, B, k, w, h, sk) {
+  const key = `${sk}|${k.toFixed(5)}|${JSON.stringify(g)}`;
+  let A = LC_CACHE.get(key);
+  if (A) { LC_CACHE.delete(key); LC_CACHE.set(key, A); return A; }
+  A = lcShapes(g, B, k, w, h);
+  LC_CACHE.set(key, A);
+  lcCacheBytes += A.length;
+  for (const [k2, v] of LC_CACHE) {
+    if (lcCacheBytes <= LC_CACHE_MAX || v === A) break;
+    LC_CACHE.delete(k2);
+    lcCacheBytes -= v.length;
+  }
   return A;
 }
 /* a round light: stops [[offset, alpha], …] in colour c (r,g,b) around the plan point P, radius R (plan units) */
@@ -190,11 +250,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (L.key === key && L.img) return L.img;
     try {
       const sk = `${w}x${h}|${B.map((v) => v.toFixed(1)).join(',')}`;
-      if (L.sk !== sk) { L.A = lcShapes(L.g, B, k, w, h); L.sk = sk; }
+      if (L.sk !== sk) { L.A = lcShapesCached(L.g, B, k, w, h, sk); L.sk = sk; }
       const c = L.img?.c || document.createElement('canvas');
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-      const x = c.getContext('2d', { willReadFrequently: true }), img = x.createImageData(w, h), d = img.data, A = L.A;
-      for (let i = 0; i < A.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = A[i]; }
+      const x = c.getContext('2d'), img = x.createImageData(w, h), d = img.data, A = L.A;
+      lcWhite(d, A);
       x.putImageData(img, 0, 0);
       x.globalCompositeOperation = 'source-in';
       (L.far ? lcFarPaint(L.rgb, L.at) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);

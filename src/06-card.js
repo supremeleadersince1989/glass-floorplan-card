@@ -130,6 +130,19 @@ const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.
  * The former `dark` / `true` and `glass` are `card` now */
 const bgMode = (b) => (b === false || b === 'none' ? 'off' : 'card');
 
+/* The card's styles (about 120 KB): parsed once for every card on the page and every time a card is built again (another
+ * floor, a new size, back from another view) – a constructed style sheet where the browser has them, else a <style> */
+const cardCss = () => `${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}`;
+let CARD_SHEET;
+function cardSheet() {
+  if (CARD_SHEET !== undefined) return CARD_SHEET;
+  try {
+    CARD_SHEET = 'adoptedStyleSheets' in ShadowRoot.prototype && 'replaceSync' in CSSStyleSheet.prototype ? new CSSStyleSheet() : null;
+    CARD_SHEET?.replaceSync(cardCss());
+  } catch (e) { CARD_SHEET = null; }
+  return CARD_SHEET;
+}
+
 class GlassFloorplanCard extends HTMLElement {
   constructor() {
     super();
@@ -209,6 +222,9 @@ class GlassFloorplanCard extends HTMLElement {
     for (const k of ['_lcT', '_optT', '_toastT', '_toastH', '_doorT', '_wsnT', '_rbT', '_tmLater']) { clearTimeout(this[k]); this[k] = null; }
     cancelAnimationFrame(this._roRaf);
     this._roRaf = 0;
+    cancelAnimationFrame(this._fitRaf);
+    cancelAnimationFrame(this._declRaf);
+    this._fitRaf = this._declRaf = 0;
     if (this._onLoc) window.removeEventListener('location-changed', this._onLoc);
     if (this._popOpen) { const r = this._reduced; this._reduced = true; try { this._closePop(); } catch (e) { /* never mind */ } this._reduced = r; }
   }
@@ -444,7 +460,9 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     const pov = TOP_LAYER ? ' popover="manual"' : '';
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
+    const sheet = cardSheet();
+    if (sheet && this.shadowRoot.adoptedStyleSheets[0] !== sheet) this.shadowRoot.adoptedStyleSheets = [sheet];
+    this.shadowRoot.innerHTML = `${sheet ? '' : `<style>${cardCss()}</style>`}
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}${roomLabels(this._config) === 'full' ? '' : ` rl-${roomLabels(this._config)}`}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -1093,7 +1111,7 @@ class GlassFloorplanCard extends HTMLElement {
     const tt = this.$('.toast'), r = this.getBoundingClientRect();
     if (!tt) return;
     tt.style.left = `${Math.max(0, r.left) + (Math.min(window.innerWidth, r.right) - Math.max(0, r.left)) / 2}px`;
-    tt.textContent = text;
+    setText(tt, text);
     clearTimeout(this._toastT);
     clearTimeout(this._toastH);
     // in the top layer, above an open pop-up (shown again: on top of the pop-up opened since)
@@ -1131,7 +1149,11 @@ class GlassFloorplanCard extends HTMLElement {
     this._depInert(VIEW_TYPES.includes(L.type));
     this._depShow();
     if (this._hass) { this._renderGap(); this._updClean(); this._updRobot(); this._updAmbient(); this._updRooms(); }
-    this._declutter();
+    // (before the next frame is drawn: measured once the layer's markers and labels are all in place)
+    this._declSoon();
+  }
+  _declSoon() {
+    if (!this._declRaf) this._declRaf = requestAnimationFrame(() => { this._declRaf = 0; this._guard('declutter', () => this._declutter()); });
   }
 
   _placeKnob(instant) {
@@ -1163,7 +1185,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._updRobot();
     this._upd.forEach((f) => f());
     this._depShow();
-    if (!this._decl) { this._decl = true; requestAnimationFrame(() => this._declutter()); }
+    if (!this._decl) { this._decl = true; this._declSoon(); }
   }
 
   _updLights() {
@@ -1318,7 +1340,7 @@ class GlassFloorplanCard extends HTMLElement {
         const lit = this._roomEnts(k, L, 'light');
         if (lit.length) s = onL.length ? t('nOn', onL.length) : t('off');
       } else if (!VIEW_TYPES.includes(L.type)) s = this._roomCustomLabel(k, L);
-      el.querySelector('.rl span').textContent = s;
+      setText(el.querySelector('.rl span'), s);
     }
   }
 
@@ -1364,16 +1386,28 @@ class GlassFloorplanCard extends HTMLElement {
       this._gcard.append(v);
     }
     this._gapUpd.forEach((f) => f());
-    this._fitGcard();
-    // round buttons (small, mini – or too little room for the words): the words as tooltip
-    if (this._gcard.matches('.cmp, .fi')) for (const b of this._gcard.querySelectorAll('.gbtn')) { const s = b.textContent.trim(); if (b.title !== s) { b.title = s; b.setAttribute('aria-label', s); } }
+    // (measured again only when what it shows changed: a new size goes through _layout. Measuring makes the browser lay
+    // out the card at once – on every update of Home Assistant that was most of the time an update took)
+    // (and once a frame at most, before it is drawn: several updates in a row are measured once)
+    if (this._fitSig !== this._gcardSig() && !this._fitRaf) {
+      this._fitRaf = requestAnimationFrame(() => { this._fitRaf = 0; if (this._fitSig !== this._gcardSig()) this._guard('fit', () => { this._fitGcard(); this._gcardTitles(); }); });
+    }
+    this._gcardTitles();
+  }
+  /* round buttons (small, mini – or too little room for the words): the words as tooltip */
+  _gcardTitles() {
+    if (this._gcard?.matches('.cmp, .fi')) for (const b of this._gcard.querySelectorAll('.gbtn')) { const s = b.textContent.trim(); if (b.title !== s) { b.title = s; b.setAttribute('aria-label', s); } }
   }
   /* The layer card keeps what it shows legible in the room it really has: what does not fit goes, step by step –
    * normal: the subtitle, then the strip, then the heading; small: the strip, then the heading; mini: the heading.
    * Buttons too narrow for their words show only their icon. */
+  _gcardSig() { const g = this._gcard; return g ? `${g.className.replace(/\b(f[123]|fi)\b/g, '')}|${g.getAttribute('style')}|${g.innerHTML}` : ''; }
   _fitGcard() {
     const g = this._gcard, v = g?.firstElementChild;
-    if (!v || !g.clientHeight) return;
+    if (v && g.clientHeight) this._fitGcard2(g, v);
+    this._fitSig = this._gcardSig();
+  }
+  _fitGcard2(g, v) {
     // beside the plan: a row gives up the strip, then the buttons' words; a column the subtitle, the strip, the words
     if (g.classList.contains('dock')) {
       g.classList.remove('f1', 'f2', 'f3', 'fi');
@@ -1398,16 +1432,16 @@ class GlassFloorplanCard extends HTMLElement {
     v.querySelector('.off').addEventListener('click', () => this._allOff(lights.map((l) => l.entity)));
     upd.push(() => {
       const on = lights.filter((l) => isOn(this._st(l.entity)));
-      v.querySelector('.gt b').textContent = on.length ? t('lightsOn', on.length) : t('allOffState');
+      setText(v.querySelector('.gt b'), on.length ? t('lightsOn', on.length) : t('allOffState'));
       const p = this._lightPower(lights);
-      v.querySelector('.gt .w').textContent = on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, p.w < 10 ? 1 : 0)} W` : '';
+      setText(v.querySelector('.gt .w'), on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, p.w < 10 ? 1 : 0)} W` : '');
       for (const l of lights) {
         const seg = v.querySelector(`.segs i[data-e="${CSS.escape(l.entity)}"]`), st = this._st(l.entity);
         seg.classList.toggle('on', isOn(st));
         seg.style.setProperty('--c', lightRgb(l, st).join(','));
       }
       v.querySelector('.off').disabled = !on.length;
-      if (clim.length) v.querySelector('.gs').textContent = this._climSummary(clim);
+      if (clim.length) setText(v.querySelector('.gs'), this._climSummary(clim));
     });
     return v;
   }
@@ -1463,8 +1497,8 @@ class GlassFloorplanCard extends HTMLElement {
       const dr = add('dr', W.door, `<div class="k"><span>${esc(this._M.door.name || t('frontDoor'))}</span><span class="when"></span></div><div class="dslot"></div>`, 'door');
       const D = this._M.door, slot = dr.querySelector('.dslot');
       if (D.open || (D.lock && lockCanOpen(this._hass?.states?.[D.lock]))) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
-      else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { dr.querySelector('.when').textContent = ''; }); }
-      else this._sideUpd.push(() => { dr.querySelector('.when').textContent = this._bellText(); });
+      else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { setText(dr.querySelector('.when'), ''); }); }
+      else this._sideUpd.push(() => { setText(dr.querySelector('.when'), this._bellText()); });
     }
     this._haCards = [];
     for (const x of this._M.tiles) {
@@ -1507,7 +1541,7 @@ class GlassFloorplanCard extends HTMLElement {
       const val = first ? this._valueText({ entity: first, kind: kindOf(first, st) }) : '–', m = /^(-?[\d.,]+)(\s?)(.*)$/.exec(val);
       v.innerHTML = m && m[3] && m[3] !== '°' ? `${esc(m[1])}<small>${m[2]}${esc(m[3])}</small>` : esc(val || '–');
       const more = x.ents.slice(1).map((e) => `${e.name || this._shortName(e.entity)} ${this._valueText({ entity: e.entity, kind: kindOf(e.entity, this._st(e.entity)) })}`.trim());
-      sub.textContent = more.length ? more.join(' · ') : x.ents[0]?.name || (first && x.name != null && this._nameOf(first) !== x.name ? this._nameOf(first) : '');
+      setText(sub, more.length ? more.join(' · ') : x.ents[0]?.name || (first && x.name != null && this._nameOf(first) !== x.name ? this._nameOf(first) : ''));
     });
   }
 
@@ -1599,17 +1633,17 @@ class GlassFloorplanCard extends HTMLElement {
     if (wx && w) {
       const ic = this._wxIcon(w.state), wi = wx.querySelector('.wi');
       if (wi.dataset.ic !== ic) { wi.dataset.ic = ic; wi.innerHTML = icon(ic); }
-      wx.querySelector('.v').textContent = w.attributes.temperature != null ? `${Math.round(w.attributes.temperature)}°` : '–';
+      setText(wx.querySelector('.v'), w.attributes.temperature != null ? `${Math.round(w.attributes.temperature)}°` : '–');
       const d = this._fc.daily?.[0];
       const hl = d && d.temperature != null ? ` · ${d.templow != null ? `${Math.round(d.templow)}° / ` : ''}${Math.round(d.temperature)}°` : '';
-      wx.querySelector('.s').textContent = `${tf(`wx_${w.state}`, w.state)}${hl}`;
+      setText(wx.querySelector('.s'), `${tf(`wx_${w.state}`, w.state)}${hl}`);
     }
     const inn = S.querySelector('.card.in');
     if (inn) {
       const c = this._climateOf(M.indoor);
-      inn.querySelector('.lbl').textContent = c.n > 1 ? t('insideAvg') : t('inside');
-      inn.querySelector('.v').textContent = c.t != null ? `${fmt(c.t, 1)}°` : '–';
-      inn.querySelector('.s').textContent = c.h != null ? t('humidityPct', Math.round(c.h)) : t('noReadings');
+      setText(inn.querySelector('.lbl'), c.n > 1 ? t('insideAvg') : t('inside'));
+      setText(inn.querySelector('.v'), c.t != null ? `${fmt(c.t, 1)}°` : '–');
+      setText(inn.querySelector('.s'), c.h != null ? t('humidityPct', Math.round(c.h)) : t('noReadings'));
     }
     this._sideUpd?.forEach((f) => f());
     if (this._popKind === 'weather') this._upd.forEach((f) => f());

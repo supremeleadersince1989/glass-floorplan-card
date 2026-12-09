@@ -42,7 +42,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       tb.style.setProperty('--v', on ? '100%' : '0%');
       tb.classList.toggle('on', on);
       const pw = this._powerOf(eid);
-      tv.textContent = unavailable(s) ? t('offline') : on ? (pw != null ? `${fmt(pw, pw < 10 ? 1 : 0)} W` : d === 'fan' && s.attributes.percentage ? `${s.attributes.percentage} %` : t('on')) : t('off');
+      setText(tv, unavailable(s) ? t('offline') : on ? (pw != null ? `${fmt(pw, pw < 10 ? 1 : 0)} W` : d === 'fan' && s.attributes.percentage ? `${s.attributes.percentage} %` : t('on')) : t('off'));
       el.classList.toggle('na', unavailable(s));
     });
     return el;
@@ -84,7 +84,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       ctl.style.cssText = 'flex:none;height:36px;padding:0 14px;font-size:13.5px;border-radius:12px';
       ctl.addEventListener('click', () => {
         const st = this._hass.states[eid], locked = st?.state === 'locked';
-        if (locked && Date.now() - armed > 3000) { armed = Date.now(); ctl.textContent = t('tapToConfirm'); setTimeout(() => upd.forEach((f) => f()), 3100); return; }
+        if (locked && Date.now() - armed > 3000) { armed = Date.now(); setText(ctl, t('tapToConfirm')); setTimeout(() => upd.forEach((f) => f()), 3100); return; }
         armed = 0;
         this._call('lock', locked ? 'unlock' : 'lock', { entity_id: eid }).catch(() => {});
       });
@@ -99,15 +99,15 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (ic.dataset.i !== icn) { ic.dataset.i = icn; ic.innerHTML = this._iconHtml(icn); }
       row.classList.toggle('na', unavailable(st));
       const txt = d === 'cover' ? this._coverText(st) : d === 'climate' ? this._climText(st) : this._stateText(eid, st);
-      if (TOGGLE_DOMAINS.includes(d)) { ctl.classList.toggle('on', isOn(st)); ctl.setAttribute('aria-checked', isOn(st)); sub.textContent = unavailable(st) ? t('offline') : ''; }
-      else if (d === 'lock') { if (!armed || Date.now() - armed > 3000) ctl.textContent = st?.state === 'locked' ? t('unlock') : t('lock'); sub.textContent = txt; ctl.disabled = unavailable(st); }
-      else if (d === 'cover') { ctl.innerHTML = icon(this._coverPos(st) > 1 ? 'down' : 'up'); sub.textContent = txt; }
-      else if (PRESS_DOMAINS.includes(d)) { sub.textContent = txt; }
+      if (TOGGLE_DOMAINS.includes(d)) { ctl.classList.toggle('on', isOn(st)); ctl.setAttribute('aria-checked', isOn(st)); setText(sub, unavailable(st) ? t('offline') : ''); }
+      else if (d === 'lock') { if (!armed || Date.now() - armed > 3000) setText(ctl, st?.state === 'locked' ? t('unlock') : t('lock')); setText(sub, txt); ctl.disabled = unavailable(st); }
+      else if (d === 'cover') { ctl.innerHTML = icon(this._coverPos(st) > 1 ? 'down' : 'up'); setText(sub, txt); }
+      else if (PRESS_DOMAINS.includes(d)) { setText(sub, txt); }
       else {
-        sv.textContent = txt;
+        setText(sv, txt);
         const handle = d === 'sensor' && openingSensor(eid, st);
         row.classList.toggle('on', (d === 'binary_sensor' && isOn(st) && !['motion', 'occupancy', 'presence', 'connectivity', 'power', 'plug', 'running', 'light'].includes(st?.attributes?.device_class)) || (handle && this._isAlert(eid)));
-        sub.textContent = st?.last_changed && (d === 'binary_sensor' || handle) ? relTime(st.last_changed) : '';
+        setText(sub, st?.last_changed && (d === 'binary_sensor' || handle) ? relTime(st.last_changed) : '');
       }
       sub.hidden = !sub.textContent;
     });
@@ -161,13 +161,13 @@ Object.assign(GlassFloorplanCard.prototype, {
       const on = sw.filter((e) => isOn(this._st(e.entity)));
       const alerts = ents.filter((e) => this._isAlert(e.entity));
       const b = v.querySelector('.gt b'), gs = v.querySelector('.gs');
-      if (sw.length) b.textContent = on.length ? t('nActive', on.length) : t('allOffState');
-      else b.textContent = alerts.length ? t('nAlerts', alerts.length) : watch.length ? t('allClear') : t('nDevices', ents.length);
+      if (sw.length) setText(b, on.length ? t('nActive', on.length) : t('allOffState'));
+      else setText(b, alerts.length ? t('nAlerts', alerts.length) : watch.length ? t('allClear') : t('nDevices', ents.length));
       const lights = ents.filter((e) => e.kind === 'light');
       const p = this._lightPower(lights);
-      v.querySelector('.gt .w').textContent = on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, 0)} W` : '';
-      gs.textContent = alerts.length ? alerts.slice(0, 2).map((e) => `${this._name(e)}: ${this._stateText(e.entity, this._hass.states[e.entity])}`).join(' · ')
-        : sw.length && watch.length ? t('allClear') : this._layerSummary(ents);
+      setText(v.querySelector('.gt .w'), on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, 0)} W` : '');
+      setText(gs, alerts.length ? alerts.slice(0, 2).map((e) => `${this._name(e)}: ${this._stateText(e.entity, this._hass.states[e.entity])}`).join(' · ')
+        : sw.length && watch.length ? t('allClear') : this._layerSummary(ents));
       gs.style.color = alerts.length ? 'rgb(var(--orange))' : '';
       for (const e of seg) {
         const el = v.querySelector(`.segs i[data-e="${CSS.escape(e.entity)}"]`), st = this._st(e.entity);

@@ -119,17 +119,17 @@ Object.assign(GlassFloorplanCard.prototype, {
     upd.push(() => {
       const running = this._vacRunning(), vs = this._vs('entity')?.state;
       const batt = this._vacBattery();
-      v.querySelector('.bat span').textContent = batt != null ? `${Math.round(batt)} %` : '';
+      setText(v.querySelector('.bat span'), batt != null ? `${Math.round(batt)} %` : '');
       v.querySelector('.bat').style.color = batt != null && batt < 20 ? 'rgb(var(--red))' : '';
       const prog = v.querySelector('.prog');
       prog.hidden = !running;
       if (running) {
         const p = num(this._vs('progress')), rk = this._vacRoomKey();
-        v.querySelector('.lab').textContent = vs === 'paused' ? t('paused') : vs === 'returning' ? t('returnTrip') : p != null ? t('cleaningPct', p) : t('cleaning');
-        v.querySelector('.gt b').textContent = vs === 'returning' ? t('toDock') : rk ? this._M.byRoom[rk].name : t('onTheWay');
+        setText(v.querySelector('.lab'), vs === 'paused' ? t('paused') : vs === 'returning' ? t('returnTrip') : p != null ? t('cleaningPct', p) : t('cleaning'));
+        setText(v.querySelector('.gt b'), vs === 'returning' ? t('toDock') : rk ? this._M.byRoom[rk].name : t('onTheWay'));
         const area = num(this._vs('area')), time = num(this._vs('time'));
         const stat = v.querySelector('.gt .w');
-        stat.textContent = [area != null ? `${fmt(area, 1)} m²` : '', time != null ? `${Math.round(time)} ${t('min')}` : ''].filter(Boolean).join(' · ');
+        setText(stat, [area != null ? `${fmt(area, 1)} m²` : '', time != null ? `${Math.round(time)} ${t('min')}` : ''].filter(Boolean).join(' · '));
         stat.hidden = false;
         v.querySelector('.gs').hidden = true;
         prog.querySelector('i').style.setProperty('--p', `${p ?? 0}%`);
@@ -141,16 +141,16 @@ Object.assign(GlassFloorplanCard.prototype, {
         modeBtn.disabled = vs === 'returning';
         return;
       }
-      v.querySelector('.lab').textContent = this._vacStatusText();
+      setText(v.querySelector('.lab'), this._vacStatusText());
       v.querySelector('.gt .w').hidden = true;
       v.querySelector('.gs').hidden = false;
       const n = this._sel.length;
       const modes = this._vacModes(), mode = modes.find((m) => m.v === this._mode) || modes[0];
-      v.querySelector('.gt b').textContent = n ? t('nRooms', n) : t('pickRooms');
+      setText(v.querySelector('.gt b'), n ? t('nRooms', n) : t('pickRooms'));
       const m2 = this._sel.reduce((s, k) => s + (this._M.byRoom[k]?.m2 || 0), 0);
-      v.querySelector('.gs').textContent = n ? `${t('approx')} ${fmt(m2, 0)} m² · ${Math.max(3, Math.round(m2 * mode.rate))} ${t('min')}` : t('tapRooms');
+      setText(v.querySelector('.gs'), n ? `${t('approx')} ${fmt(m2, 0)} m² · ${Math.max(3, Math.round(m2 * mode.rate))} ${t('min')}` : t('tapRooms'));
       all.hidden = false;
-      all.textContent = n === this._M.rooms.length ? t('none') : t('all');
+      setText(all, n === this._M.rooms.length ? t('none') : t('all'));
       modeBtn.disabled = false;
       modeBtn.innerHTML = `${icon(mode.i)}<span>${esc(t(`mode_${mode.v}`))}</span>${icon('chevU', 'sm')}`;
       go.className = 'gbtn blue go';
@@ -189,7 +189,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       el.classList.toggle('sel', clean && !running && i >= 0);
       el.classList.toggle('busy', clean && running);
       el.classList.toggle('cur', clean && running && rk === k && vac?.state === 'cleaning');
-      if (i >= 0) el.querySelector('.badge').textContent = i + 1;
+      if (i >= 0) setText(el.querySelector('.badge'), i + 1);
       el.setAttribute('aria-pressed', clean ? String(i >= 0) : 'false');
     }
     this._updRooms();
