@@ -48,6 +48,7 @@ The front door then takes its devices, all optional:
 - **Door sensor**: a `binary_sensor` of class `door`. By default the lock's own one: a Nuki with its door sensor reports the door state over Matter as a door sensor on the lock's device. The door swings open on the plan while it reports open.
 - **Door opener**: a buzzer, button, switch or script. With one, *Slide to open* uses it instead of the lock.
 - **Doorbell**: an `event` or a `binary_sensor`.
+- **Slide to open** can be hidden: tap the front door → *Slide to open* → *Hidden* (`slide: false`). The tile and pop-up then show only the lock's *Lock / Unlock* button (and when the doorbell last rang).
 
 ```yaml
 entrance: [1180, 450, 1180, 530]          # the front door: a door on any wall
@@ -56,6 +57,7 @@ door:
   contact: binary_sensor.front_door_door  # optional – default: the lock's own door sensor
   open: button.front_door_buzzer          # optional door opener
   doorbell: event.front_door_doorbell     # optional
+  slide: false                            # optional – hides “Slide to open” in the front door tile and pop-up (default: shown)
 ```
 
 A lock under `open:` (as before 0.20.0) still works and counts as the lock.

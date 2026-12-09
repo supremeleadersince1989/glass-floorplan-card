@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Front door slider optional**: `door: { slide: false }` hides *Slide to open* in the front door tile and pop-up. The lock keeps its *Lock / Unlock* button (in the tile too), a doorbell still shows when it last rang. Shown (the default) stays as before. In the editor: tap the front door → *Slide to open* → *Hidden*
+
 ## 0.30.1
 
 Nothing to change in your configuration. The card looks exactly as before.

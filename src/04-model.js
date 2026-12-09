@@ -509,7 +509,7 @@ function normDoor(d) {
   let open = d.open || null, lock = d.lock || null;
   if (!lock && open && domainOf(open) === 'lock') { lock = open; open = null; }
   if (!open && !lock && !d.doorbell) return null;
-  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null };
+  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null, slide: d.slide !== false };
 }
 /* the door sensor of a lock: the binary sensor of class door on the lock's own device (a Matter lock reports its door state so) */
 function lockContact(lock, hass) {
@@ -519,6 +519,8 @@ function lockContact(lock, hass) {
 }
 /* the lock can unlatch (open the door, not only unlock): lock feature OPEN */
 const lockCanOpen = (st) => !!((+st?.attributes?.supported_features || 0) & 1);
+/* "Slide to open" shows (tile and pop-up): a door opener, or a lock that can unlatch – unless `door: { slide: false }` hides it */
+const doorSlides = (D, hass) => !!D && D.slide !== false && !!(D.open || (D.lock && lockCanOpen(hass?.states?.[D.lock])));
 
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
