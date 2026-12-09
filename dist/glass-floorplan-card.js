@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.29.4';
+const VERSION = '0.30.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1467,16 +1467,18 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .room::after { content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); transition: box-shadow .5s ease; }
 .room .ri { position: absolute; inset: calc(var(--gap) / -2); pointer-events: none; }
-.room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .12), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
-.room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
+/* a lit room: its frame only a little warmer than an unlit one's – a bright frame in the lamps' colour drew the tiles' edges and
+ * corners sharply into the light */
+.room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .06), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
+.room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .2), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .05); }
 .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .08); }
-.room.lit:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .85), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .1); }
+.room.lit:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .45), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .08); }
 .room:active { transform: scale(.994); }
 .room:focus-visible::after { box-shadow: inset 0 0 0 2px rgba(var(--blue), .9); }
 /* rooms without anything to show in the current layer are just floor plan (no pop-up, no hover) */
 .room.idle { cursor: default; }
 .room.idle:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); }
-.room.lit.idle:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
+.room.lit.idle:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .2), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .05); }
 .room.idle:active { transform: none; }
 
 .rgl { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease; }
@@ -1517,6 +1519,9 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
 .room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
+/* room_labels: only the name, or no label at all */
+.root.rl-name .rl span { display: none; }
+.root.rl-none .rl { display: none; }
 .badge { position: absolute; z-index: 4; top: calc(11 * var(--u)); right: calc(11 * var(--u)); width: max(20px, calc(28 * var(--u))); height: max(20px, calc(28 * var(--u)));
   border-radius: 50%; display: grid; place-items: center; background: rgb(var(--blue)); color: #fff; font-size: max(11px, calc(14 * var(--u))); font-weight: 700;
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
@@ -1707,12 +1712,12 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
  * of a plain room (::after), which keeps only its inner glow here */
 .room.ls::after { clip-path: inset(1.5px round calc(15 * var(--u))); }
 .room .rim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: var(--rim, rgba(255, 255, 255, .11)); transition: background .5s ease; }
-.room.lit { --rim: rgba(var(--lc), .58); }
+.room.lit { --rim: rgba(var(--lc), .2); }
 .room:hover { --rim: rgba(255, 255, 255, .28); }
-.room.lit:hover { --rim: rgba(var(--lc), .85); }
+.room.lit:hover { --rim: rgba(var(--lc), .45); }
 .room:focus-visible { --rim: rgba(var(--blue), .9); }
 .room.idle:hover { --rim: rgba(255, 255, 255, .11); }
-.room.lit.idle:hover { --rim: rgba(var(--lc), .58); }
+.room.lit.idle:hover { --rim: rgba(var(--lc), .2); }
 .root[data-type="climate"] .room.tt { --rim: rgba(var(--tc), .55); }
 .root[data-glow="dim"] .room.lit { --rim: rgba(255, 255, 255, .14); }
 .root .room.sel, .root .room.lit.sel, .root .room.cur, .root .room.lit.cur { --rim: rgba(80, 160, 255, .95); }
@@ -2184,6 +2189,11 @@ function wallOf(M, s) {
  * as the opening lets it, seen from the lamp. The walls keep the rest. Returns the shapes (drawn by drawLight), or null when
  * the lamp is in no room or no light gets where it is asked for.
  *  into: only the light through the doors into that room · out: only what leaves the room through doors and windows */
+/* what the rooms' labels in their upper left corner show (room_labels): `full` – the name and the line under it (temperature,
+ * lamps on …; the default), `name` – only the name, `none` – nothing */
+const ROOM_LABELS = ['full', 'name', 'none'];
+const roomLabels = (cfg) => (ROOM_LABELS.includes(cfg?.room_labels) ? cfg.room_labels : cfg?.room_labels === false ? 'none' : 'full');
+
 function lightGeo(M, S, roomId, at, out = false, into = null) {
   const own = M.rooms.find((r) => r.id === roomId);
   if (!own || !at) return null;
@@ -2580,7 +2590,7 @@ class GlassFloorplanCard extends HTMLElement {
 
     const pov = TOP_LAYER ? ' popover="manual"' : '';
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}${roomLabels(this._config) === 'full' ? '' : ` rl-${roomLabels(this._config)}`}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
@@ -12481,6 +12491,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_box_help'))}</p>`));
     I.append(this._fieldEl(t('ed_background'), this._segEl([['card', t('ed_bg_card')], ['off', t('ed_bg_off')]], bgMode(c.background), (v) => this._change(() => set('background', v === 'off' ? false : 'card', 'card')))));
     I.append(this._el(`<p class="small">${esc(t('ed_background_help'))}</p>`));
+    I.append(this._fieldEl(t('ed_roomLabels'), this._segEl(ROOM_LABELS.map((k) => [k, t(`ed_rlb_${k}`)]), roomLabels(c), (v) => this._change(() => set('room_labels', v, 'full')))));
     I.append(this._fieldEl(t('ed_tile_card'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_cardHide')]], c.home_card === false ? 'off' : 'on', (v) => this._change(() => set('home_card', v !== 'off', true)))));
     I.append(this._fieldEl(t('ed_modesLabel'), this._inp(c.modes_label || '', (v) => set('modes_label', v.trim(), ''), { placeholder: 'Dashboard mode' })));
     I.append(this._el(`<p class="small">${esc(t('ed_modes_help'))}</p>`));
@@ -12795,6 +12806,7 @@ Object.assign(STR.en, {
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
   ed_autoArrange: 'Arrange automatically', ed_tileManual: 'Placed by you.', ed_tileAuto: 'Placed automatically – drag it to change.',
   ed_language: 'Language', ed_weather: 'Weather', ed_layout: 'Layout', ed_layout_help: 'Automatic: the phone layout on a phone (a screen less than 600 px on its short side), the laptop layout on a tablet or computer – however wide the card is.', ed_rotate_phone: 'Turn the plan on phones',
+  ed_roomLabels: 'Room labels', ed_rlb_full: 'Name and status', ed_rlb_name: 'Name only', ed_rlb_none: 'None',
   ed_background: 'Background', ed_bg_card: 'Like your cards', ed_bg_on: 'Shown', ed_bg_off: 'None', ed_background_help: 'Like your cards: the background, corners and rim of your theme’s cards. None: no background of its own – the dashboard shows through.',
   ed_height: 'Height', ed_fit_screen: 'Fill the screen', ed_fit_width: 'By width', ed_fit_box: 'Fixed size', ed_boxHeight: 'Card height', ed_boxHeight_ph: 'e.g. 600 or 70vh – empty: the dashboard\'s rows', ed_boxWidth: 'Card width', ed_boxWidth_ph: 'Full width – e.g. 900 or 80%', ed_box_help: 'Fixed size: the card is exactly this high (in a sections view also the rows you give it in the dashboard editor, tab Layout) and the plan, floor slider and tiles scale to fit. Numbers are pixels.', ed_modesLabel: 'Label for Mode', ed_modes_help: 'Scenes and scripts with this label appear under “Mode”.',
   ed_ha_open: 'Open floor plan editor', ed_ha_lead: 'Draw or import your floor plan and link your Home Assistant areas – the devices come into their rooms by themselves. Everything is saved in this card.',
@@ -12878,6 +12890,7 @@ Object.assign(STR.de, {
   ed_tiles_lead: 'Wetter, Innenklima, Haustür, Ebenen-Karte und Ebenen-Leiste ordnen sich in freien Ecken deines Plans an. Zum Umsetzen einfach ziehen – das Handy hat eigene Plätze.',
   ed_autoArrange: 'Automatisch anordnen', ed_tileManual: 'Von dir platziert.', ed_tileAuto: 'Automatisch platziert – zum Ändern ziehen.',
   ed_language: 'Sprache', ed_weather: 'Wetter', ed_layout: 'Darstellung', ed_layout_help: 'Automatisch: die Handy-Ansicht auf einem Handy (Bildschirm unter 600 px an der kurzen Seite), die Laptop-Ansicht auf Tablet und Computer – egal wie breit die Karte ist.', ed_rotate_phone: 'Plan am Handy drehen',
+  ed_roomLabels: 'Raumbeschriftung', ed_rlb_full: 'Name und Status', ed_rlb_name: 'Nur Name', ed_rlb_none: 'Keine',
   ed_background: 'Hintergrund', ed_bg_card: 'Wie deine Karten', ed_bg_on: 'Anzeigen', ed_bg_off: 'Keiner', ed_background_help: 'Wie deine Karten: Hintergrund, Ecken und Rand der Karten deines Themes. Keiner: gar kein eigener Hintergrund – das Dashboard scheint durch.',
   ed_height: 'Höhe', ed_fit_screen: 'Bildschirm füllen', ed_fit_width: 'Nach Breite', ed_fit_box: 'Feste Größe', ed_boxHeight: 'Kartenhöhe', ed_boxHeight_ph: 'z. B. 600 oder 70vh – leer: Zeilen im Dashboard', ed_boxWidth: 'Kartenbreite', ed_boxWidth_ph: 'Volle Breite – z. B. 900 oder 80%', ed_box_help: 'Feste Größe: Die Karte ist genau so hoch (in einer Abschnitte-Ansicht auch die Zeilen, die du ihr im Dashboard-Editor gibst, Reiter Layout) und Plan, Etagen-Leiste und Kacheln passen sich an. Zahlen sind Pixel.', ed_modesLabel: 'Label für Mode', ed_modes_help: 'Szenen und Skripte mit diesem Label erscheinen unter „Mode“.',
   ed_ha_open: 'Grundriss-Editor öffnen', ed_ha_lead: 'Grundriss zeichnen oder importieren, Home-Assistant-Bereiche zuordnen – die Geräte kommen von selbst in ihre Räume. Alles wird in dieser Karte gespeichert.',

@@ -127,16 +127,18 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .room::after { content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); transition: box-shadow .5s ease; }
 .room .ri { position: absolute; inset: calc(var(--gap) / -2); pointer-events: none; }
-.room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .12), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
-.room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
+/* a lit room: its frame only a little warmer than an unlit one's – a bright frame in the lamps' colour drew the tiles' edges and
+ * corners sharply into the light */
+.room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .06), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
+.room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .2), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .05); }
 .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .08); }
-.room.lit:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .85), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .1); }
+.room.lit:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .45), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .08); }
 .room:active { transform: scale(.994); }
 .room:focus-visible::after { box-shadow: inset 0 0 0 2px rgba(var(--blue), .9); }
 /* rooms without anything to show in the current layer are just floor plan (no pop-up, no hover) */
 .room.idle { cursor: default; }
 .room.idle:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); }
-.room.lit.idle:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
+.room.lit.idle:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .2), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .05); }
 .room.idle:active { transform: none; }
 
 .rgl { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity .6s ease; }
@@ -177,6 +179,9 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
 .room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
+/* room_labels: only the name, or no label at all */
+.root.rl-name .rl span { display: none; }
+.root.rl-none .rl { display: none; }
 .badge { position: absolute; z-index: 4; top: calc(11 * var(--u)); right: calc(11 * var(--u)); width: max(20px, calc(28 * var(--u))); height: max(20px, calc(28 * var(--u)));
   border-radius: 50%; display: grid; place-items: center; background: rgb(var(--blue)); color: #fff; font-size: max(11px, calc(14 * var(--u))); font-weight: 700;
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
@@ -367,12 +372,12 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
  * of a plain room (::after), which keeps only its inner glow here */
 .room.ls::after { clip-path: inset(1.5px round calc(15 * var(--u))); }
 .room .rim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: var(--rim, rgba(255, 255, 255, .11)); transition: background .5s ease; }
-.room.lit { --rim: rgba(var(--lc), .58); }
+.room.lit { --rim: rgba(var(--lc), .2); }
 .room:hover { --rim: rgba(255, 255, 255, .28); }
-.room.lit:hover { --rim: rgba(var(--lc), .85); }
+.room.lit:hover { --rim: rgba(var(--lc), .45); }
 .room:focus-visible { --rim: rgba(var(--blue), .9); }
 .room.idle:hover { --rim: rgba(255, 255, 255, .11); }
-.room.lit.idle:hover { --rim: rgba(var(--lc), .58); }
+.room.lit.idle:hover { --rim: rgba(var(--lc), .2); }
 .root[data-type="climate"] .room.tt { --rim: rgba(var(--tc), .55); }
 .root[data-glow="dim"] .room.lit { --rim: rgba(255, 255, 255, .14); }
 .root .room.sel, .root .room.lit.sel, .root .room.cur, .root .room.lit.cur { --rim: rgba(80, 160, 255, .95); }
