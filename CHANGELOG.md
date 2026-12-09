@@ -7,6 +7,9 @@ Nothing to change in your configuration.
 **New**
 - **Room labels optional**: `room_labels: name` shows only the room's name in its upper left corner, `room_labels: none` hides the label with the temperature and the lamps that are on altogether. `full` (the default) stays as before. In the editor: *Settings → Room labels*
 
+**Changed**
+- **Softer edges of lit rooms**: a room with lamps on no longer gets a bright frame in the lamps' colour around its glass tile. The frame is only a little warmer than an unlit room's, so the tiles' edges and corners no longer stand out against the light
+
 ## 0.29.4
 
 Nothing to change in your configuration.
