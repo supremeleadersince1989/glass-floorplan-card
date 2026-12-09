@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Room labels optional**: `room_labels: name` shows only the room's name in its upper left corner, `room_labels: none` hides the label with the temperature and the lamps that are on altogether. `full` (the default) stays as before. In the editor: *Settings → Room labels*
+
 ## 0.29.4
 
 Nothing to change in your configuration.

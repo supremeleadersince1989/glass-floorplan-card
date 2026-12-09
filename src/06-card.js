@@ -44,6 +44,11 @@ function wallOf(M, s) {
  * as the opening lets it, seen from the lamp. The walls keep the rest. Returns the shapes (drawn by drawLight), or null when
  * the lamp is in no room or no light gets where it is asked for.
  *  into: only the light through the doors into that room · out: only what leaves the room through doors and windows */
+/* what the rooms' labels in their upper left corner show (room_labels): `full` – the name and the line under it (temperature,
+ * lamps on …; the default), `name` – only the name, `none` – nothing */
+const ROOM_LABELS = ['full', 'name', 'none'];
+const roomLabels = (cfg) => (ROOM_LABELS.includes(cfg?.room_labels) ? cfg.room_labels : cfg?.room_labels === false ? 'none' : 'full');
+
 function lightGeo(M, S, roomId, at, out = false, into = null) {
   const own = M.rooms.find((r) => r.id === roomId);
   if (!own || !at) return null;
@@ -440,7 +445,7 @@ class GlassFloorplanCard extends HTMLElement {
 
     const pov = TOP_LAYER ? ' popover="manual"' : '';
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}${roomLabels(this._config) === 'full' ? '' : ` rl-${roomLabels(this._config)}`}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>

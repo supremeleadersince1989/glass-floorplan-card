@@ -203,6 +203,7 @@ auto_reload: true          # after an update of the card, open dashboards reload
 fit: screen                # screen (fill the visible height, plan centred) | width – the plan scales with the space it is given | container (the box the dashboard gives it)
 height: 600                # a fixed height (px or any CSS length, e.g. 70vh) – the content scales to fit; see Size
 width: 80%                 # a fixed width (px or any CSS length), centred
+room_labels: full          # what each room shows in its upper left corner: full (name and status line) | name (only the name) | none
 home_card: true            # false hides the Home card on laptop and phone; widgets: { card: false } hides it in one view
 background: card           # card (default): like your theme's other cards – background, rounded corners, rim, blur | false: none – the dashboard shows through (the former dark and glass are card)
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
