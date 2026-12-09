@@ -97,8 +97,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     });
     upd.push(() => {
       const c = this._climateOf(ents.map((e) => e.entity));
-      v.querySelector('.gt b').textContent = c.t != null ? `${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°` : '–';
-      v.querySelector('.gt .w').textContent = c.h != null ? `${Math.round(c.h)} %` : '';
+      setText(v.querySelector('.gt b'), c.t != null ? `${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°` : '–');
+      setText(v.querySelector('.gt .w'), c.h != null ? `${Math.round(c.h)} %` : '');
       const sts = therms.map((e) => this._hass.states[e.entity]);
       const heating = sts.filter((s) => ['heating', 'preheating'].includes(this._climAction(s))).length;
       const cooling = sts.filter((s) => this._climAction(s) === 'cooling').length;
@@ -108,7 +108,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (cooling) parts.push(t('nCooling', cooling));
       if (therms.length && !heating && !cooling) parts.push(offN === therms.length ? t('allThermostatsOff') : t('allAtTemp'));
       if (!therms.length) parts.push(t('nRoomsMeasured', rooms.length));
-      v.querySelector('.gs').textContent = parts.join(' · ');
+      setText(v.querySelector('.gs'), parts.join(' · '));
       for (const r of rooms) {
         const seg = v.querySelector(`.segs i[data-r="${CSS.escape(r.id)}"]`), rc = this._roomClimate(r.id);
         seg.classList.toggle('on', rc.t != null);
@@ -165,9 +165,9 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (Number.isFinite(c)) { const [cx, cy] = pt(toAng(c)); cur.setAttribute('cx', cx.toFixed(2)); cur.setAttribute('cy', cy.toFixed(2)); cur.style.display = ''; } else cur.style.display = 'none';
       const mid = dial.querySelector('.mid');
       const act = this._climAction(s);
-      mid.querySelector('small').textContent = !on ? t('off') : act === 'cooling' || s.state === 'cool' ? t('coolTo') : act === 'heating' ? t('heatingTo') : tf(`hvac_${s.state}`, t('target'));
+      setText(mid.querySelector('small'), !on ? t('off') : act === 'cooling' || s.state === 'cool' ? t('coolTo') : act === 'heating' ? t('heatingTo') : tf(`hvac_${s.state}`, t('target')));
       mid.querySelector('b').innerHTML = single && v != null ? `${esc(fmt(v, rng().step < 1 ? 1 : 0))}<sup>°</sup>` : a.target_temp_low != null ? `${fmt(+a.target_temp_low, 0)}–${fmt(+a.target_temp_high, 0)}<sup>°</sup>` : '–';
-      mid.querySelector('span').textContent = [Number.isFinite(c) ? t('currently', fmt(c, 1)) : '', a.current_humidity != null ? `${Math.round(a.current_humidity)} %` : ''].filter(Boolean).join(' · ');
+      setText(mid.querySelector('span'), [Number.isFinite(c) ? t('currently', fmt(c, 1)) : '', a.current_humidity != null ? `${Math.round(a.current_humidity)} %` : ''].filter(Boolean).join(' · '));
       dial.setAttribute('aria-valuenow', v ?? '');
     };
     const commit = (v) => {
@@ -212,7 +212,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     let modesKey = '';
     upd.push(() => {
       const s = st(), a = s?.attributes || {};
-      w.querySelector('.tn2 span').textContent = unavailable(s) ? t('offline') : tf(`act_${this._climAction(s)}`, '');
+      setText(w.querySelector('.tn2 span'), unavailable(s) ? t('offline') : tf(`act_${this._climAction(s)}`, ''));
       if (!drag && Date.now() - localAt > 2500) val = a.temperature != null ? +a.temperature : null;
       if (!drag) draw(val);
       const modes = HVAC_ORDER.filter((m) => (a.hvac_modes || []).includes(m)).slice(0, 4);

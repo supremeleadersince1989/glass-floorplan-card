@@ -10,6 +10,12 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+/* an element's text, only when it changed (assigning the same text again still replaces it, and the browser lays it out anew) */
+const setText = (el, v) => {
+  const s = v == null ? '' : String(v), c = el.firstChild;
+  if (c ? c === el.lastChild && c.nodeType === 3 && c.data === s : s === '') return;
+  el.textContent = s;
+};
 const isOn = (st) => !!st && st.state === 'on';
 const unavailable = (st) => !st || st.state === 'unavailable' || st.state === 'unknown';
 const num = (st) => { const v = parseFloat(st?.state); return Number.isFinite(v) ? v : null; };

@@ -78,9 +78,9 @@ Object.assign(GlassFloorplanCard.prototype, {
     upd.push(() => {
       const sts = ids.map((id) => this._hass.states[id]), ps = sts.map((s) => this._coverPos(s));
       const open = ps.filter((p) => p > 1).length, moving = sts.filter((s) => this._coverMoving(s)).length;
-      v.querySelector('.gt b').textContent = !covers.length ? t('noCovers') : open === 0 ? t('allClosed') : open === covers.length && ps.every((p) => p >= 99) ? t('allOpen') : t('nOfOpen', open, covers.length);
-      v.querySelector('.gt .w').textContent = covers.length ? `Ø ${Math.round(avg(ps))} %` : '';
-      v.querySelector('.gs').textContent = moving ? t('nMoving', moving) : this._sunText();
+      setText(v.querySelector('.gt b'), !covers.length ? t('noCovers') : open === 0 ? t('allClosed') : open === covers.length && ps.every((p) => p >= 99) ? t('allOpen') : t('nOfOpen', open, covers.length));
+      setText(v.querySelector('.gt .w'), covers.length ? `Ø ${Math.round(avg(ps))} %` : '');
+      setText(v.querySelector('.gs'), moving ? t('nMoving', moving) : this._sunText());
       covers.forEach((e, i) => {
         const seg = v.querySelector(`.segs i[data-e="${CSS.escape(e.entity)}"]`);
         seg.style.setProperty('--p', `${ps[i]}%`);
@@ -139,7 +139,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       // dragging down lowers the shutter
       v = clamp(Math.round(start - (dy / (tb.getBoundingClientRect().height || 1)) * 100), 0, 100);
       show(v);
-      tv.textContent = v >= 99 ? t('coverOpen') : v <= 1 ? t('coverClosed') : `${v} %`;
+      setText(tv, v >= 99 ? t('coverOpen') : v <= 1 ? t('coverClosed') : `${v} %`);
     });
     const end = (go) => {
       clearTimeout(holdT);
@@ -161,7 +161,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (down && moved) return;
       const s = st(), p = this._coverPos(s);
       show(p);
-      tv.textContent = this._coverText(s);
+      setText(tv, this._coverText(s));
       el.classList.toggle('na', unavailable(s));
     });
     return el;

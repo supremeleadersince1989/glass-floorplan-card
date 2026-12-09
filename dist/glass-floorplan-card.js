@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.30.0';
+const VERSION = '0.30.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -11,6 +11,12 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+/* an element's text, only when it changed (assigning the same text again still replaces it, and the browser lays it out anew) */
+const setText = (el, v) => {
+  const s = v == null ? '' : String(v), c = el.firstChild;
+  if (c ? c === el.lastChild && c.nodeType === 3 && c.data === s : s === '') return;
+  el.textContent = s;
+};
 const isOn = (st) => !!st && st.state === 'on';
 const unavailable = (st) => !st || st.state === 'unavailable' || st.state === 'unknown';
 const num = (st) => { const v = parseFloat(st?.state); return Number.isFinite(v) ? v : null; };
@@ -738,11 +744,23 @@ const inPoly = (P, [x, y]) => {
   }
   return inside;
 };
-const wallDist = (P, p) => Math.min(...roomWalls(P).map((w) => rectDist(w.s, p)));
-/* inside the room – m > 0: or at most m outside of it; m < 0: at least −m away from its walls */
+/* the distance to the nearest wall (walls are upright or lying: each one a thin rectangle) – a plain loop, it runs for every
+ * cell of the widgets' grid and every point of the light's shapes */
+const wallDist = (P, [x, y]) => {
+  let best = Infinity;
+  for (let i = 0, n = P.length; i < n; i++) {
+    const a = P[i], b = P[i + 1 === n ? 0 : i + 1];
+    const x0 = a[0] < b[0] ? a[0] : b[0], x1 = a[0] < b[0] ? b[0] : a[0], y0 = a[1] < b[1] ? a[1] : b[1], y1 = a[1] < b[1] ? b[1] : a[1];
+    const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+    if (d < best) best = d;
+  }
+  return best;
+};
+/* inside the room – m > 0: or at most m outside of it; m < 0: at least −m away from its walls
+ * (the point-in-polygon test first: the distance to the walls is only needed near them) */
 const inRoomShape = (P, p, m = 0) => {
-  const d = wallDist(P, p), inside = d < 1e-6 || inPoly(P, p);
-  return m >= 0 ? inside || d <= m : inside && d >= -m;
+  if (m >= 0) return inPoly(P, p) || wallDist(P, p) <= Math.max(m, 1e-6);
+  return inPoly(P, p) && wallDist(P, p) >= -m;
 };
 const roomShapeArea = (P) => Math.abs(polyArea2(P)) / 2;
 const roomShapeDist = (P, p) => (inRoomShape(P, p) ? 0 : wallDist(P, p));
@@ -1029,7 +1047,7 @@ function placeWidgets(M, mobile) {
   const occ = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-    if (M.rooms.some((r) => inRoomShape(r.pts, p))) occ[j * nx + i] = 1;
+    if (M.rooms.some((r) => p[0] >= r.r[0] && p[0] <= r.r[2] && p[1] >= r.r[1] && p[1] <= r.r[3] && inRoomShape(r.pts, p))) occ[j * nx + i] = 1;
   }
   let P;
   const sums = () => {
@@ -2275,6 +2293,19 @@ const segDist = (s, [x, y]) => Math.hypot(Math.max(s[0] - x, 0, x - s[2]), Math.
  * The former `dark` / `true` and `glass` are `card` now */
 const bgMode = (b) => (b === false || b === 'none' ? 'off' : 'card');
 
+/* The card's styles (about 120 KB): parsed once for every card on the page and every time a card is built again (another
+ * floor, a new size, back from another view) – a constructed style sheet where the browser has them, else a <style> */
+const cardCss = () => `${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}`;
+let CARD_SHEET;
+function cardSheet() {
+  if (CARD_SHEET !== undefined) return CARD_SHEET;
+  try {
+    CARD_SHEET = 'adoptedStyleSheets' in ShadowRoot.prototype && 'replaceSync' in CSSStyleSheet.prototype ? new CSSStyleSheet() : null;
+    CARD_SHEET?.replaceSync(cardCss());
+  } catch (e) { CARD_SHEET = null; }
+  return CARD_SHEET;
+}
+
 class GlassFloorplanCard extends HTMLElement {
   constructor() {
     super();
@@ -2354,6 +2385,9 @@ class GlassFloorplanCard extends HTMLElement {
     for (const k of ['_lcT', '_optT', '_toastT', '_toastH', '_doorT', '_wsnT', '_rbT', '_tmLater']) { clearTimeout(this[k]); this[k] = null; }
     cancelAnimationFrame(this._roRaf);
     this._roRaf = 0;
+    cancelAnimationFrame(this._fitRaf);
+    cancelAnimationFrame(this._declRaf);
+    this._fitRaf = this._declRaf = 0;
     if (this._onLoc) window.removeEventListener('location-changed', this._onLoc);
     if (this._popOpen) { const r = this._reduced; this._reduced = true; try { this._closePop(); } catch (e) { /* never mind */ } this._reduced = r; }
   }
@@ -2589,7 +2623,9 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     const pov = TOP_LAYER ? ' popover="manual"' : '';
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_F}${STYLES_V}</style>
+    const sheet = cardSheet();
+    if (sheet && this.shadowRoot.adoptedStyleSheets[0] !== sheet) this.shadowRoot.adoptedStyleSheets = [sheet];
+    this.shadowRoot.innerHTML = `${sheet ? '' : `<style>${cardCss()}</style>`}
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}${bgMode(this._config.background) === 'off' ? ' nobg' : ' cardbg'}${roomLabels(this._config) === 'full' ? '' : ` rl-${roomLabels(this._config)}`}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -3238,7 +3274,7 @@ class GlassFloorplanCard extends HTMLElement {
     const tt = this.$('.toast'), r = this.getBoundingClientRect();
     if (!tt) return;
     tt.style.left = `${Math.max(0, r.left) + (Math.min(window.innerWidth, r.right) - Math.max(0, r.left)) / 2}px`;
-    tt.textContent = text;
+    setText(tt, text);
     clearTimeout(this._toastT);
     clearTimeout(this._toastH);
     // in the top layer, above an open pop-up (shown again: on top of the pop-up opened since)
@@ -3276,7 +3312,11 @@ class GlassFloorplanCard extends HTMLElement {
     this._depInert(VIEW_TYPES.includes(L.type));
     this._depShow();
     if (this._hass) { this._renderGap(); this._updClean(); this._updRobot(); this._updAmbient(); this._updRooms(); }
-    this._declutter();
+    // (before the next frame is drawn: measured once the layer's markers and labels are all in place)
+    this._declSoon();
+  }
+  _declSoon() {
+    if (!this._declRaf) this._declRaf = requestAnimationFrame(() => { this._declRaf = 0; this._guard('declutter', () => this._declutter()); });
   }
 
   _placeKnob(instant) {
@@ -3308,7 +3348,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._updRobot();
     this._upd.forEach((f) => f());
     this._depShow();
-    if (!this._decl) { this._decl = true; requestAnimationFrame(() => this._declutter()); }
+    if (!this._decl) { this._decl = true; this._declSoon(); }
   }
 
   _updLights() {
@@ -3463,7 +3503,7 @@ class GlassFloorplanCard extends HTMLElement {
         const lit = this._roomEnts(k, L, 'light');
         if (lit.length) s = onL.length ? t('nOn', onL.length) : t('off');
       } else if (!VIEW_TYPES.includes(L.type)) s = this._roomCustomLabel(k, L);
-      el.querySelector('.rl span').textContent = s;
+      setText(el.querySelector('.rl span'), s);
     }
   }
 
@@ -3509,16 +3549,28 @@ class GlassFloorplanCard extends HTMLElement {
       this._gcard.append(v);
     }
     this._gapUpd.forEach((f) => f());
-    this._fitGcard();
-    // round buttons (small, mini – or too little room for the words): the words as tooltip
-    if (this._gcard.matches('.cmp, .fi')) for (const b of this._gcard.querySelectorAll('.gbtn')) { const s = b.textContent.trim(); if (b.title !== s) { b.title = s; b.setAttribute('aria-label', s); } }
+    // (measured again only when what it shows changed: a new size goes through _layout. Measuring makes the browser lay
+    // out the card at once – on every update of Home Assistant that was most of the time an update took)
+    // (and once a frame at most, before it is drawn: several updates in a row are measured once)
+    if (this._fitSig !== this._gcardSig() && !this._fitRaf) {
+      this._fitRaf = requestAnimationFrame(() => { this._fitRaf = 0; if (this._fitSig !== this._gcardSig()) this._guard('fit', () => { this._fitGcard(); this._gcardTitles(); }); });
+    }
+    this._gcardTitles();
+  }
+  /* round buttons (small, mini – or too little room for the words): the words as tooltip */
+  _gcardTitles() {
+    if (this._gcard?.matches('.cmp, .fi')) for (const b of this._gcard.querySelectorAll('.gbtn')) { const s = b.textContent.trim(); if (b.title !== s) { b.title = s; b.setAttribute('aria-label', s); } }
   }
   /* The layer card keeps what it shows legible in the room it really has: what does not fit goes, step by step –
    * normal: the subtitle, then the strip, then the heading; small: the strip, then the heading; mini: the heading.
    * Buttons too narrow for their words show only their icon. */
+  _gcardSig() { const g = this._gcard; return g ? `${g.className.replace(/\b(f[123]|fi)\b/g, '')}|${g.getAttribute('style')}|${g.innerHTML}` : ''; }
   _fitGcard() {
     const g = this._gcard, v = g?.firstElementChild;
-    if (!v || !g.clientHeight) return;
+    if (v && g.clientHeight) this._fitGcard2(g, v);
+    this._fitSig = this._gcardSig();
+  }
+  _fitGcard2(g, v) {
     // beside the plan: a row gives up the strip, then the buttons' words; a column the subtitle, the strip, the words
     if (g.classList.contains('dock')) {
       g.classList.remove('f1', 'f2', 'f3', 'fi');
@@ -3543,16 +3595,16 @@ class GlassFloorplanCard extends HTMLElement {
     v.querySelector('.off').addEventListener('click', () => this._allOff(lights.map((l) => l.entity)));
     upd.push(() => {
       const on = lights.filter((l) => isOn(this._st(l.entity)));
-      v.querySelector('.gt b').textContent = on.length ? t('lightsOn', on.length) : t('allOffState');
+      setText(v.querySelector('.gt b'), on.length ? t('lightsOn', on.length) : t('allOffState'));
       const p = this._lightPower(lights);
-      v.querySelector('.gt .w').textContent = on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, p.w < 10 ? 1 : 0)} W` : '';
+      setText(v.querySelector('.gt .w'), on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, p.w < 10 ? 1 : 0)} W` : '');
       for (const l of lights) {
         const seg = v.querySelector(`.segs i[data-e="${CSS.escape(l.entity)}"]`), st = this._st(l.entity);
         seg.classList.toggle('on', isOn(st));
         seg.style.setProperty('--c', lightRgb(l, st).join(','));
       }
       v.querySelector('.off').disabled = !on.length;
-      if (clim.length) v.querySelector('.gs').textContent = this._climSummary(clim);
+      if (clim.length) setText(v.querySelector('.gs'), this._climSummary(clim));
     });
     return v;
   }
@@ -3608,8 +3660,8 @@ class GlassFloorplanCard extends HTMLElement {
       const dr = add('dr', W.door, `<div class="k"><span>${esc(this._M.door.name || t('frontDoor'))}</span><span class="when"></span></div><div class="dslot"></div>`, 'door');
       const D = this._M.door, slot = dr.querySelector('.dslot');
       if (D.open || (D.lock && lockCanOpen(this._hass?.states?.[D.lock]))) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
-      else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { dr.querySelector('.when').textContent = ''; }); }
-      else this._sideUpd.push(() => { dr.querySelector('.when').textContent = this._bellText(); });
+      else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { setText(dr.querySelector('.when'), ''); }); }
+      else this._sideUpd.push(() => { setText(dr.querySelector('.when'), this._bellText()); });
     }
     this._haCards = [];
     for (const x of this._M.tiles) {
@@ -3652,7 +3704,7 @@ class GlassFloorplanCard extends HTMLElement {
       const val = first ? this._valueText({ entity: first, kind: kindOf(first, st) }) : '–', m = /^(-?[\d.,]+)(\s?)(.*)$/.exec(val);
       v.innerHTML = m && m[3] && m[3] !== '°' ? `${esc(m[1])}<small>${m[2]}${esc(m[3])}</small>` : esc(val || '–');
       const more = x.ents.slice(1).map((e) => `${e.name || this._shortName(e.entity)} ${this._valueText({ entity: e.entity, kind: kindOf(e.entity, this._st(e.entity)) })}`.trim());
-      sub.textContent = more.length ? more.join(' · ') : x.ents[0]?.name || (first && x.name != null && this._nameOf(first) !== x.name ? this._nameOf(first) : '');
+      setText(sub, more.length ? more.join(' · ') : x.ents[0]?.name || (first && x.name != null && this._nameOf(first) !== x.name ? this._nameOf(first) : ''));
     });
   }
 
@@ -3744,17 +3796,17 @@ class GlassFloorplanCard extends HTMLElement {
     if (wx && w) {
       const ic = this._wxIcon(w.state), wi = wx.querySelector('.wi');
       if (wi.dataset.ic !== ic) { wi.dataset.ic = ic; wi.innerHTML = icon(ic); }
-      wx.querySelector('.v').textContent = w.attributes.temperature != null ? `${Math.round(w.attributes.temperature)}°` : '–';
+      setText(wx.querySelector('.v'), w.attributes.temperature != null ? `${Math.round(w.attributes.temperature)}°` : '–');
       const d = this._fc.daily?.[0];
       const hl = d && d.temperature != null ? ` · ${d.templow != null ? `${Math.round(d.templow)}° / ` : ''}${Math.round(d.temperature)}°` : '';
-      wx.querySelector('.s').textContent = `${tf(`wx_${w.state}`, w.state)}${hl}`;
+      setText(wx.querySelector('.s'), `${tf(`wx_${w.state}`, w.state)}${hl}`);
     }
     const inn = S.querySelector('.card.in');
     if (inn) {
       const c = this._climateOf(M.indoor);
-      inn.querySelector('.lbl').textContent = c.n > 1 ? t('insideAvg') : t('inside');
-      inn.querySelector('.v').textContent = c.t != null ? `${fmt(c.t, 1)}°` : '–';
-      inn.querySelector('.s').textContent = c.h != null ? t('humidityPct', Math.round(c.h)) : t('noReadings');
+      setText(inn.querySelector('.lbl'), c.n > 1 ? t('insideAvg') : t('inside'));
+      setText(inn.querySelector('.v'), c.t != null ? `${fmt(c.t, 1)}°` : '–');
+      setText(inn.querySelector('.s'), c.h != null ? t('humidityPct', Math.round(c.h)) : t('noReadings'));
     }
     this._sideUpd?.forEach((f) => f());
     if (this._popKind === 'weather') this._upd.forEach((f) => f());
@@ -3796,6 +3848,7 @@ const WX_ICON = {
  * memory and the app started over.) */
 const LC_RES = 420, LC_FAR_RES = 480, LC_SOFT = 1, LC_TV = '120,160,255';
 let LC_TMP = null;
+const LC_MASKS = new Map();
 function lcScratch(w, h) {
   const c = LC_TMP || (LC_TMP = document.createElement('canvas'));
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -3812,24 +3865,48 @@ function lcBlur(x, w, h, sigma, inner = false) {
   if (sigma < 1.5 && !inner) return;
   sigma = Math.max(1, sigma);
   const r = Math.round(sigma), img = x.getImageData(0, 0, w, h), d = img.data, n = w * h, k = 1 / (2 * r + 1);
-  const a = new Float32Array(n), b = new Float32Array(n);
-  for (let i = 0; i < n; i++) a[i] = d[i * 4 + 3];
-  const pass = (src, dst, len, count, step, stride) => {
-    for (let j = 0; j < count; j++) {
-      const o = j * stride, last = o + (len - 1) * step;
+  const a = new Float32Array(n), b = new Float32Array(n), col = new Float64Array(w);
+  lcAlpha(d, a);
+  // a box along each row (the edges continue)
+  const rows = (src, dst) => {
+    for (let o = 0, last = w - 1; o < n; o += w) {
       let sum = 0;
-      for (let i = -r; i <= r; i++) sum += src[i < 0 ? o : i >= len ? last : o + i * step];
-      for (let i = 0; i < len; i++) {
-        dst[o + i * step] = sum * k;
+      for (let i = -r; i <= r; i++) sum += src[o + (i < 0 ? 0 : i > last ? last : i)];
+      for (let i = 0; i < w; i++) {
+        dst[o + i] = sum * k;
         const ia = i + r + 1, ib = i - r;
-        sum += src[ia >= len ? last : o + ia * step] - src[ib < 0 ? o : o + ib * step];
+        sum += src[o + (ia > last ? last : ia)] - src[o + (ib < 0 ? 0 : ib)];
       }
     }
   };
-  for (let p = 0; p < 3; p++) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1); }
+  // … and along each column, a row at a time (every column's sum at once: the pixels are read in the order they lie in
+  // memory – the same sums as column by column, several times faster)
+  const cols = (src, dst) => {
+    const last = h - 1;
+    col.fill(0);
+    for (let i = -r; i <= r; i++) { const o = (i < 0 ? 0 : i > last ? last : i) * w; for (let x2 = 0; x2 < w; x2++) col[x2] += src[o + x2]; }
+    for (let j = 0; j < h; j++) {
+      const o = j * w, ia = j + r + 1, ib = j - r, oa = (ia > last ? last : ia) * w, ob = (ib < 0 ? 0 : ib) * w;
+      for (let x2 = 0; x2 < w; x2++) { const v = col[x2]; dst[o + x2] = v * k; col[x2] = v + (src[oa + x2] - src[ob + x2]); }
+    }
+  };
+  for (let p = 0; p < 3; p++) { rows(a, b); cols(b, a); }
   if (inner) for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, (a[i] / 255 - 0.5) / 0.47)); a[i] = 255 * t * t * (3 - 2 * t); }
-  for (let i = 0; i < n; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = a[i]; }
+  lcWhite(d, new Uint8ClampedArray(a));
   x.putImageData(img, 0, 0);
+}
+/* the alpha of the RGBA bytes d into A – four bytes at a time */
+function lcAlpha(d, A) {
+  if (!LC_LE) { for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3]; return; }
+  const D = new Uint32Array(d.buffer, d.byteOffset, A.length);
+  for (let i = 0; i < A.length; i++) A[i] = D[i] >>> 24;
+}
+/* white pixels with the alpha A (0–255) into the RGBA bytes d – four bytes at a time */
+const LC_LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+function lcWhite(d, A) {
+  if (!LC_LE) { for (let i = 0; i < A.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = A[i]; } return; }
+  const D = new Uint32Array(d.buffer, d.byteOffset, A.length);
+  for (let i = 0; i < A.length; i++) D[i] = (A[i] << 24 | 0xffffff) >>> 0;
 }
 const lcPath = (x, list) => { x.beginPath(); for (const P of list) { P.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); } };
 
@@ -3850,6 +3927,22 @@ function lcShapes(g, B, k, w, h) {
     lcBlur(tx, sw, sh, (sigma * k) / f, inner);
     return [t, sw, sh, f];
   };
+  // the soft masks of the rooms the light is cut to: the same for every lamp of a room (and the far light of each one
+  // covers the whole card) – made once while the lamps are drawn (LC_MASKS, forgotten right after)
+  const mask = (shapes, sigma) => {
+    const key = `${JSON.stringify(shapes)}|${sigma}|${B.join(',')}|${k}|${w}x${h}`;
+    let m = LC_MASKS.get(key);
+    if (!m) {
+      const [t, sw, sh, f] = soft(shapes, sigma, true);
+      const cv = document.createElement('canvas');
+      cv.width = sw; cv.height = sh;
+      cv.getContext('2d', { willReadFrequently: true }).drawImage(t, 0, 0);
+      m = [cv, sw, sh, f];
+      if (!LC_MASKS.size) setTimeout(() => { for (const [c2] of LC_MASKS.values()) c2.width = c2.height = 0; LC_MASKS.clear(); });
+      LC_MASKS.set(key, m);
+    }
+    return m;
+  };
   // one layer of shapes, blurred, then put on c (clip: only inside these rooms · cut: not in these – both with an edge
   // as soft as the room's own light, inside the rooms: a hard cut showed square corners in the gaps around the tiles)
   const layer = (shapes, sigma, clip, cut, clipSigma, inner = false) => {
@@ -3864,12 +3957,12 @@ function lcShapes(g, B, k, w, h) {
       if (cut?.length) {
         // what falls on the other rooms is cut away – softly inside them, so the light still fills the wall's gap
         // around their glass tiles and has no square corners there
-        const [m, mw, mh, mf] = soft(cut, clipSigma, true);
+        const [m, mw, mh, mf] = mask(cut, clipSigma);
         uc.globalCompositeOperation = 'destination-out';
         uc.drawImage(m, 0, 0, mw, mh, 0, 0, mw * mf, mh * mf);
       }
       if (clip) {
-        const [m, mw, mh, mf] = soft(clip, clipSigma, true);
+        const [m, mw, mh, mf] = mask(clip, clipSigma);
         uc.globalCompositeOperation = 'destination-in';
         uc.drawImage(m, 0, 0, mw, mh, 0, 0, mw * mf, mh * mf);
       }
@@ -3881,9 +3974,28 @@ function lcShapes(g, B, k, w, h) {
   if (g.own) layer([g.own], g.sOwn, null, null, 0, true);
   layer(g.doors, g.sFan, g.next, null, g.sOwn);
   layer(g.outs, g.sFan, null, g.others, g.sOwn);
-  const d = cx.getImageData(0, 0, w, h).data, A = new Uint8Array(w * h);
-  for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3];
+  const A = new Uint8Array(w * h);
+  lcAlpha(cx.getImageData(0, 0, w, h).data, A);
   c.width = c.height = 0;
+  return A;
+}
+/* The shapes stay known when the card is built again – another floor and back, the dashboard left and opened again, a new
+ * size of the window: the same lamp in the same place is not blurred again. The most recently used, up to LC_CACHE_MAX
+ * bytes (one byte a pixel) */
+const LC_CACHE = new Map(), LC_CACHE_MAX = 16e6;
+let lcCacheBytes = 0;
+function lcShapesCached(g, B, k, w, h, sk) {
+  const key = `${sk}|${k.toFixed(5)}|${JSON.stringify(g)}`;
+  let A = LC_CACHE.get(key);
+  if (A) { LC_CACHE.delete(key); LC_CACHE.set(key, A); return A; }
+  A = lcShapes(g, B, k, w, h);
+  LC_CACHE.set(key, A);
+  lcCacheBytes += A.length;
+  for (const [k2, v] of LC_CACHE) {
+    if (lcCacheBytes <= LC_CACHE_MAX || v === A) break;
+    LC_CACHE.delete(k2);
+    lcCacheBytes -= v.length;
+  }
   return A;
 }
 /* a round light: stops [[offset, alpha], …] in colour c (r,g,b) around the plan point P, radius R (plan units) */
@@ -3978,11 +4090,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (L.key === key && L.img) return L.img;
     try {
       const sk = `${w}x${h}|${B.map((v) => v.toFixed(1)).join(',')}`;
-      if (L.sk !== sk) { L.A = lcShapes(L.g, B, k, w, h); L.sk = sk; }
+      if (L.sk !== sk) { L.A = lcShapesCached(L.g, B, k, w, h, sk); L.sk = sk; }
       const c = L.img?.c || document.createElement('canvas');
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-      const x = c.getContext('2d', { willReadFrequently: true }), img = x.createImageData(w, h), d = img.data, A = L.A;
-      for (let i = 0; i < A.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = A[i]; }
+      const x = c.getContext('2d'), img = x.createImageData(w, h), d = img.data, A = L.A;
+      lcWhite(d, A);
       x.putImageData(img, 0, 0);
       x.globalCompositeOperation = 'source-in';
       (L.far ? lcFarPaint(L.rgb, L.at) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);
@@ -4350,13 +4462,13 @@ Object.assign(GlassFloorplanCard.prototype, {
       const w = this._hass.states[this._M.weather];
       if (!w) return;
       const a = w.attributes, label = tf(`wx_${w.state}`, w.state);
-      head.querySelector('p').textContent = [label, a.apparent_temperature != null ? t('feelsLike', Math.round(a.apparent_temperature)) : ''].filter(Boolean).join(' · ');
+      setText(head.querySelector('p'), [label, a.apparent_temperature != null ? t('feelsLike', Math.round(a.apparent_temperature)) : ''].filter(Boolean).join(' · '));
       const ic = this._wxIcon(w.state), wi = grid.querySelector('.wbig .wi');
       if (wi.dataset.ic !== ic) { wi.dataset.ic = ic; wi.innerHTML = icon(ic); }
-      grid.querySelector('.wbig b').textContent = a.temperature != null ? `${Math.round(a.temperature)}°` : '–';
+      setText(grid.querySelector('.wbig b'), a.temperature != null ? `${Math.round(a.temperature)}°` : '–');
       const days = (this._fc.daily || []).slice(0, 8);
       const d0 = days[0];
-      grid.querySelector('.whl').textContent = d0 ? t('lowHigh', Math.round(d0.templow ?? d0.temperature), Math.round(d0.temperature)) : '';
+      setText(grid.querySelector('.whl'), d0 ? t('lowHigh', Math.round(d0.templow ?? d0.temperature), Math.round(d0.temperature)) : '');
       const sun = this._hass.states['sun.sun']?.attributes || {};
       const ws = a.wind_speed != null ? `${Math.round(a.wind_speed)} ${a.wind_speed_unit || 'km/h'} ${dir(a.wind_bearing)}` : '–';
       const stats = [
@@ -4443,7 +4555,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (!moved) return;
       v = clamp(Math.round(start + (dy / (tb.getBoundingClientRect().height || 1)) * 100), 0, 100);
       show(v, v > 0);
-      tv.textContent = v ? `${v} %` : t('off');
+      setText(tv, v ? `${v} %` : t('off'));
       if (Date.now() - sent > 320) { sent = Date.now(); this._setBri(l.entity, v); }
     });
     const end = (go) => {
@@ -4470,7 +4582,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       tb.style.setProperty('--cl', lighten(rgb, 0.5).join(','));
       tb.classList.toggle('dk', lum(rgb) < 0.5);
       show(on ? (dimmable(s) ? briPct(s) : 100) : 0, on);
-      tv.textContent = unavailable(s) ? t('offline') : on ? (dimmable(s) ? `${briPct(s)} %` : t('on')) : t('off');
+      setText(tv, unavailable(s) ? t('offline') : on ? (dimmable(s) ? `${briPct(s)} %` : t('on')) : t('off'));
       el.classList.toggle('na', unavailable(s));
     });
     return el;
@@ -4564,10 +4676,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       const off = offState(s);
       const playing = ['playing', 'paused'].includes(s?.state);
       w.classList.toggle('compact', multi && off);
-      w.querySelector('.lgrow span').textContent = unavailable(s) ? t('offOrUnreachable') : this._mediaLabel(s);
-      w.querySelector('.t1').textContent = playing ? (a.media_title || a.app_name || t('playing')) : nm;
-      w.querySelector('.t2').textContent = unavailable(s) ? t('notReachableShort') : playing ? ([a.media_artist || a.media_series_title, a.app_name].filter(Boolean).join(' · ') || this._mediaLabel(s))
-        : [this._mediaLabel(s), a.source].filter(Boolean).join(' · ');
+      setText(w.querySelector('.lgrow span'), unavailable(s) ? t('offOrUnreachable') : this._mediaLabel(s));
+      setText(w.querySelector('.t1'), playing ? (a.media_title || a.app_name || t('playing')) : nm);
+      setText(w.querySelector('.t2'), unavailable(s) ? t('notReachableShort') : playing ? ([a.media_artist || a.media_series_title, a.app_name].filter(Boolean).join(' · ') || this._mediaLabel(s))
+        : [this._mediaLabel(s), a.source].filter(Boolean).join(' · '));
       const art = w.querySelector('.art');
       if (playing && a.entity_picture) { art.style.backgroundImage = `url("${this._hass.hassUrl ? this._hass.hassUrl(a.entity_picture) : a.entity_picture}")`; art.innerHTML = ''; }
       else { art.style.backgroundImage = ''; if (!art.firstChild) art.innerHTML = icon(ic); }
@@ -4604,7 +4716,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     let drag = false, sx = 0, x = 0, done = false;
     const pad = () => kb.offsetLeft;
     const maxX = () => slide.clientWidth - kb.offsetWidth - 2 * pad();
-    const reset = () => { done = false; x = 0; slide.classList.remove('done', 'ok'); slide.style.setProperty('--x', '0px'); slide.style.setProperty('--p', '0'); kb.innerHTML = icon('chevR'); tx.textContent = label; };
+    const reset = () => { done = false; x = 0; slide.classList.remove('done', 'ok'); slide.style.setProperty('--x', '0px'); slide.style.setProperty('--p', '0'); kb.innerHTML = icon('chevR'); setText(tx, label); };
     // pointer moves are screen pixels, the knob moves in the pixels of its (maybe zoomed) box
     let z = 1;
     kb.addEventListener('pointerdown', (e) => { if (done || e.button > 0) return; drag = true; z = slide.getBoundingClientRect().width / (slide.clientWidth || 1) || 1; sx = e.clientX - x * z; kb.setPointerCapture(e.pointerId); slide.classList.add('drag'); e.stopPropagation(); });
@@ -4624,11 +4736,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         slide.style.setProperty('--p', '1');
         slide.classList.add('done');
         kb.innerHTML = icon('doorOpen');
-        tx.textContent = t('opening');
+        setText(tx, t('opening'));
         const d = domainOf(opener);
         const p = d === 'lock' ? this._call('lock', 'open', { entity_id: opener }).catch(() => this._call('lock', 'unlock', { entity_id: opener }))
           : PRESS_DOMAINS.includes(d) ? this._pressEntity(opener) : this._call('homeassistant', 'turn_on', { entity_id: opener });
-        p.then(() => { slide.classList.add('ok'); tx.textContent = t('doorOpen'); setTimeout(reset, 3200); }).catch(() => reset());
+        p.then(() => { slide.classList.add('ok'); setText(tx, t('doorOpen')); setTimeout(reset, 3200); }).catch(() => reset());
       } else { x = 0; slide.style.setProperty('--x', '0px'); slide.style.setProperty('--p', '0'); }
     };
     kb.addEventListener('pointerup', up);
@@ -4637,18 +4749,18 @@ Object.assign(GlassFloorplanCard.prototype, {
     upd.push(() => {
       const s = this._hass.states[opener];
       const when = s && isTime(s.state) ? s.state : lockish ? s?.last_changed : null;
-      if (whenEl) whenEl.textContent = D.lock ? (unavailable(this._hass.states[D.lock]) ? t('offline') : this._stateText(D.lock, this._hass.states[D.lock])) : when && !lockish ? relTime(when) : this._bellText();
+      if (whenEl) setText(whenEl, D.lock ? (unavailable(this._hass.states[D.lock]) ? t('offline') : this._stateText(D.lock, this._hass.states[D.lock])) : when && !lockish ? relTime(when) : this._bellText());
       else {
         const rows = w.querySelector('.dinfo');
         if (!rows) return;
         const ring = this._hass.states[D.bell];
         const rang = ring && isTime(ring.state) ? ring.state : ring && domainOf(D.bell) === 'binary_sensor' ? ring.last_changed : null;
         if (D.bell) {
-          rows.querySelector('.ring b').textContent = rang ? whenText(rang) : t('never');
+          setText(rows.querySelector('.ring b'), rang ? whenText(rang) : t('never'));
           rows.querySelector('.ring').classList.toggle('new', !!rang && Date.now() - Date.parse(rang) < 10 * 60e3);
         }
         const ob = rows.querySelector('.open b');
-        if (ob) ob.textContent = lockish ? this._stateText(opener, s) : when ? whenText(when) : t('never');
+        if (ob) setText(ob, lockish ? this._stateText(opener, s) : when ? whenText(when) : t('never'));
       }
     });
     return w;
@@ -4664,7 +4776,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     else if (D.bell) {
       const r = mk('div', 'dinfo', `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>`);
       this._hold(r.querySelector('.ring'), this._M.door.bell);
-      upd.push(() => { const ring = this._hass.states[this._M.door.bell]; r.querySelector('b').textContent = ring && isTime(ring.state) ? whenText(ring.state) : t('never'); });
+      upd.push(() => { const ring = this._hass.states[this._M.door.bell]; setText(r.querySelector('b'), ring && isTime(ring.state) ? whenText(ring.state) : t('never')); });
       w.append(r);
     }
     return w;
@@ -4680,10 +4792,10 @@ Object.assign(GlassFloorplanCard.prototype, {
       const st = this._hass.states[D.lock], s = st?.state, na = unavailable(st), locked = s === 'locked' || s === 'jammed';
       w.dataset.s = na ? 'na' : s || '';
       w.querySelector('.lki').innerHTML = icon(locked || na ? 'lock' : 'unlock');
-      w.querySelector('b').textContent = na ? t('offline') : this._stateText(D.lock, st);
+      setText(w.querySelector('b'), na ? t('offline') : this._stateText(D.lock, st));
       const c = D.contact && this._hass.states[D.contact];
-      w.querySelector('small').textContent = c && !unavailable(c) ? t(openState(D.contact, c) === 'open' ? 'doorIsOpen' : 'doorIsClosed') : this._nameOf(D.lock);
-      btn.textContent = arm ? t('tapToConfirm') : t(locked ? 'unlock' : 'lock');
+      setText(w.querySelector('small'), c && !unavailable(c) ? t(openState(D.contact, c) === 'open' ? 'doorIsOpen' : 'doorIsClosed') : this._nameOf(D.lock));
+      setText(btn, arm ? t('tapToConfirm') : t(locked ? 'unlock' : 'lock'));
       btn.classList.toggle('arm', !!arm);
       btn.disabled = na || ['locking', 'unlocking', 'opening'].includes(s);
     };
@@ -4734,7 +4846,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const show = (v) => {
       const { min, max, step, unit } = range();
       bar.style.setProperty('--v', `${(((v - min) / (max - min || 1)) * 100).toFixed(1)}%`);
-      out.textContent = `${fmt(v, step < 1 ? 1 : 0)}${unit ? ` ${unit}` : ''}`;
+      setText(out, `${fmt(v, step < 1 ? 1 : 0)}${unit ? ` ${unit}` : ''}`);
       bar.setAttribute('aria-valuenow', v);
     };
     const pick = (x) => { const r = bar.getBoundingClientRect(), { min, max, step } = range(); return clamp(Math.round((min + clamp((x - r.left) / r.width, 0, 1) * (max - min)) / step) * step, min, max); };
@@ -5035,8 +5147,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     });
     upd.push(() => {
       const c = this._climateOf(ents.map((e) => e.entity));
-      v.querySelector('.gt b').textContent = c.t != null ? `${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°` : '–';
-      v.querySelector('.gt .w').textContent = c.h != null ? `${Math.round(c.h)} %` : '';
+      setText(v.querySelector('.gt b'), c.t != null ? `${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°` : '–');
+      setText(v.querySelector('.gt .w'), c.h != null ? `${Math.round(c.h)} %` : '');
       const sts = therms.map((e) => this._hass.states[e.entity]);
       const heating = sts.filter((s) => ['heating', 'preheating'].includes(this._climAction(s))).length;
       const cooling = sts.filter((s) => this._climAction(s) === 'cooling').length;
@@ -5046,7 +5158,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (cooling) parts.push(t('nCooling', cooling));
       if (therms.length && !heating && !cooling) parts.push(offN === therms.length ? t('allThermostatsOff') : t('allAtTemp'));
       if (!therms.length) parts.push(t('nRoomsMeasured', rooms.length));
-      v.querySelector('.gs').textContent = parts.join(' · ');
+      setText(v.querySelector('.gs'), parts.join(' · '));
       for (const r of rooms) {
         const seg = v.querySelector(`.segs i[data-r="${CSS.escape(r.id)}"]`), rc = this._roomClimate(r.id);
         seg.classList.toggle('on', rc.t != null);
@@ -5103,9 +5215,9 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (Number.isFinite(c)) { const [cx, cy] = pt(toAng(c)); cur.setAttribute('cx', cx.toFixed(2)); cur.setAttribute('cy', cy.toFixed(2)); cur.style.display = ''; } else cur.style.display = 'none';
       const mid = dial.querySelector('.mid');
       const act = this._climAction(s);
-      mid.querySelector('small').textContent = !on ? t('off') : act === 'cooling' || s.state === 'cool' ? t('coolTo') : act === 'heating' ? t('heatingTo') : tf(`hvac_${s.state}`, t('target'));
+      setText(mid.querySelector('small'), !on ? t('off') : act === 'cooling' || s.state === 'cool' ? t('coolTo') : act === 'heating' ? t('heatingTo') : tf(`hvac_${s.state}`, t('target')));
       mid.querySelector('b').innerHTML = single && v != null ? `${esc(fmt(v, rng().step < 1 ? 1 : 0))}<sup>°</sup>` : a.target_temp_low != null ? `${fmt(+a.target_temp_low, 0)}–${fmt(+a.target_temp_high, 0)}<sup>°</sup>` : '–';
-      mid.querySelector('span').textContent = [Number.isFinite(c) ? t('currently', fmt(c, 1)) : '', a.current_humidity != null ? `${Math.round(a.current_humidity)} %` : ''].filter(Boolean).join(' · ');
+      setText(mid.querySelector('span'), [Number.isFinite(c) ? t('currently', fmt(c, 1)) : '', a.current_humidity != null ? `${Math.round(a.current_humidity)} %` : ''].filter(Boolean).join(' · '));
       dial.setAttribute('aria-valuenow', v ?? '');
     };
     const commit = (v) => {
@@ -5150,7 +5262,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     let modesKey = '';
     upd.push(() => {
       const s = st(), a = s?.attributes || {};
-      w.querySelector('.tn2 span').textContent = unavailable(s) ? t('offline') : tf(`act_${this._climAction(s)}`, '');
+      setText(w.querySelector('.tn2 span'), unavailable(s) ? t('offline') : tf(`act_${this._climAction(s)}`, ''));
       if (!drag && Date.now() - localAt > 2500) val = a.temperature != null ? +a.temperature : null;
       if (!drag) draw(val);
       const modes = HVAC_ORDER.filter((m) => (a.hvac_modes || []).includes(m)).slice(0, 4);
@@ -5257,9 +5369,9 @@ Object.assign(GlassFloorplanCard.prototype, {
     upd.push(() => {
       const sts = ids.map((id) => this._hass.states[id]), ps = sts.map((s) => this._coverPos(s));
       const open = ps.filter((p) => p > 1).length, moving = sts.filter((s) => this._coverMoving(s)).length;
-      v.querySelector('.gt b').textContent = !covers.length ? t('noCovers') : open === 0 ? t('allClosed') : open === covers.length && ps.every((p) => p >= 99) ? t('allOpen') : t('nOfOpen', open, covers.length);
-      v.querySelector('.gt .w').textContent = covers.length ? `Ø ${Math.round(avg(ps))} %` : '';
-      v.querySelector('.gs').textContent = moving ? t('nMoving', moving) : this._sunText();
+      setText(v.querySelector('.gt b'), !covers.length ? t('noCovers') : open === 0 ? t('allClosed') : open === covers.length && ps.every((p) => p >= 99) ? t('allOpen') : t('nOfOpen', open, covers.length));
+      setText(v.querySelector('.gt .w'), covers.length ? `Ø ${Math.round(avg(ps))} %` : '');
+      setText(v.querySelector('.gs'), moving ? t('nMoving', moving) : this._sunText());
       covers.forEach((e, i) => {
         const seg = v.querySelector(`.segs i[data-e="${CSS.escape(e.entity)}"]`);
         seg.style.setProperty('--p', `${ps[i]}%`);
@@ -5318,7 +5430,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       // dragging down lowers the shutter
       v = clamp(Math.round(start - (dy / (tb.getBoundingClientRect().height || 1)) * 100), 0, 100);
       show(v);
-      tv.textContent = v >= 99 ? t('coverOpen') : v <= 1 ? t('coverClosed') : `${v} %`;
+      setText(tv, v >= 99 ? t('coverOpen') : v <= 1 ? t('coverClosed') : `${v} %`);
     });
     const end = (go) => {
       clearTimeout(holdT);
@@ -5340,7 +5452,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (down && moved) return;
       const s = st(), p = this._coverPos(s);
       show(p);
-      tv.textContent = this._coverText(s);
+      setText(tv, this._coverText(s));
       el.classList.toggle('na', unavailable(s));
     });
     return el;
@@ -5391,7 +5503,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       tb.style.setProperty('--v', on ? '100%' : '0%');
       tb.classList.toggle('on', on);
       const pw = this._powerOf(eid);
-      tv.textContent = unavailable(s) ? t('offline') : on ? (pw != null ? `${fmt(pw, pw < 10 ? 1 : 0)} W` : d === 'fan' && s.attributes.percentage ? `${s.attributes.percentage} %` : t('on')) : t('off');
+      setText(tv, unavailable(s) ? t('offline') : on ? (pw != null ? `${fmt(pw, pw < 10 ? 1 : 0)} W` : d === 'fan' && s.attributes.percentage ? `${s.attributes.percentage} %` : t('on')) : t('off'));
       el.classList.toggle('na', unavailable(s));
     });
     return el;
@@ -5433,7 +5545,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       ctl.style.cssText = 'flex:none;height:36px;padding:0 14px;font-size:13.5px;border-radius:12px';
       ctl.addEventListener('click', () => {
         const st = this._hass.states[eid], locked = st?.state === 'locked';
-        if (locked && Date.now() - armed > 3000) { armed = Date.now(); ctl.textContent = t('tapToConfirm'); setTimeout(() => upd.forEach((f) => f()), 3100); return; }
+        if (locked && Date.now() - armed > 3000) { armed = Date.now(); setText(ctl, t('tapToConfirm')); setTimeout(() => upd.forEach((f) => f()), 3100); return; }
         armed = 0;
         this._call('lock', locked ? 'unlock' : 'lock', { entity_id: eid }).catch(() => {});
       });
@@ -5448,15 +5560,15 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (ic.dataset.i !== icn) { ic.dataset.i = icn; ic.innerHTML = this._iconHtml(icn); }
       row.classList.toggle('na', unavailable(st));
       const txt = d === 'cover' ? this._coverText(st) : d === 'climate' ? this._climText(st) : this._stateText(eid, st);
-      if (TOGGLE_DOMAINS.includes(d)) { ctl.classList.toggle('on', isOn(st)); ctl.setAttribute('aria-checked', isOn(st)); sub.textContent = unavailable(st) ? t('offline') : ''; }
-      else if (d === 'lock') { if (!armed || Date.now() - armed > 3000) ctl.textContent = st?.state === 'locked' ? t('unlock') : t('lock'); sub.textContent = txt; ctl.disabled = unavailable(st); }
-      else if (d === 'cover') { ctl.innerHTML = icon(this._coverPos(st) > 1 ? 'down' : 'up'); sub.textContent = txt; }
-      else if (PRESS_DOMAINS.includes(d)) { sub.textContent = txt; }
+      if (TOGGLE_DOMAINS.includes(d)) { ctl.classList.toggle('on', isOn(st)); ctl.setAttribute('aria-checked', isOn(st)); setText(sub, unavailable(st) ? t('offline') : ''); }
+      else if (d === 'lock') { if (!armed || Date.now() - armed > 3000) setText(ctl, st?.state === 'locked' ? t('unlock') : t('lock')); setText(sub, txt); ctl.disabled = unavailable(st); }
+      else if (d === 'cover') { ctl.innerHTML = icon(this._coverPos(st) > 1 ? 'down' : 'up'); setText(sub, txt); }
+      else if (PRESS_DOMAINS.includes(d)) { setText(sub, txt); }
       else {
-        sv.textContent = txt;
+        setText(sv, txt);
         const handle = d === 'sensor' && openingSensor(eid, st);
         row.classList.toggle('on', (d === 'binary_sensor' && isOn(st) && !['motion', 'occupancy', 'presence', 'connectivity', 'power', 'plug', 'running', 'light'].includes(st?.attributes?.device_class)) || (handle && this._isAlert(eid)));
-        sub.textContent = st?.last_changed && (d === 'binary_sensor' || handle) ? relTime(st.last_changed) : '';
+        setText(sub, st?.last_changed && (d === 'binary_sensor' || handle) ? relTime(st.last_changed) : '');
       }
       sub.hidden = !sub.textContent;
     });
@@ -5510,13 +5622,13 @@ Object.assign(GlassFloorplanCard.prototype, {
       const on = sw.filter((e) => isOn(this._st(e.entity)));
       const alerts = ents.filter((e) => this._isAlert(e.entity));
       const b = v.querySelector('.gt b'), gs = v.querySelector('.gs');
-      if (sw.length) b.textContent = on.length ? t('nActive', on.length) : t('allOffState');
-      else b.textContent = alerts.length ? t('nAlerts', alerts.length) : watch.length ? t('allClear') : t('nDevices', ents.length);
+      if (sw.length) setText(b, on.length ? t('nActive', on.length) : t('allOffState'));
+      else setText(b, alerts.length ? t('nAlerts', alerts.length) : watch.length ? t('allClear') : t('nDevices', ents.length));
       const lights = ents.filter((e) => e.kind === 'light');
       const p = this._lightPower(lights);
-      v.querySelector('.gt .w').textContent = on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, 0)} W` : '';
-      gs.textContent = alerts.length ? alerts.slice(0, 2).map((e) => `${this._name(e)}: ${this._stateText(e.entity, this._hass.states[e.entity])}`).join(' · ')
-        : sw.length && watch.length ? t('allClear') : this._layerSummary(ents);
+      setText(v.querySelector('.gt .w'), on.length && p.w ? `${p.est ? '≈ ' : ''}${fmt(p.w, 0)} W` : '');
+      setText(gs, alerts.length ? alerts.slice(0, 2).map((e) => `${this._name(e)}: ${this._stateText(e.entity, this._hass.states[e.entity])}`).join(' · ')
+        : sw.length && watch.length ? t('allClear') : this._layerSummary(ents));
       gs.style.color = alerts.length ? 'rgb(var(--orange))' : '';
       for (const e of seg) {
         const el = v.querySelector(`.segs i[data-e="${CSS.escape(e.entity)}"]`), st = this._st(e.entity);
@@ -5661,17 +5773,17 @@ Object.assign(GlassFloorplanCard.prototype, {
     upd.push(() => {
       const running = this._vacRunning(), vs = this._vs('entity')?.state;
       const batt = this._vacBattery();
-      v.querySelector('.bat span').textContent = batt != null ? `${Math.round(batt)} %` : '';
+      setText(v.querySelector('.bat span'), batt != null ? `${Math.round(batt)} %` : '');
       v.querySelector('.bat').style.color = batt != null && batt < 20 ? 'rgb(var(--red))' : '';
       const prog = v.querySelector('.prog');
       prog.hidden = !running;
       if (running) {
         const p = num(this._vs('progress')), rk = this._vacRoomKey();
-        v.querySelector('.lab').textContent = vs === 'paused' ? t('paused') : vs === 'returning' ? t('returnTrip') : p != null ? t('cleaningPct', p) : t('cleaning');
-        v.querySelector('.gt b').textContent = vs === 'returning' ? t('toDock') : rk ? this._M.byRoom[rk].name : t('onTheWay');
+        setText(v.querySelector('.lab'), vs === 'paused' ? t('paused') : vs === 'returning' ? t('returnTrip') : p != null ? t('cleaningPct', p) : t('cleaning'));
+        setText(v.querySelector('.gt b'), vs === 'returning' ? t('toDock') : rk ? this._M.byRoom[rk].name : t('onTheWay'));
         const area = num(this._vs('area')), time = num(this._vs('time'));
         const stat = v.querySelector('.gt .w');
-        stat.textContent = [area != null ? `${fmt(area, 1)} m²` : '', time != null ? `${Math.round(time)} ${t('min')}` : ''].filter(Boolean).join(' · ');
+        setText(stat, [area != null ? `${fmt(area, 1)} m²` : '', time != null ? `${Math.round(time)} ${t('min')}` : ''].filter(Boolean).join(' · '));
         stat.hidden = false;
         v.querySelector('.gs').hidden = true;
         prog.querySelector('i').style.setProperty('--p', `${p ?? 0}%`);
@@ -5683,16 +5795,16 @@ Object.assign(GlassFloorplanCard.prototype, {
         modeBtn.disabled = vs === 'returning';
         return;
       }
-      v.querySelector('.lab').textContent = this._vacStatusText();
+      setText(v.querySelector('.lab'), this._vacStatusText());
       v.querySelector('.gt .w').hidden = true;
       v.querySelector('.gs').hidden = false;
       const n = this._sel.length;
       const modes = this._vacModes(), mode = modes.find((m) => m.v === this._mode) || modes[0];
-      v.querySelector('.gt b').textContent = n ? t('nRooms', n) : t('pickRooms');
+      setText(v.querySelector('.gt b'), n ? t('nRooms', n) : t('pickRooms'));
       const m2 = this._sel.reduce((s, k) => s + (this._M.byRoom[k]?.m2 || 0), 0);
-      v.querySelector('.gs').textContent = n ? `${t('approx')} ${fmt(m2, 0)} m² · ${Math.max(3, Math.round(m2 * mode.rate))} ${t('min')}` : t('tapRooms');
+      setText(v.querySelector('.gs'), n ? `${t('approx')} ${fmt(m2, 0)} m² · ${Math.max(3, Math.round(m2 * mode.rate))} ${t('min')}` : t('tapRooms'));
       all.hidden = false;
-      all.textContent = n === this._M.rooms.length ? t('none') : t('all');
+      setText(all, n === this._M.rooms.length ? t('none') : t('all'));
       modeBtn.disabled = false;
       modeBtn.innerHTML = `${icon(mode.i)}<span>${esc(t(`mode_${mode.v}`))}</span>${icon('chevU', 'sm')}`;
       go.className = 'gbtn blue go';
@@ -5731,7 +5843,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       el.classList.toggle('sel', clean && !running && i >= 0);
       el.classList.toggle('busy', clean && running);
       el.classList.toggle('cur', clean && running && rk === k && vac?.state === 'cleaning');
-      if (i >= 0) el.querySelector('.badge').textContent = i + 1;
+      if (i >= 0) setText(el.querySelector('.badge'), i + 1);
       el.setAttribute('aria-pressed', clean ? String(i >= 0) : 'false');
     }
     this._updRooms();
