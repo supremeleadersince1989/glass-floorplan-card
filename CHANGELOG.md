@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.4
+
+Nothing to change in your configuration.
+
+**Fixed**
+- **No bright square corners around lit rooms**: with many lamps on, the light of a room ended sharply in the gap around its glass tile, as a bright band with square corners that stood out against the tile's round corners. The light now fades out softly across the gap and follows the tile's round corners. The same goes for the light that falls through a door into the next room and for the light outside the house along the other rooms' walls
+
 ## 0.29.3
 
 Nothing to change in your configuration.

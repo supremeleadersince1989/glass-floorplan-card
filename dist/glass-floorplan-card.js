@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.29.3';
+const VERSION = '0.29.4';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -2211,7 +2211,9 @@ function lightGeo(M, S, roomId, at, out = false, into = null) {
   if (into && !doors.length) return null;
   if (out && !outs.length && !doors.length) return null;
   return {
-    own: out || into ? null : own.pts, sOwn: 2.5 * D,
+    // the room's own light fades out across the wall's gap and is gone in its middle, with round corners
+    // (it ended there sharply before: a bright band with square corners around the lit rooms' glass tiles)
+    own: out || into ? null : own.pts, sOwn: 8 * D,
     // the fans' edges soft (a half shadow, not a cut), the walls of the rooms they fall into stay sharp
     doors, next: [...next].map((r) => r.pts), outs, others: outs.length ? M.rooms.filter((r) => r !== own).map((r) => r.pts) : [], sFan: (out ? 18 * LC_SOFT : 20) * D,
   };
@@ -2530,7 +2532,9 @@ class GlassFloorplanCard extends HTMLElement {
     }).join('');
 
     // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightGeo)
-    const SB = [S.x, S.y, S.x + S.w, S.y + S.h];
+    // (its canvas reaches a little past the plan's edge: the soft edge of the light around the outer rooms fades out there
+    // instead of being cut straight along the plan's box, with square corners)
+    const GE = 40 * D, SB = [S.x - GE, S.y - GE, S.x + S.w + GE, S.y + S.h + GE];
     const lit = (e, R, i) => {
       const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R, SB), tv = e.kind === 'media';
       if (!g || B[2] - B[0] < 1 || B[3] - B[1] < 1) return i;
@@ -2545,7 +2549,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (g) lcs.push({ host: 'far', far: true, e: e.entity, tv: e.kind === 'media', g, kf: 1 / Math.pow(nIn(e.room), 0.35), at: e.at, dur: 1400 });
     }
     const olights = lcs.some((x) => x.far) ? '<canvas class="lc" data-lh="far"></canvas>' : '';
-    const glows = (lcs.length ? '<canvas class="lc" data-lh="glow"></canvas>' : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
+    const glows = (lcs.length ? `<canvas class="lc" data-lh="glow" style="${G.box(SB)}"></canvas>` : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, 1.55 * 120 * D, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
     const segEl = (s, cls, extra = '') => {
@@ -3791,10 +3795,12 @@ function lcScratch(w, h) {
   x.clearRect(0, 0, w, h);
   return [c, x];
 }
-/* a gaussian-like blur of the alpha (three box blurs, the edges continue) – white shapes stay white */
-function lcBlur(x, w, h, sigma) {
+/* a gaussian-like blur of the alpha (three box blurs, the edges continue) – white shapes stay white
+ * inner: only the inner half of the blur, stretched – the light is gone right at the shape's edge, its corners round */
+function lcBlur(x, w, h, sigma, inner = false) {
   // (a blur under a pixel and a half: the edges' own smoothing is enough)
-  if (sigma < 1.5) return;
+  if (sigma < 1.5 && !inner) return;
+  sigma = Math.max(1, sigma);
   const r = Math.round(sigma), img = x.getImageData(0, 0, w, h), d = img.data, n = w * h, k = 1 / (2 * r + 1);
   const a = new Float32Array(n), b = new Float32Array(n);
   for (let i = 0; i < n; i++) a[i] = d[i * 4 + 3];
@@ -3811,6 +3817,7 @@ function lcBlur(x, w, h, sigma) {
     }
   };
   for (let p = 0; p < 3; p++) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1); }
+  if (inner) for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, (a[i] / 255 - 0.5) / 0.47)); a[i] = 255 * t * t * (3 - 2 * t); }
   for (let i = 0; i < n; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = a[i]; }
   x.putImageData(img, 0, 0);
 }
@@ -3821,40 +3828,49 @@ function lcShapes(g, B, k, w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const cx = c.getContext('2d', { willReadFrequently: true });
-  const plan = (t) => t.setTransform(k, 0, 0, k, -B[0] * k, -B[1] * k);
-  // one layer of shapes, blurred on the scratch canvas, then put on c (clip: only inside these rooms · cut: not in these)
-  // (a wide blur on fewer pixels: f times smaller, stretched back – the same softness for a fraction of the work)
-  const layer = (shapes, sigma, clip, cut) => {
-    if (!shapes.length) return;
+  // shapes filled white on the scratch canvas, blurred – a wide blur on fewer pixels: f times smaller, stretched back
+  // (the same softness for a fraction of the work) · returns [canvas, its width, its height, f]
+  const soft = (shapes, sigma, inner = false) => {
     const f = Math.max(1, Math.floor((sigma * k) / 2.5)), sw = Math.max(2, Math.ceil(w / f)), sh = Math.max(2, Math.ceil(h / f));
     const [t, tx] = lcScratch(sw, sh);
     tx.setTransform(k / f, 0, 0, k / f, (-B[0] * k) / f, (-B[1] * k) / f);
     tx.fillStyle = '#fff';
     for (const P of shapes) { lcPath(tx, [P]); tx.fill(); }
     tx.setTransform(1, 0, 0, 1, 0, 0);
-    lcBlur(tx, sw, sh, (sigma * k) / f);
-    const u = cut?.length ? document.createElement('canvas') : null;
+    lcBlur(tx, sw, sh, (sigma * k) / f, inner);
+    return [t, sw, sh, f];
+  };
+  // one layer of shapes, blurred, then put on c (clip: only inside these rooms · cut: not in these – both with an edge
+  // as soft as the room's own light, inside the rooms: a hard cut showed square corners in the gaps around the tiles)
+  const layer = (shapes, sigma, clip, cut, clipSigma, inner = false) => {
+    if (!shapes.length) return;
+    const [t, sw, sh, f] = soft(shapes, sigma, inner);
+    const u = cut?.length || clip ? document.createElement('canvas') : null;
     let src = t, sx = sw, sy = sh, dx = sw * f, dy = sh * f;
     if (u) {
-      // what falls on the other rooms is cut away sharply, at full size
       u.width = w; u.height = h;
       const uc = u.getContext('2d');
       uc.drawImage(t, 0, 0, sw, sh, 0, 0, dx, dy);
-      plan(uc);
-      uc.globalCompositeOperation = 'destination-out';
-      uc.fillStyle = '#000';
-      for (const P of cut) { lcPath(uc, [P]); uc.fill(); }
+      if (cut?.length) {
+        // what falls on the other rooms is cut away – softly inside them, so the light still fills the wall's gap
+        // around their glass tiles and has no square corners there
+        const [m, mw, mh, mf] = soft(cut, clipSigma, true);
+        uc.globalCompositeOperation = 'destination-out';
+        uc.drawImage(m, 0, 0, mw, mh, 0, 0, mw * mf, mh * mf);
+      }
+      if (clip) {
+        const [m, mw, mh, mf] = soft(clip, clipSigma, true);
+        uc.globalCompositeOperation = 'destination-in';
+        uc.drawImage(m, 0, 0, mw, mh, 0, 0, mw * mf, mh * mf);
+      }
       src = u; sx = dx = w; sy = dy = h;
     }
-    cx.save();
-    if (clip) { plan(cx); lcPath(cx, clip); cx.clip(); cx.setTransform(1, 0, 0, 1, 0, 0); }
     cx.drawImage(src, 0, 0, sx, sy, 0, 0, dx, dy);
-    cx.restore();
     if (u) u.width = u.height = 0;
   };
-  if (g.own) layer([g.own], g.sOwn, null, null);
-  layer(g.doors, g.sFan, g.next, null);
-  layer(g.outs, g.sFan, null, g.others);
+  if (g.own) layer([g.own], g.sOwn, null, null, 0, true);
+  layer(g.doors, g.sFan, g.next, null, g.sOwn);
+  layer(g.outs, g.sFan, null, g.others, g.sOwn);
   const d = cx.getImageData(0, 0, w, h).data, A = new Uint8Array(w * h);
   for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3];
   c.width = c.height = 0;

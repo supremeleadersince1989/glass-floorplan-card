@@ -71,7 +71,9 @@ function lightGeo(M, S, roomId, at, out = false, into = null) {
   if (into && !doors.length) return null;
   if (out && !outs.length && !doors.length) return null;
   return {
-    own: out || into ? null : own.pts, sOwn: 2.5 * D,
+    // the room's own light fades out across the wall's gap and is gone in its middle, with round corners
+    // (it ended there sharply before: a bright band with square corners around the lit rooms' glass tiles)
+    own: out || into ? null : own.pts, sOwn: 8 * D,
     // the fans' edges soft (a half shadow, not a cut), the walls of the rooms they fall into stay sharp
     doors, next: [...next].map((r) => r.pts), outs, others: outs.length ? M.rooms.filter((r) => r !== own).map((r) => r.pts) : [], sFan: (out ? 18 * LC_SOFT : 20) * D,
   };
@@ -390,7 +392,9 @@ class GlassFloorplanCard extends HTMLElement {
     }).join('');
 
     // the wide glow of each lamp (and TV) under the plan: walls stop it, doors and windows let it through (lightGeo)
-    const SB = [S.x, S.y, S.x + S.w, S.y + S.h];
+    // (its canvas reaches a little past the plan's edge: the soft edge of the light around the outer rooms fades out there
+    // instead of being cut straight along the plan's box, with square corners)
+    const GE = 40 * D, SB = [S.x - GE, S.y - GE, S.x + S.w + GE, S.y + S.h + GE];
     const lit = (e, R, i) => {
       const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R, SB), tv = e.kind === 'media';
       if (!g || B[2] - B[0] < 1 || B[3] - B[1] < 1) return i;
@@ -405,7 +409,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (g) lcs.push({ host: 'far', far: true, e: e.entity, tv: e.kind === 'media', g, kf: 1 / Math.pow(nIn(e.room), 0.35), at: e.at, dur: 1400 });
     }
     const olights = lcs.some((x) => x.far) ? '<canvas class="lc" data-lh="far"></canvas>' : '';
-    const glows = (lcs.length ? '<canvas class="lc" data-lh="glow"></canvas>' : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
+    const glows = (lcs.length ? `<canvas class="lc" data-lh="glow" style="${G.box(SB)}"></canvas>` : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, 1.55 * 120 * D, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
     const segEl = (s, cls, extra = '') => {
