@@ -48,7 +48,6 @@ The front door then takes its devices, all optional:
 - **Door sensor**: a `binary_sensor` of class `door`. By default the lock's own one: a Nuki with its door sensor reports the door state over Matter as a door sensor on the lock's device. The door swings open on the plan while it reports open.
 - **Door opener**: a buzzer, button, switch or script. With one, *Slide to open* uses it instead of the lock.
 - **Doorbell**: an `event` or a `binary_sensor`.
-- **Slide to open** can be hidden: tap the front door → *Slide to open* → *Hidden* (`slide: false`). The tile and pop-up then show only the lock's *Lock / Unlock* button (and when the doorbell last rang).
 
 ```yaml
 entrance: [1180, 450, 1180, 530]          # the front door: a door on any wall
@@ -57,7 +56,6 @@ door:
   contact: binary_sensor.front_door_door  # optional – default: the lock's own door sensor
   open: button.front_door_buzzer          # optional door opener
   doorbell: event.front_door_doorbell     # optional
-  slide: false                            # optional – hides “Slide to open” in the front door tile and pop-up (default: shown)
 ```
 
 A lock under `open:` (as before 0.20.0) still works and counts as the lock.
@@ -207,6 +205,7 @@ height: 600                # a fixed height (px or any CSS length, e.g. 70vh) �
 width: 80%                 # a fixed width (px or any CSS length), centred
 room_labels: full          # what each room shows in its upper left corner: full (name and status line) | name (only the name) | none
 home_card: true            # false hides the Home card on laptop and phone; widgets: { card: false } hides it in one view
+door_tile: true            # false hides the front door tile (with Open door) on laptop and phone – a tap on the front door still opens its pop-up
 background: card           # card (default): like your theme's other cards – background, rounded corners, rim, blur | false: none – the dashboard shows through (the former dark and glass are card)
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
   card: { rect: [0, 660, 580, 900], size: small }     # the Home card in the plan: normal | small | mini; a bare [x1, y1, x2, y2] is fine too – { place: plan }: a free corner; not set: beside the plan, opposite the floor slider

@@ -597,7 +597,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const D = this._M.door;
     if (!standalone) w.append(this._secHead(D.name || t('frontDoor'), true));
     if (D.lock) w.append(this._lockRow(upd));
-    if (doorSlides(D, this._hass)) w.append(this._doorSlide(upd));
+    if (D.open || (D.lock && lockCanOpen(this._hass.states[D.lock]))) w.append(this._doorSlide(upd));
     else if (D.bell) {
       const r = mk('div', 'dinfo', `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>`);
       this._hold(r.querySelector('.ring'), this._M.door.bell);

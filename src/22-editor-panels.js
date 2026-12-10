@@ -742,12 +742,6 @@ Object.assign(GfcEditor.prototype, {
     }
     I.append(this._fieldEl(t('ed_doorOpen'), this._pickField('door-open', d.open, { back, title: t('ed_doorOpen'),
       filter: (id) => ['button', 'switch', 'script', 'input_button'].includes(domainOf(id)), onPick: (v) => set('open', v) })));
-    // "Slide to open" in the front door tile and pop-up: shown (the default) or hidden
-    if (d.open || (d.lock && lockCanOpen(h.states?.[d.lock]))) {
-      I.append(this._fieldEl(t('ed_doorSlide'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_doorSlideOff')]], d.slide === false ? 'off' : 'on',
-        (v) => this._change(() => { c.door = { ...(c.door || {}) }; if (v === 'off') c.door.slide = false; else delete c.door.slide; }, { keepSel: true }))));
-      I.append(this._el(`<p class="small">${esc(t('ed_doorSlide_help'))}</p>`));
-    }
     I.append(this._fieldEl(t('ed_doorBell'), this._pickField('door-bell', d.doorbell, { back, title: t('ed_doorBell'),
       filter: (id) => domainOf(id) === 'event' || (domainOf(id) === 'binary_sensor' && ['sound', 'occupancy', 'running', undefined].includes(this._hs()?.states?.[id]?.attributes?.device_class)), onPick: (v) => set('doorbell', v) })));
     if (c.door && !c.door.at) {
@@ -979,6 +973,7 @@ Object.assign(GfcEditor.prototype, {
     const tg = (label, on, fn) => I.append(this._fieldEl(label, this._tglEl(on, (v) => this._change(() => fn(v))), true));
     tg(t('ed_tile_weather'), c.weather !== false, (v) => { if (v) delete c.weather; else c.weather = false; });
     tg(t('ed_tile_indoor'), c.indoor !== false, (v) => { if (v) delete c.indoor; else c.indoor = false; });
+    if (c.door) tg(t('ed_tile_door'), c.door_tile !== false, (v) => { if (v) delete c.door_tile; else c.door_tile = false; });
     this._doorPanel(I);
     this._ownTilesSection(I);
     // only the places of the view shown (the options stay)
