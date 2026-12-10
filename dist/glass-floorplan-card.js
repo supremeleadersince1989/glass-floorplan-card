@@ -959,7 +959,7 @@ function normDoor(d) {
   let open = d.open || null, lock = d.lock || null;
   if (!lock && open && domainOf(open) === 'lock') { lock = open; open = null; }
   if (!open && !lock && !d.doorbell) return null;
-  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null, slide: d.slide !== false };
+  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null };
 }
 /* the door sensor of a lock: the binary sensor of class door on the lock's own device (a Matter lock reports its door state so) */
 function lockContact(lock, hass) {
@@ -969,8 +969,6 @@ function lockContact(lock, hass) {
 }
 /* the lock can unlatch (open the door, not only unlock): lock feature OPEN */
 const lockCanOpen = (st) => !!((+st?.attributes?.supported_features || 0) & 1);
-/* "Slide to open" shows (tile and pop-up): a door opener, or a lock that can unlatch – unless `door: { slide: false }` hides it */
-const doorSlides = (D, hass) => !!D && D.slide !== false && !!(D.open || (D.lock && lockCanOpen(hass?.states?.[D.lock])));
 
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
@@ -1032,7 +1030,9 @@ function placeWidgets(M, mobile) {
   const of = opt('floors');
   M.fopt = { h: mobile ? of.direction !== 'vertical' : of.direction === 'horizontal' };
   const out = { card: null, weather: null, indoor: null, door: null, bar: null, floors: null, side: null };
-  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
+  // the front door tile can be switched off (`door_tile: false`, both views): the door on the plan still opens its pop-up
+  const off = (k) => opt(k).off || (k === 'door' && M.cfg.door_tile === false);
+  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !off(k))
     .concat(M.tiles.map((x) => x.id));
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;
@@ -1110,7 +1110,7 @@ function placeWidgets(M, mobile) {
   const nL = Math.max(1, M.layers.length), bu = mobile ? 86 : 64, bt = mobile ? 100 : 76;
   const BAR = du(M.wopt.barH ? { w: nL * bu + 12, h: bt } : { w: bt, h: nL * bu + 12 });
 
-  for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect && (k !== 'card' || M.showCard)) out[k] = opt(k).rect;
+  for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect && (k !== 'card' || M.showCard) && !off(k)) out[k] = opt(k).rect;
   if (ob.rect && M.layers.length > 1) out.bar = ob.rect;
   const needFloors = M.floors.length > 1 && !of.off;
   if (of.rect && needFloors) out.floors = of.rect;
@@ -3661,7 +3661,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (W.door || sideTiles.includes('door')) {
       const dr = add('dr', W.door, `<div class="k"><span>${esc(this._M.door.name || t('frontDoor'))}</span><span class="when"></span></div><div class="dslot"></div>`, 'door');
       const D = this._M.door, slot = dr.querySelector('.dslot');
-      if (doorSlides(D, this._hass)) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
+      if (D.open || (D.lock && lockCanOpen(this._hass?.states?.[D.lock]))) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
       else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { setText(dr.querySelector('.when'), ''); }); }
       else this._sideUpd.push(() => { setText(dr.querySelector('.when'), this._bellText()); });
     }
@@ -4774,7 +4774,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const D = this._M.door;
     if (!standalone) w.append(this._secHead(D.name || t('frontDoor'), true));
     if (D.lock) w.append(this._lockRow(upd));
-    if (doorSlides(D, this._hass)) w.append(this._doorSlide(upd));
+    if (D.open || (D.lock && lockCanOpen(this._hass.states[D.lock]))) w.append(this._doorSlide(upd));
     else if (D.bell) {
       const r = mk('div', 'dinfo', `<div class="drow ring">${icon('bell')}<span>${esc(t('rang'))}</span><b></b></div>`);
       this._hold(r.querySelector('.ring'), this._M.door.bell);
@@ -12324,12 +12324,6 @@ Object.assign(GfcEditor.prototype, {
     }
     I.append(this._fieldEl(t('ed_doorOpen'), this._pickField('door-open', d.open, { back, title: t('ed_doorOpen'),
       filter: (id) => ['button', 'switch', 'script', 'input_button'].includes(domainOf(id)), onPick: (v) => set('open', v) })));
-    // "Slide to open" in the front door tile and pop-up: shown (the default) or hidden
-    if (d.open || (d.lock && lockCanOpen(h.states?.[d.lock]))) {
-      I.append(this._fieldEl(t('ed_doorSlide'), this._segEl([['on', t('ed_bg_on')], ['off', t('ed_doorSlideOff')]], d.slide === false ? 'off' : 'on',
-        (v) => this._change(() => { c.door = { ...(c.door || {}) }; if (v === 'off') c.door.slide = false; else delete c.door.slide; }, { keepSel: true }))));
-      I.append(this._el(`<p class="small">${esc(t('ed_doorSlide_help'))}</p>`));
-    }
     I.append(this._fieldEl(t('ed_doorBell'), this._pickField('door-bell', d.doorbell, { back, title: t('ed_doorBell'),
       filter: (id) => domainOf(id) === 'event' || (domainOf(id) === 'binary_sensor' && ['sound', 'occupancy', 'running', undefined].includes(this._hs()?.states?.[id]?.attributes?.device_class)), onPick: (v) => set('doorbell', v) })));
     if (c.door && !c.door.at) {
@@ -12561,6 +12555,7 @@ Object.assign(GfcEditor.prototype, {
     const tg = (label, on, fn) => I.append(this._fieldEl(label, this._tglEl(on, (v) => this._change(() => fn(v))), true));
     tg(t('ed_tile_weather'), c.weather !== false, (v) => { if (v) delete c.weather; else c.weather = false; });
     tg(t('ed_tile_indoor'), c.indoor !== false, (v) => { if (v) delete c.indoor; else c.indoor = false; });
+    if (c.door) tg(t('ed_tile_door'), c.door_tile !== false, (v) => { if (v) delete c.door_tile; else c.door_tile = false; });
     this._doorPanel(I);
     this._ownTilesSection(I);
     // only the places of the view shown (the options stay)
@@ -12910,7 +12905,7 @@ Object.assign(STR.en, {
   ed_next: (s) => `Next: ${s}`, ed_doneHint: 'Tiles and settings are optional – everything works as it is.',
   ed_search: 'Search devices …', ed_autoAll: (n) => `Place ${n} ${pl(n, 'device', 'devices')} automatically`, ed_noAreaGroup: 'Without area', ed_noMatch: 'Nothing found.', ed_noEntities: 'No matching devices in Home Assistant.',
   ed_customDevHint: (n) => `Devices you add here appear in the layer “${n}”.`, ed_showOnPlan: 'Show on the plan', ed_add: 'Place on the plan',
-  ed_fd_on: 'This is your front door. Its lock shows on the door, a tap on the door opens its controls.', ed_fd_off: 'Switch on to make this door your entrance and link its smart lock.', ed_fd_move: 'Switch on to make this door the front door instead – the current front door becomes a normal door.', ed_fd_devices: 'Lock and devices', ed_doorLock: 'Smart lock', ed_doorNoLock: 'No lock found in Home Assistant. A Nuki added via Matter (or the Nuki integration) shows up here as a lock.', ed_doorContact: 'Door sensor', ed_doorLockOpen: 'The lock can unlatch: slide to open opens the door, the button locks and unlocks.', ed_doorLockNoOpen: 'The button locks and unlocks. This lock reports no unlatching (open), so there is no slide to open.', ed_doorOpen: 'Door opener (buzzer / button)', ed_doorSlide: 'Slide to open', ed_doorSlideOff: 'Hidden', ed_doorSlide_help: 'Hidden: the front door tile and pop-up show no slider – the lock keeps its Lock / Unlock button.', ed_none: '— none —', ed_doorBell: 'Doorbell (event / sensor)', ed_doorPlace: 'Place the door button', ed_doorHelp: 'The door opens only after sliding all the way – never by accident.',
+  ed_fd_on: 'This is your front door. Its lock shows on the door, a tap on the door opens its controls.', ed_fd_off: 'Switch on to make this door your entrance and link its smart lock.', ed_fd_move: 'Switch on to make this door the front door instead – the current front door becomes a normal door.', ed_fd_devices: 'Lock and devices', ed_doorLock: 'Smart lock', ed_doorNoLock: 'No lock found in Home Assistant. A Nuki added via Matter (or the Nuki integration) shows up here as a lock.', ed_doorContact: 'Door sensor', ed_doorLockOpen: 'The lock can unlatch: slide to open opens the door, the button locks and unlocks.', ed_doorLockNoOpen: 'The button locks and unlocks. This lock reports no unlatching (open), so there is no slide to open.', ed_doorOpen: 'Door opener (buzzer / button)', ed_none: '— none —', ed_doorBell: 'Doorbell (event / sensor)', ed_doorPlace: 'Place the door button', ed_doorHelp: 'The door opens only after sliding all the way – never by accident.',
   ed_removeMarker: 'Remove from plan', ed_vac_lead: 'Works with every Roborock vacuum: pick it, place its station and check which robot room is which room.',
   ed_vac_entity: 'Vacuum', ed_notRoborock: 'not Roborock', ed_dockPlace: 'Place the station', ed_dockMove: 'Drag the station marker to where it stands.',
   ed_vac_rooms: 'Robot rooms', ed_vac_noRooms: 'The robot has not reported its rooms yet.', ed_auto: 'Automatic', ed_notUsed: 'not on the plan',
@@ -12994,7 +12989,7 @@ Object.assign(STR.de, {
   ed_next: (s) => `Weiter: ${s}`, ed_doneHint: 'Kacheln und Optionen sind optional – es funktioniert schon so.',
   ed_search: 'Geräte suchen …', ed_autoAll: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')} automatisch platzieren`, ed_noAreaGroup: 'Ohne Bereich', ed_noMatch: 'Nichts gefunden.', ed_noEntities: 'Keine passenden Geräte in Home Assistant.',
   ed_customDevHint: (n) => `Geräte, die du hier hinzufügst, erscheinen in der Ebene „${n}“.`, ed_showOnPlan: 'Im Plan zeigen', ed_add: 'Auf den Plan setzen',
-  ed_fd_on: 'Das ist deine Haustür. Ihr Schloss erscheint auf der Tür, antippen öffnet die Steuerung.', ed_fd_off: 'Einschalten, um diese Tür zur Haustür zu machen und ihr smartes Schloss zu verknüpfen.', ed_fd_move: 'Einschalten, um stattdessen diese Tür zur Haustür zu machen – die bisherige wird eine normale Tür.', ed_fd_devices: 'Schloss und Geräte', ed_doorLock: 'Smartes Schloss', ed_doorNoLock: 'Kein Schloss in Home Assistant gefunden. Ein per Matter (oder mit der Nuki-Integration) eingebundenes Nuki erscheint hier als Schloss.', ed_doorContact: 'Türsensor', ed_doorLockOpen: 'Das Schloss kann die Falle ziehen: Schieben zum Öffnen öffnet die Tür, der Knopf sperrt auf und ab.', ed_doorLockNoOpen: 'Der Knopf sperrt auf und ab. Dieses Schloss meldet kein Öffnen der Falle, daher gibt es kein Schieben zum Öffnen.', ed_doorOpen: 'Türöffner (Summer / Taste)', ed_doorSlide: 'Schieben zum Öffnen', ed_doorSlideOff: 'Ausgeblendet', ed_doorSlide_help: 'Ausgeblendet: Haustür-Kachel und Pop-up zeigen keinen Schieberegler – das Schloss behält seinen Knopf zum Auf- und Absperren.', ed_none: '— keiner —', ed_doorBell: 'Klingel (Ereignis / Sensor)', ed_doorPlace: 'Tür-Knopf platzieren', ed_doorHelp: 'Die Tür öffnet erst, wenn ganz durchgeschoben wurde – nie aus Versehen.',
+  ed_fd_on: 'Das ist deine Haustür. Ihr Schloss erscheint auf der Tür, antippen öffnet die Steuerung.', ed_fd_off: 'Einschalten, um diese Tür zur Haustür zu machen und ihr smartes Schloss zu verknüpfen.', ed_fd_move: 'Einschalten, um stattdessen diese Tür zur Haustür zu machen – die bisherige wird eine normale Tür.', ed_fd_devices: 'Schloss und Geräte', ed_doorLock: 'Smartes Schloss', ed_doorNoLock: 'Kein Schloss in Home Assistant gefunden. Ein per Matter (oder mit der Nuki-Integration) eingebundenes Nuki erscheint hier als Schloss.', ed_doorContact: 'Türsensor', ed_doorLockOpen: 'Das Schloss kann die Falle ziehen: Schieben zum Öffnen öffnet die Tür, der Knopf sperrt auf und ab.', ed_doorLockNoOpen: 'Der Knopf sperrt auf und ab. Dieses Schloss meldet kein Öffnen der Falle, daher gibt es kein Schieben zum Öffnen.', ed_doorOpen: 'Türöffner (Summer / Taste)', ed_none: '— keiner —', ed_doorBell: 'Klingel (Ereignis / Sensor)', ed_doorPlace: 'Tür-Knopf platzieren', ed_doorHelp: 'Die Tür öffnet erst, wenn ganz durchgeschoben wurde – nie aus Versehen.',
   ed_removeMarker: 'Vom Plan entfernen', ed_vac_lead: 'Funktioniert mit jedem Roborock: auswählen, Station platzieren und prüfen, welcher Roboter-Raum welcher Raum ist.',
   ed_vac_entity: 'Saugroboter', ed_notRoborock: 'kein Roborock', ed_dockPlace: 'Station platzieren', ed_dockMove: 'Die Station dorthin ziehen, wo sie steht.',
   ed_vac_rooms: 'Roboter-Räume', ed_vac_noRooms: 'Der Roboter hat seine Räume noch nicht gemeldet.', ed_auto: 'Automatisch', ed_notUsed: 'nicht im Plan',

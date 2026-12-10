@@ -509,7 +509,7 @@ function normDoor(d) {
   let open = d.open || null, lock = d.lock || null;
   if (!lock && open && domainOf(open) === 'lock') { lock = open; open = null; }
   if (!open && !lock && !d.doorbell) return null;
-  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null, slide: d.slide !== false };
+  return { open, lock, contact: d.contact || null, bell: d.doorbell || null, at: normPt(d.at), room: d.room || null, name: d.name || null };
 }
 /* the door sensor of a lock: the binary sensor of class door on the lock's own device (a Matter lock reports its door state so) */
 function lockContact(lock, hass) {
@@ -519,8 +519,6 @@ function lockContact(lock, hass) {
 }
 /* the lock can unlatch (open the door, not only unlock): lock feature OPEN */
 const lockCanOpen = (st) => !!((+st?.attributes?.supported_features || 0) & 1);
-/* "Slide to open" shows (tile and pop-up): a door opener, or a lock that can unlatch – unless `door: { slide: false }` hides it */
-const doorSlides = (D, hass) => !!D && D.slide !== false && !!(D.open || (D.lock && lockCanOpen(hass?.states?.[D.lock])));
 
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
@@ -582,7 +580,9 @@ function placeWidgets(M, mobile) {
   const of = opt('floors');
   M.fopt = { h: mobile ? of.direction !== 'vertical' : of.direction === 'horizontal' };
   const out = { card: null, weather: null, indoor: null, door: null, bar: null, floors: null, side: null };
-  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
+  // the front door tile can be switched off (`door_tile: false`, both views): the door on the plan still opens its pop-up
+  const off = (k) => opt(k).off || (k === 'door' && M.cfg.door_tile === false);
+  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !off(k))
     .concat(M.tiles.map((x) => x.id));
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;
@@ -660,7 +660,7 @@ function placeWidgets(M, mobile) {
   const nL = Math.max(1, M.layers.length), bu = mobile ? 86 : 64, bt = mobile ? 100 : 76;
   const BAR = du(M.wopt.barH ? { w: nL * bu + 12, h: bt } : { w: bt, h: nL * bu + 12 });
 
-  for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect && (k !== 'card' || M.showCard)) out[k] = opt(k).rect;
+  for (const k of ['card', 'weather', 'indoor', 'door', ...M.tiles.map((x) => x.id)]) if (opt(k).rect && (k !== 'card' || M.showCard) && !off(k)) out[k] = opt(k).rect;
   if (ob.rect && M.layers.length > 1) out.bar = ob.rect;
   const needFloors = M.floors.length > 1 && !of.off;
   if (of.rect && needFloors) out.floors = of.rect;

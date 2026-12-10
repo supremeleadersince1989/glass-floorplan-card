@@ -5,7 +5,7 @@
 Nothing to change in your configuration.
 
 **New**
-- **Front door slider optional**: `door: { slide: false }` hides *Slide to open* in the front door tile and pop-up. The lock keeps its *Lock / Unlock* button (in the tile too), a doorbell still shows when it last rang. Shown (the default) stays as before. In the editor: tap the front door → *Slide to open* → *Hidden*
+- **Front door tile optional**: `door_tile: false` hides the front door tile with *Open door* on laptop and phone. The front door on the plan stays, and a tap on it still opens its pop-up with the lock and *Slide to open*. In the editor: *Tiles → Front door*
 
 ## 0.30.1
 

@@ -1496,7 +1496,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (W.door || sideTiles.includes('door')) {
       const dr = add('dr', W.door, `<div class="k"><span>${esc(this._M.door.name || t('frontDoor'))}</span><span class="when"></span></div><div class="dslot"></div>`, 'door');
       const D = this._M.door, slot = dr.querySelector('.dslot');
-      if (doorSlides(D, this._hass)) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
+      if (D.open || (D.lock && lockCanOpen(this._hass?.states?.[D.lock]))) slot.append(this._doorSlide(this._sideUpd, dr.querySelector('.when')));
       else if (D.lock) { slot.append(this._lockRow(this._sideUpd)); this._sideUpd.push(() => { setText(dr.querySelector('.when'), ''); }); }
       else this._sideUpd.push(() => { setText(dr.querySelector('.when'), this._bellText()); });
     }
