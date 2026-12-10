@@ -1,11 +1,21 @@
 # Changelog
 
+## 0.31.1
+
+Only if you set `slide: false` under `door:` with 0.31.0: it does nothing any more – use `door_tile: false`.
+
+**New**
+- **Front door tile optional**: `door_tile: false` hides the front door tile with *Open door* on laptop and phone. The front door on the plan stays, and a tap on it still opens its pop-up with the lock and *Slide to open*. In the editor: *Tiles → Front door*
+
+**Removed**
+- `door: { slide: false }` from 0.31.0 – it hid only the slider; the whole tile goes now instead
+
 ## 0.31.0
 
 Nothing to change in your configuration.
 
 **New**
-- **Front door tile optional**: `door_tile: false` hides the front door tile with *Open door* on laptop and phone. The front door on the plan stays, and a tap on it still opens its pop-up with the lock and *Slide to open*. In the editor: *Tiles → Front door*
+- **Front door slider optional**: `door: { slide: false }` hid *Slide to open* in the front door tile and pop-up (replaced in 0.31.1 by `door_tile: false`)
 
 ## 0.30.1
 
