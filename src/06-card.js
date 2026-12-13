@@ -1422,7 +1422,7 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   _lightGap(L, upd) {
-    const lights = this._ents(L, 'light'), clim = L.type === 'home' ? this._ents(L, 'climate') : [];
+    const lights = [...this._ents(L, 'light'), ...(L.type === 'home' ? this._M.homeLights || [] : [])], clim = L.type === 'home' ? this._ents(L, 'climate') : [];
     const v = mk('div', `gv${clim.length ? ' sub' : ''}`, `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
       <div class="gt"><b></b><span class="w"></span></div>${clim.length ? '<div class="gs"></div>' : ''}
       <div class="segs">${lights.map((l) => `<i data-e="${esc(l.entity)}"></i>`).join('')}</div>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.2
+
+Nothing to change in your configuration.
+
+**Fixed**
+- **All off switches off every light in the home**: with several floors, *All off* on the Home card only switched off the lamps of the floor shown, and stayed greyed out when those were all off while lamps on another floor were still on. It now switches off the lamps of every floor, and the Home card counts them all (*13 lights on*, power, the strip of lamps)
+
 ## 0.31.0
 
 Nothing to change in your configuration.

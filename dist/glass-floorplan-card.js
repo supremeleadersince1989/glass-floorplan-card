@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.31.0';
+const VERSION = '0.31.2';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -872,6 +872,19 @@ function buildModel(cfg, hass, { mobile = false, floor = null, sub = false, side
     frame: frameRooms?.length ? polyBox(frameRooms.flat()) : null, frameRooms, sideCard,
   };
   for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
+  // the Home card sums up (and All off switches off) the lights of the whole home: every floor's, not just the one shown
+  if (floors.length && !sub) {
+    const own = new Set(ents.map((e) => e.entity)), more = [];
+    for (const f of floors) {
+      if (f.i === floor) continue;
+      for (const x of [].concat(floorConfig(cfg0, f.i).entities || []).map(normEntity)) {
+        if (!x || own.has(x.entity) || kindOf(x.entity, st(x.entity)) !== 'light') continue;
+        own.add(x.entity);
+        more.push({ ...x, kind: 'light' });
+      }
+    }
+    M.homeLights = more;
+  }
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
 
@@ -3587,7 +3600,7 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   _lightGap(L, upd) {
-    const lights = this._ents(L, 'light'), clim = L.type === 'home' ? this._ents(L, 'climate') : [];
+    const lights = [...this._ents(L, 'light'), ...(L.type === 'home' ? this._M.homeLights || [] : [])], clim = L.type === 'home' ? this._ents(L, 'climate') : [];
     const v = mk('div', `gv${clim.length ? ' sub' : ''}`, `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
       <div class="gt"><b></b><span class="w"></span></div>${clim.length ? '<div class="gs"></div>' : ''}
       <div class="segs">${lights.map((l) => `<i data-e="${esc(l.entity)}"></i>`).join('')}</div>
