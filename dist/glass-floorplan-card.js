@@ -2,7 +2,7 @@
  * MIT License · https://github.com/supremeleadersince1989/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.31.2';
+const VERSION = '0.32.0';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -605,6 +605,14 @@ function normAction(a) {
   return a && typeof a === 'object' && a.action && a.action !== 'default' ? a : null;
 }
 const actionsOf = (o) => ({ tap: normAction(o.tap_action), hold: normAction(o.hold_action), dbl: normAction(o.double_tap_action) });
+/* a light strip's length in cm (the editor's limits as well) and its two ends on the plan */
+const STRIP_MIN = 20, STRIP_MAX = 2000;
+function stripEnds(e) {
+  const a = ((e.angle || 0) * Math.PI) / 180, h = e.strip / 2, dx = Math.cos(a) * h, dy = Math.sin(a) * h;
+  return [[e.at[0] - dx, e.at[1] - dy], [e.at[0] + dx, e.at[1] + dy]];
+}
+/* a configuration entry's strip, as the card takes it (the editor works on the configuration) */
+const stripCfg = (e) => ({ at: e.at, strip: clamp(Math.round(+e.strip) || STRIP_MIN, STRIP_MIN, STRIP_MAX), angle: normAngle(e.angle || 0) });
 function normEntity(e) {
   if (typeof e === 'string') e = { entity: e };
   if (!e || typeof e.entity !== 'string' || !e.entity.includes('.')) return null;
@@ -612,6 +620,8 @@ function normEntity(e) {
     entity: e.entity, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
     plan: e.plan !== false, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    // a light strip: a narrow beam of this length (cm) through `at`, turned by `angle` (degrees, clockwise; 0 = lying)
+    strip: +e.strip > 0 ? clamp(Math.round(+e.strip), STRIP_MIN, STRIP_MAX) : 0, angle: +e.strip > 0 ? normAngle(e.angle || 0) : 0,
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
@@ -788,7 +798,8 @@ function rotateModel(M, dir, frame) {
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
-  for (const e of M.ents) if (e.at) e.at = P(e.at);
+  // (a light strip turns with the plan: a quarter turn, clockwise or back)
+  for (const e of M.ents) { if (e.at) e.at = P(e.at); if (e.strip) e.angle = normAngle(e.angle + (dir > 0 ? 90 : -90)); }
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
   if (M.frame) { M.frame = R(M.frame); M.frameRooms = M.frameRooms.map((pts) => pts.map(P)); }
@@ -942,6 +953,8 @@ function finishModel(M, hass, mobile) {
     }
     const rm = byId[e.room];
     e.reach = e.reach || (rm ? clamp(0.8 * Math.sqrt(roomShapeArea(rm.pts)), 110 * D, 300 * D) : 200 * D);
+    // a strip lights a narrow band along itself: its glow reaches about half as far to the sides as a lamp's
+    if (e.strip) e.sr = clamp(0.5 * e.reach, 50 * D, 140 * D);
   }
   if (M.door) M.door.room = roomFor(M.door.at, M.door.room);
   M.byRoom = byId;
@@ -1527,6 +1540,13 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
   mask: radial-gradient(closest-side, #000 10%, rgba(0, 0, 0, .78) 30%, rgba(0, 0, 0, .34) 62%, rgba(0, 0, 0, .1) 84%, transparent);
   transform: translate(-50%, -50%) scale(.45) rotate(-14deg); transition: opacity 1s ease, transform 1.5s cubic-bezier(.16, .8, .24, 1); }
 .rgl i.cone.on { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+/* a light strip: a narrow band of light along it – brightest on the strip, soft to the sides and past its ends */
+.rgl i.strip { border-radius: 0; width: calc((var(--sl) + 2 * var(--r)) * var(--u)); height: calc(var(--r) * 2 * var(--u));
+  background: linear-gradient(rgba(var(--c), 0), rgba(var(--c), .1) 20%, rgba(var(--c), .36) 40%, rgba(var(--c), .78) 50%, rgba(var(--c), .36) 60%, rgba(var(--c), .1) 80%, rgba(var(--c), 0));
+  -webkit-mask: linear-gradient(90deg, transparent, #000 calc(var(--r) * var(--u)), #000 calc(100% - var(--r) * var(--u)), transparent);
+  mask: linear-gradient(90deg, transparent, #000 calc(var(--r) * var(--u)), #000 calc(100% - var(--r) * var(--u)), transparent);
+  transform: translate(-50%, -50%) rotate(var(--a)) scale(.55, .7); }
+.rgl i.strip.on { transform: translate(-50%, -50%) rotate(var(--a)); }
 /* daylight through the windows (direction = wall of the window) */
 .rgl i.dl { border-radius: 0; transform: none; width: auto; height: auto; opacity: calc(var(--dli, 0) * var(--op, 1)); transition: opacity 2s ease;
   background: radial-gradient(50% 100% at 50% 0%, rgba(var(--dlc, 226, 236, 255), .2), rgba(var(--dlc, 226, 236, 255), .07) 55%, rgba(var(--dlc, 226, 236, 255), 0)); }
@@ -1609,6 +1629,21 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .dev.on .act { opacity: 1; transform: none; }
 /* markers of other layers fade out */
 .lamp.hid, .dev.hid { opacity: 0; transform: scale(.5); pointer-events: none; }
+/* a light strip: the strip itself, a narrow bar of glass along its length, turned – it glows in the lamp's colour, as bright
+ * as the lamp is set (--o) */
+.lamp.strip { --bh: max(5px, calc(9 * var(--u))); width: max(var(--bh), calc(var(--sl) * var(--u))); height: max(26px, calc(34 * var(--u))); margin: 0; border-radius: 0;
+  transform: translate(-50%, -50%) rotate(var(--a)); }
+.lamp.strip > i { border-radius: calc(var(--bh) / 2); }
+.lamp.strip .disc { inset: calc(50% - var(--bh) / 2) 0 auto; height: var(--bh); background: rgba(255, 255, 255, .2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), 0 2px 8px rgba(0, 0, 0, .35); }
+.lamp.strip.on .disc { background: linear-gradient(rgb(var(--cl)), rgb(var(--c)) 80%); opacity: calc(.4 + .6 * var(--o, 1));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 0 calc(8 * var(--u)) rgba(var(--c), .85), 0 0 calc(22 * var(--u)) rgba(var(--c), .45); }
+.lamp.strip .halo { inset: calc(-26 * var(--u)) calc(-16 * var(--u)); border-radius: 50%; background: radial-gradient(closest-side, rgba(var(--c), .42), rgba(var(--c), .14) 55%, rgba(var(--c), 0)); }
+.lamp.strip.on .halo { opacity: var(--o, 1); }
+.lamp.strip .rip { inset: calc(50% - var(--bh) / 2) 0 auto; height: var(--bh); }
+.lamp.strip:hover { transform: translate(-50%, -50%) rotate(var(--a)) scale(1.02, 1.25); }
+.lamp.strip.pressed { transform: translate(-50%, -50%) rotate(var(--a)) scale(.98, .8); }
+.lamp.strip.hid { transform: translate(-50%, -50%) rotate(var(--a)) scale(.5); }
 .root[data-glow="dim"] .rgl, .root[data-glow="dim"] .glows, .root[data-glow="dim"] .olights { opacity: .3; }
 .root[data-glow="dim"] .room.lit::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .root[data-glow="dim"] .room.lit { box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
@@ -2554,6 +2589,8 @@ class GlassFloorplanCard extends HTMLElement {
       // lamps: spots get a small halo + light cones, all others a round glow
       const glows = lights.filter((l) => l.room === r.id).map((l) => {
         const rr = (l.reach / D).toFixed(1);
+        // a light strip: a narrow band of light along it
+        if (l.strip) return `<i class="strip" data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--sl:${(l.strip / D).toFixed(1)};--r:${(l.sr / D).toFixed(1)};--a:${l.angle}deg"></i>`;
         if (!l.beams) return `<i data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--r:${rr}"></i>`;
         const cones = spotAngles(l.entity, l.beams).map((a) => `conic-gradient(from ${a}deg, var(--cb))`).join(',');
         return `<i data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--r:62"></i><i class="cone" data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--r:${rr};--cones:${cones}"></i>`;
@@ -2568,9 +2605,9 @@ class GlassFloorplanCard extends HTMLElement {
       const spk = (1 / Math.pow(sp.length || 1, 0.7)).toFixed(3);
       let spill = 0;
       for (const { e, g } of sp) {
-        const tv = e.kind === 'media', R = 2.6 * (tv ? 150 * D : e.reach || 200 * D), B = lcBox(e.at, R, r.r);
+        const tv = e.kind === 'media', R = 2.6 * (tv ? 150 * D : e.strip ? 1.3 * e.sr : e.reach || 200 * D), B = lcBox(e.at, R + (e.strip || 0) / 2, r.r);
         if (B[2] - B[0] < 1 || B[3] - B[1] < 1) continue;
-        lcs.push({ host: `r:${r.id}`, hostB: r.r, e: e.entity, tv, g, B, kf: +spk, at: e.at, R, stops: [[0, 0.36], [0.35, 0.18], [0.7, 0.05], [1, 0]], dur: 1100 });
+        lcs.push({ host: `r:${r.id}`, hostB: r.r, e: e.entity, tv, g, B, kf: +spk, at: e.at, R, strip: lcStripOf(e), stops: [[0, 0.36], [0.35, 0.18], [0.7, 0.05], [1, 0]], dur: 1100 });
         spill++;
       }
       spill = spill ? `<canvas class="lc" data-lh="r:${esc(r.id)}"></canvas>` : '';
@@ -2595,9 +2632,9 @@ class GlassFloorplanCard extends HTMLElement {
     // instead of being cut straight along the plan's box, with square corners)
     const GE = 40 * D, SB = [S.x - GE, S.y - GE, S.x + S.w + GE, S.y + S.h + GE];
     const lit = (e, R, i) => {
-      const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R, SB), tv = e.kind === 'media';
+      const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R + (e.strip || 0) / 2, SB), tv = e.kind === 'media';
       if (!g || B[2] - B[0] < 1 || B[3] - B[1] < 1) return i;
-      lcs.push({ host: 'glow', hostB: SB, e: e.entity, tv, g, B, kf: 1, at: e.at, R, stops: [[0, 0.3], [0.52, 0.1], [1, 0]], dur: 1100 });
+      lcs.push({ host: 'glow', hostB: SB, e: e.entity, tv, g, B, kf: 1, at: e.at, R, strip: lcStripOf(e), stops: [[0, 0.3], [0.52, 0.1], [1, 0]], dur: 1100 });
       return '';
     };
     // … and its light through the doors into the next rooms and through the windows to the outside, far across the card
@@ -2608,7 +2645,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (g) lcs.push({ host: 'far', far: true, e: e.entity, tv: e.kind === 'media', g, kf: 1 / Math.pow(nIn(e.room), 0.35), at: e.at, dur: 1400 });
     }
     const olights = lcs.some((x) => x.far) ? '<canvas class="lc" data-lh="far"></canvas>' : '';
-    const glows = (lcs.length ? `<canvas class="lc" data-lh="glow" style="${G.box(SB)}"></canvas>` : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
+    const glows = (lcs.length ? `<canvas class="lc" data-lh="glow" style="${G.box(SB)}"></canvas>` : '') + lights.map((l) => lit(l, 1.55 * (l.strip ? 1.3 * l.sr : l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, 1.55 * 120 * D, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
     const segEl = (s, cls, extra = '') => {
@@ -2715,6 +2752,11 @@ class GlassFloorplanCard extends HTMLElement {
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
     const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    // a light strip on the plan: the strip itself, a narrow bar of glass that glows in the lamp's colour (in a tile: its symbol)
+    if (e.kind === 'light' && e.strip && !tile) {
+      const z = this._M.D;
+      return `<button class="lamp strip" data-e="${esc(e.entity)}" data-k="light" style="${this._G.at(e.at)};--sl:${(e.strip / z).toFixed(1)};--a:${e.angle}deg" aria-label="${esc(this._name(e))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i></button>`;
+    }
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -2953,7 +2995,8 @@ class GlassFloorplanCard extends HTMLElement {
       const e = eid === '__door' ? M.door : M.ents.find((x) => x.entity === eid);
       if (!e?.at) continue;
       const x0 = (e.at[0] - S.x) * pu, y0 = (e.at[1] - S.y) * pu;
-      if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
+      // (a light strip stays where it is mounted: it is long, and the others are not pushed away from it either)
+      if (el.classList.contains('hid') || el.classList.contains('strip')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       const rm = M.byRoom[e.room]?.r;
       items.push({ el, e, x0, y0, x: x0, y: y0, r: el.offsetWidth / 2 + 2, room: rm && [(rm[0] - S.x) * pu + g / 2, (rm[1] - S.y) * pu + g / 2, (rm[2] - S.x) * pu - g / 2, (rm[3] - S.y) * pu - g / 2] });
     }
@@ -3206,7 +3249,9 @@ class GlassFloorplanCard extends HTMLElement {
   _ignite(el) {
     if (this._reduced || !el) return;
     el.querySelector('.disc')?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: SPRINGS.pop.ms, easing: ease('pop', 'ease-out') });
-    el.querySelector('.rip')?.animate([{ transform: 'scale(.9)', opacity: 0.7 }, { transform: 'scale(2.7)', opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.15, .7, .25, 1)' });
+    // (along a light strip: the ring of light grows to its sides, hardly past its ends)
+    const strip = el.classList.contains('strip');
+    el.querySelector('.rip')?.animate([{ transform: strip ? 'scale(.98, .9)' : 'scale(.9)', opacity: 0.7 }, { transform: strip ? 'scale(1.06, 4)' : 'scale(2.7)', opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.15, .7, .25, 1)' });
   }
   _ripple(el) {
     if (this._reduced || !el) return;
@@ -3393,9 +3438,12 @@ class GlassFloorplanCard extends HTMLElement {
     el.classList.toggle('dk', on && lum(rgb) < 0.5);
     el.style.setProperty('--c', rgb.join(','));
     el.style.setProperty('--cl', lighten(rgb, 0.42).join(','));
+    // (a strip has no ring: its brightness is how bright the bar glows)
     const c = el.querySelector('.ring circle');
-    c.setAttribute('stroke-dasharray', on && dim ? `${b} 100` : '0 100');
-    c.style.opacity = on && dim ? '1' : '0';
+    if (c) {
+      c.setAttribute('stroke-dasharray', on && dim ? `${b} 100` : '0 100');
+      c.style.opacity = on && dim ? '1' : '0';
+    } else el.style.setProperty('--o', (0.55 + 0.45 * (dim ? b / 100 : 1)).toFixed(2));
     el.setAttribute('aria-pressed', on);
     if (on && !wasOn && this._shown) this._ignite(el);
   }
@@ -3422,6 +3470,8 @@ class GlassFloorplanCard extends HTMLElement {
         continue;
       }
       if (!el) { if (e.kind === 'cover') this._updCoverWindows(e); continue; }
+      // (a lamp's button is _updLights': here it took the colour of a switch, a warm yellow, whatever the lamp's colour)
+      if (e.kind === 'light') continue;
       this._updDevEl(e, el);
     }
     this._updOpenings();
@@ -4020,6 +4070,38 @@ const lcRound = (c, P, R, stops) => (x, w, h, k, B) => {
   x.fillStyle = g;
   x.fillRect(0, 0, w, h);
 };
+/* a light strip's light: the same stops as a round light, by the distance from the strip (a band with round ends) –
+ * worked out a pixel at a time, once for each colour and size */
+const lcStripOf = (e) => (e.strip ? { len: e.strip, angle: e.angle || 0 } : null);
+const lcStrip = (c, P, R, stops, S) => (x, w, h, k, B) => {
+  const a = (S.angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), hl = (S.len / 2) * k, r = Math.max(1, R * k);
+  const cx = (P[0] - B[0]) * k, cy = (P[1] - B[1]) * k, [cr, cg, cb] = c.split(',').map(Number);
+  // the alpha for a distance (a table: 256 steps from the strip to R)
+  const T = new Float32Array(257);
+  for (let i = 0; i <= 256; i++) {
+    const f = i / 256;
+    let j = 1;
+    while (j < stops.length - 1 && stops[j][0] < f) j++;
+    const [o0, a0] = stops[j - 1], [o1, a1] = stops[j];
+    T[i] = f >= o1 ? a1 : a0 + ((a1 - a0) * (f - o0)) / Math.max(1e-6, o1 - o0);
+  }
+  const img = x.createImageData(w, h), d = img.data;
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const dx = px + 0.5 - cx, dy = py + 0.5 - cy, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
+      const o = Math.max(0, Math.abs(along) - hl), dist = Math.hypot(o, side) / r;
+      if (dist >= 1) continue;
+      const i = (py * w + px) * 4;
+      d[i] = cr; d[i + 1] = cg; d[i + 2] = cb; d[i + 3] = 255 * T[Math.round(dist * 256)];
+    }
+  }
+  // (the colour on a canvas of its own: put on x in one go, so the shapes' alpha under it stays – source-in)
+  const t = document.createElement('canvas');
+  t.width = w; t.height = h;
+  t.getContext('2d').putImageData(img, 0, 0);
+  x.drawImage(t, 0, 0);
+  t.width = t.height = 0;
+};
 /* the far light: from the lamp to the card's farthest corner, fading all the way – and gone at every corner of the card
  * (like CSS radial-gradient(farthest-corner …), an ellipse) */
 const lcFarPaint = (c, P) => (x, w, h, k, B) => {
@@ -4112,7 +4194,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       lcWhite(d, A);
       x.putImageData(img, 0, 0);
       x.globalCompositeOperation = 'source-in';
-      (L.far ? lcFarPaint(L.rgb, L.at) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);
+      (L.far ? lcFarPaint(L.rgb, L.at) : L.strip ? lcStrip(L.rgb, L.at, L.R, L.stops, L.strip) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);
       x.globalCompositeOperation = 'source-over';
       L.img = { c, x: x0, y: y0 };
       L.key = key;
@@ -8699,6 +8781,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         defs += `<clipPath id="${id(`r${j}`)}"><path d="${d}"/></clipPath>`;
         const glows = m.lights.filter((l) => l.room === r.id && l.at).map((l, k) => {
           defs += `<radialGradient id="${id(`g${j}_${k}`)}" data-e="${esc(l.entity)}"><stop offset="0" class="s0"/><stop offset=".3" class="s1"/><stop offset=".66" class="s2"/><stop offset="1" class="s3"/></radialGradient>`;
+          // (a light strip: its glow a band along it, round at the ends)
+          if (l.strip) {
+            const r2 = l.sr || 80 * M.D, w2 = l.strip + 2 * r2;
+            return `<rect class="mg" data-e="${esc(l.entity)}" x="${n(l.at[0] - w2 / 2)}" y="${n(l.at[1] - r2)}" width="${n(w2)}" height="${n(2 * r2)}" rx="${n(r2)}" transform="rotate(${l.angle} ${n(l.at[0])} ${n(l.at[1])})" fill="url(#${id(`g${j}_${k}`)})"/>`;
+          }
           return `<circle class="mg" data-e="${esc(l.entity)}" cx="${n(l.at[0])}" cy="${n(l.at[1])}" r="${n(l.reach || 200 * M.D)}" fill="url(#${id(`g${j}_${k}`)})"/>`;
         }).join('');
         body += `<g class="mroom" data-r="${esc(r.id)}"><path class="mb" d="${d}"/><g clip-path="url(#${id(`r${j}`)})">${glows}</g><path class="mrim" d="${d}"/></g>`;
@@ -9265,6 +9352,7 @@ dialog.ed[open] { display: block; }
 .emk.sel { box-shadow: 0 0 0 3px rgb(var(--blue)), 0 0 0 8px rgba(var(--blue), .25); }
 .emk.ghost { box-shadow: 0 0 0 2px rgba(var(--blue), .9); outline: 1.5px dashed rgba(255, 255, 255, .7); outline-offset: 3px; }
 .emk.dock { border-radius: 30%; }
+.emk.strip { height: 22px; margin: 0; border-radius: 11px; transform: translate(-50%, -50%) rotate(var(--a)); }
 .emk.warn::after { content: '!'; position: absolute; right: -4px; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: rgb(var(--orange)); color: #1a0e00; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .ewid { position: absolute; border-radius: 14px; cursor: move; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); outline: 1.5px dashed rgba(255, 255, 255, .45); outline-offset: 3px; }
 .ewid span { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 650; white-space: nowrap; color: #0c0c0e; background: rgba(255, 255, 255, .85); pointer-events: none; }
@@ -9356,6 +9444,8 @@ svg.esel.ls path { fill: none; stroke: rgb(var(--blue)); stroke-width: 2; stroke
   background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); transition: box-shadow .2s, background .2s; -webkit-user-select: text; user-select: text; }
 .einp:focus, .esel2:focus { box-shadow: inset 0 0 0 1.5px rgba(var(--blue), .9); background: rgba(255, 255, 255, .1); }
 .einp.num { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+.estrip { display: flex; align-items: center; gap: 8px; }
+.estrip .einp.num { width: 72px; }
 .esel2 { appearance: none; -webkit-appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, rgba(235, 235, 245, .6) 50%), linear-gradient(135deg, rgba(235, 235, 245, .6) 50%, transparent 50%);
   background-position: calc(100% - 17px) 17px, calc(100% - 12px) 17px; background-size: 5px 5px; background-repeat: no-repeat; }
 .esel2 option { background: #26262c; color: #f5f5f7; }
@@ -10285,6 +10375,9 @@ class GfcEditor extends HTMLElement {
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
       const out = !c.rooms.some((r) => cfgRoomHas(r, e.at));
+      // a light strip: a bar along the strip, from end to end (on a turned phone plan as well)
+      const se = this._stripPx(e);
+      if (se) { html += `<div class="emk strip${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${se.x}px;top:${se.y}px;width:${se.len.toFixed(1)}px;--a:${se.ang.toFixed(1)}deg" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`; return; }
       html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
@@ -10322,6 +10415,8 @@ class GfcEditor extends HTMLElement {
       // a tile in the plan can be resized; the layer bar has its own size, outside the plan only the place counts
       else if (sel.t === 'wid') { const q = this._widBox(sel.k); html += sel.k !== 'bar' && card?._M?.widgets[sel.k] ? rectHandles(so, undefined, true) : q ? `<i class="esel" style="${pxBox(q)}"></i>` : ''; }
       else if (sel.t === 'ul') html += rectHandles(so.rect, ['nw', 'ne', 'sw', 'se']);
+      // a light strip: a handle at each end – dragging one sets the length and the direction, the other end stays
+      else if (sel.t === 'ent' && this._stripPx(so)) { const [A, B] = stripEnds(stripCfg(so)), q = this._stripPx(so); html += hd(A, 'sa', q.x, q.y, ' data-end="0"') + hd(B, 'sb', q.x, q.y, ' data-end="1"'); }
       else if (sel.t === 'open') {
         const s = normSeg(so), q = this._rectS(s), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
         html += hd([s[0], s[1]], segH(s) ? 'w' : 'n', cx, cy, ' data-end="0"') + hd([s[2], s[3]], segH(s) ? 'e' : 's', cx, cy, ' data-end="1"');
@@ -10343,6 +10438,12 @@ class GfcEditor extends HTMLElement {
         <span>${esc(t(`furn_${F.kind}`))} · ${r0(R[2] - R[0])} × ${r0(R[3] - R[1])}${F.angle ? ` · ${F.angle}°` : ''}</span>
         <button data-act="rot" title="${esc(t('ed_rotate'))} (R)">${icon('rotate')}</button><button data-act="dup" title="${esc(t('ed_duplicate'))}">${icon('copy')}</button><button data-act="del" data-del="sel" title="${esc(t('ed_delete'))}">${icon('trash')}</button></div>`;
     }
+    if (sel?.t === 'ent' && so && !sel.quiet && this._stripPx(so)) {
+      const q = this._stripPx(so), S0 = stripCfg(so), top = q.y - Math.max(18, (Math.abs(Math.sin((q.ang * Math.PI) / 180)) * q.len) / 2 + 18), below = top < 56;
+      html += `<div class="efloat" style="left:${q.x}px;top:${below ? q.y + Math.abs(q.y - top) : top}px;transform:translate(-50%, ${below ? '0' : '-100%'})">
+        <span>${esc(t('ed_strip'))} · ${S0.strip} cm${S0.angle ? ` · ${S0.angle}°` : ''}</span>
+        <button data-act="rot" title="${esc(t('ed_rotate'))} (R)">${icon('rotate')}</button><button data-act="del" data-del="sel" title="${esc(t('ed_delete'))}">${icon('trash')}</button></div>`;
+    }
     if (this._drawRect) {
       const q = this._rectS(this._drawRect);
       html += `<div class="edraw" style="${this._boxPx(this._drawRect)}"></div><div class="edim" style="left:${(q[0] + q[2]) / 2}px;top:${q[1]}px">${fmt((this._drawRect[2] - this._drawRect[0]) / 100, 2)} × ${fmt((this._drawRect[3] - this._drawRect[1]) / 100, 2)} m</div>`;
@@ -10359,7 +10460,7 @@ class GfcEditor extends HTMLElement {
     this._world.innerHTML = VIEW_TYPES.includes(card?._layer?.()?.type) && VIEW_TYPES.includes(card._root?.dataset.type) && !card._root.classList.contains('bare') ? '' : html;
     fitText(this._world.querySelectorAll('.eroom .en b'));
     this._world.querySelectorAll('.efloat button').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.act === 'rot') this._rotateFurn(); else if (b.dataset.act === 'dup') this._duplicateSel(); else this._deleteSel();
+      if (b.dataset.act === 'rot') { if (this._s?.t === 'ent') this._rotateStrip(); else this._rotateFurn(); } else if (b.dataset.act === 'dup') this._duplicateSel(); else this._deleteSel();
     }));
     this.$('.ehint').textContent = this._hint();
   }
@@ -10648,6 +10749,21 @@ class GfcEditor extends HTMLElement {
 
   _resize(d, p) {
     const s = this._s, c = this._c, h = d.h;
+    if (s.t === 'ent') {
+      // a light strip's end: the other end stays, the length goes in steps of the grid, the direction in steps of 15°
+      // (5° within 4° of them)
+      const [A, B] = stripEnds(stripCfg(d.orig)), F = h === 'sa' ? B : A, dx = p[0] - F[0], dy = p[1] - F[1];
+      const len = clamp(Math.round(Math.hypot(dx, dy) / ED_GRID) * ED_GRID, STRIP_MIN, STRIP_MAX);
+      let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const d15 = Math.round(deg / 15) * 15;
+      deg = Math.abs(deg - d15) < 4 ? d15 : Math.round(deg / 5) * 5;
+      const ux = Math.cos((deg * Math.PI) / 180), uy = Math.sin((deg * Math.PI) / 180), o = this._selObj();
+      o.strip = len;
+      o.at = [r0(F[0] + (ux * len) / 2), r0(F[1] + (uy * len) / 2)];
+      const a = normAngle(deg);
+      if (a) o.angle = a; else delete o.angle;
+      return;
+    }
     if (s.t === 'open') {
       const o = d.orig, hz = segH(o), v = Math.round((hz ? p[0] : p[1]) / ED_GRID) * ED_GRID;
       const n = [...o];
@@ -10779,6 +10895,7 @@ class GfcEditor extends HTMLElement {
     }
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(e.shiftKey); return; }
+    if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'ent' && this._selObj()?.strip > 0) { e.preventDefault(); this._rotateStrip(e.shiftKey); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
@@ -10896,6 +11013,18 @@ class GfcEditor extends HTMLElement {
   }
   /* R / the turn button: an eighth of a turn clockwise. A quarter turn swaps width and depth (as before) – the angle
    * stays below 90°, so a piece stood straight again has no angle in its configuration */
+  /* a light strip turned by 45° about its middle (R), back with Shift + R */
+  _rotateStrip(back) {
+    const e = this._selObj();
+    if (!e?.strip) return;
+    this._change(() => { const a = normAngle((Math.round((e.angle || 0) / 45) * 45) + (back ? -45 : 45)); if (a) e.angle = a; else delete e.angle; }, { keepSel: true });
+  }
+  /* a light strip in canvas pixels: its middle, length and direction on the screen – null for anything else */
+  _stripPx(e) {
+    if (!(e?.strip > 0) || !e.at) return null;
+    const [A, B] = stripEnds(stripCfg(e)), a = this.P(A[0], A[1]), b = this.P(B[0], B[1]);
+    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, len: Math.hypot(b[0] - a[0], b[1] - a[1]), ang: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
+  }
   _rotateFurn(back) {
     const f = this._selObj();
     if (!f) return;
@@ -12437,7 +12566,20 @@ Object.assign(GfcEditor.prototype, {
     if (kind === 'light') {
       I.append(this._el(`<h3>${esc(t('ed_lampOptions'))}</h3>`));
       I.append(this._fieldEl(t('ed_watt'), this._inp(e.watt ?? '', (v) => { if (v > 0) e.watt = v; else delete e.watt; }, { num: true, type: 'number', placeholder: '–' }), true));
-      I.append(this._fieldEl(t('ed_beams'), this._segEl([['0', t('ed_glow')], ['1', '1'], ['2', '2'], ['3', '3']], String(e.beams || 0), (v) => this._change(() => { if (+v) e.beams = +v; else delete e.beams; }, { keepSel: true }))));
+      // the light: a round glow, light cones (spots) or a light strip – a narrow beam of a length, turned
+      I.append(this._fieldEl(t('ed_beams'), this._segEl([['0', t('ed_glow')], ['1', '1'], ['2', '2'], ['3', '3'], ['strip', t('ed_strip')]], e.strip > 0 ? 'strip' : String(e.beams || 0), (v) => this._change(() => {
+        if (v === 'strip') { delete e.beams; e.strip = e.strip > 0 ? e.strip : 120; if (!e.icon || e.icon === 'bulb') e.icon = 'strip'; return; }
+        delete e.strip; delete e.angle;
+        if (+v) e.beams = +v; else delete e.beams;
+      }, { keepSel: true }))));
+      if (e.strip > 0) {
+        I.append(this._fieldEl(t('ed_stripLen'), this._inp(e.strip, (v) => { if (v >= STRIP_MIN && v <= STRIP_MAX) e.strip = Math.round(v); }, { num: true, type: 'number', step: 5 }), true));
+        const ang = mk('div', 'estrip');
+        ang.append(this._inp(e.angle || 0, (v) => { const a = normAngle(v || 0); if (a) e.angle = a; else delete e.angle; }, { num: true, type: 'number', step: 15 }),
+          this._btn(`${icon('rotate')}<span>${esc(t('ed_rotate'))}</span>`, '', () => this._rotateStrip()));
+        I.append(this._fieldEl(t('ed_stripAngle'), ang, true));
+        I.append(this._el(`<p class="small">${esc(t('ed_stripHelp'))}</p>`));
+      }
       if (!hasColor(st) && !hasTemp(st)) I.append(this._fieldEl(t('ed_kelvin'), this._inp(e.kelvin ?? '', (v) => { if (v >= 1500 && v <= 9000) e.kelvin = v; else delete e.kelvin; }, { num: true, type: 'number', placeholder: '2700' }), true));
       I.append(this._fieldEl(t('ed_planButton'), this._tglEl(e.plan !== false, (on) => this._change(() => { if (on) delete e.plan; else e.plan = false; }, { keepSel: true })), true));
       const pw = this._entityOptions((id) => domainOf(id) === 'sensor' && h.states[id]?.attributes?.device_class === 'power', t('ed_estimate'));
@@ -12654,18 +12796,19 @@ function exampleConfig(lang = 'en') {
     entrance: [1180, 450, 1180, 530],
     entities: [
       { entity: 'light.kitchen_ceiling', at: [230, 140], icon: 'ceiling', watt: 12 },
-      { entity: 'light.kitchen_counter', at: [250, 42], icon: 'strip', watt: 6 },
+      { entity: 'light.kitchen_counter', at: [170, 78], icon: 'strip', strip: 300, watt: 6 },
       { entity: 'light.bathroom_mirror', at: [530, 82], icon: 'wall', watt: 8 },
       { entity: 'light.bedroom_ceiling', at: [760, 300], icon: 'ceiling', watt: 12 },
       { entity: 'light.bedroom_bedside', at: [874, 54], icon: 'lamp', watt: 5 },
       { entity: 'light.living_room_ceiling', at: [300, 470], icon: 'chandelier', watt: 24 },
       { entity: 'light.living_room_floor_lamp', at: [320, 610], icon: 'floorlamp', watt: 10 },
-      { entity: 'light.living_room_tv_strip', at: [90, 370], icon: 'strip', watt: 9 },
+      { entity: 'light.living_room_tv_strip', at: [210, 332], icon: 'strip', strip: 160, watt: 9 },
       { entity: 'light.dining_pendant', at: [460, 445], icon: 'pendant', watt: 9 },
       { entity: 'light.hallway_spot_1', at: [660, 490], icon: 'spot', beams: 3, kelvin: 3400, watt: 7 },
       { entity: 'light.hallway_spot_2', at: [880, 490], icon: 'spot', beams: 3, kelvin: 3400, watt: 7 },
       { entity: 'light.hallway_spot_3', at: [1060, 490], icon: 'spot', beams: 3, kelvin: 3400, watt: 7 },
       { entity: 'light.office_desk', at: [740, 610], icon: 'desklamp', watt: 8 },
+      { entity: 'light.office_shelf_strip', at: [812, 710], icon: 'strip', strip: 200, angle: 90, watt: 5 },
       { entity: 'light.office_ceiling', at: [740, 770], icon: 'ceiling', watt: 14 },
       { entity: 'light.guest_room_lamp', at: [1010, 600], icon: 'lamp', watt: 6 },
       { entity: 'media_player.living_room_tv', at: [210, 392] },
@@ -12923,8 +13066,8 @@ Object.assign(STR.en, {
   ed_vac_entity: 'Vacuum', ed_notRoborock: 'not Roborock', ed_dockPlace: 'Place the station', ed_dockMove: 'Drag the station marker to where it stands.',
   ed_vac_rooms: 'Robot rooms', ed_vac_noRooms: 'The robot has not reported its rooms yet.', ed_auto: 'Automatic', ed_notUsed: 'not on the plan',
   ed_vac_area: 'Cleaning uses the Home Assistant areas of the rooms (vacuum.clean_area) or, if missing, the Roborock room ids.', ed_dock: 'Station',
-  ed_missingEntity: 'This entity does not exist in Home Assistant (any more).', ed_icon: 'Symbol', ed_lampOptions: 'Lamp', ed_watt: 'Power (W)', ed_beams: 'Light cones',
-  ed_glow: 'Glow', ed_kelvin: 'Light colour (K)', ed_planButton: 'Button on the plan', ed_estimate: 'Estimate from power', ed_powerSensor: 'Power sensor',
+  ed_missingEntity: 'This entity does not exist in Home Assistant (any more).', ed_icon: 'Symbol', ed_lampOptions: 'Lamp', ed_watt: 'Power (W)', ed_beams: 'Light',
+  ed_glow: 'Glow', ed_strip: 'Light strip', ed_stripLen: 'Length (cm)', ed_stripAngle: 'Angle (°)', ed_stripHelp: 'Drag an end of the strip on the plan to change its length and direction. R turns it by 45°.', ed_kelvin: 'Light colour (K)', ed_planButton: 'Button on the plan', ed_estimate: 'Estimate from power', ed_powerSensor: 'Power sensor',
   ed_inLayers: 'In own layers', ed_viaKind: 'Shown through the layer’s categories', ed_removeFromPlan: 'Remove from plan', ed_outside: 'This marker is outside of all rooms.',
   ed_layerName: 'Layer', ed_layers_lead: 'The symbols next to the plan. Built-in layers show one category – own layers combine categories and any devices.',
   ed_up: 'Up', ed_down: 'Down', ed_edit: 'Edit', ed_layers_help: 'Order = order of the symbols. A layer only appears when it has something to show.',
@@ -13007,8 +13150,8 @@ Object.assign(STR.de, {
   ed_vac_entity: 'Saugroboter', ed_notRoborock: 'kein Roborock', ed_dockPlace: 'Station platzieren', ed_dockMove: 'Die Station dorthin ziehen, wo sie steht.',
   ed_vac_rooms: 'Roboter-Räume', ed_vac_noRooms: 'Der Roboter hat seine Räume noch nicht gemeldet.', ed_auto: 'Automatisch', ed_notUsed: 'nicht im Plan',
   ed_vac_area: 'Gereinigt wird über die Home-Assistant-Bereiche der Räume (vacuum.clean_area) oder, falls die fehlen, über die Roborock-Raum-IDs.', ed_dock: 'Station',
-  ed_missingEntity: 'Diese Entität gibt es in Home Assistant (nicht mehr).', ed_icon: 'Symbol', ed_lampOptions: 'Lampe', ed_watt: 'Leistung (W)', ed_beams: 'Lichtkegel',
-  ed_glow: 'Schein', ed_kelvin: 'Lichtfarbe (K)', ed_planButton: 'Knopf im Plan', ed_estimate: 'Aus Leistung schätzen', ed_powerSensor: 'Leistungssensor',
+  ed_missingEntity: 'Diese Entität gibt es in Home Assistant (nicht mehr).', ed_icon: 'Symbol', ed_lampOptions: 'Lampe', ed_watt: 'Leistung (W)', ed_beams: 'Licht',
+  ed_glow: 'Schein', ed_strip: 'Lichtleiste', ed_stripLen: 'Länge (cm)', ed_stripAngle: 'Winkel (°)', ed_stripHelp: 'Zieh ein Ende der Leiste im Plan, um Länge und Richtung zu ändern. R dreht sie um 45°.', ed_kelvin: 'Lichtfarbe (K)', ed_planButton: 'Knopf im Plan', ed_estimate: 'Aus Leistung schätzen', ed_powerSensor: 'Leistungssensor',
   ed_inLayers: 'In eigenen Ebenen', ed_viaKind: 'Über die Kategorien der Ebene enthalten', ed_removeFromPlan: 'Vom Plan entfernen', ed_outside: 'Dieser Knopf liegt außerhalb aller Räume.',
   ed_layerName: 'Ebene', ed_layers_lead: 'Die Symbole neben dem Plan. Eingebaute Ebenen zeigen eine Kategorie – eigene Ebenen kombinieren Kategorien und beliebige Geräte.',
   ed_up: 'Nach oben', ed_down: 'Nach unten', ed_edit: 'Bearbeiten', ed_layers_help: 'Reihenfolge = Reihenfolge der Symbole. Eine Ebene erscheint nur, wenn sie etwas zu zeigen hat.',
@@ -13256,7 +13399,7 @@ function readPlanData(o) {
   if (!rooms.length) return null;
   const segs = (k) => (Array.isArray(o[k]) ? o[k] : []).map(normSeg).filter(Boolean).map((s) => s.map(r0));
   const ents = (Array.isArray(o.entities) ? o.entities : []).map(normEntity).filter(Boolean)
-    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; return x; });
+    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; if (e.strip) { x.strip = e.strip; if (e.angle) x.angle = e.angle; } return x; });
   // where the lamps, the TV … are – they go onto the matching devices of the room's area later
   const hints = (Array.isArray(o.devices) ? o.devices : []).map((x) => {
     const kind = HINT_KINDS[slug(x?.kind)], at = Array.isArray(x?.at) && x.at.length >= 2 && x.at.slice(0, 2).every(Number.isFinite) ? x.at.slice(0, 2).map(r0) : null;

@@ -842,7 +842,20 @@ Object.assign(GfcEditor.prototype, {
     if (kind === 'light') {
       I.append(this._el(`<h3>${esc(t('ed_lampOptions'))}</h3>`));
       I.append(this._fieldEl(t('ed_watt'), this._inp(e.watt ?? '', (v) => { if (v > 0) e.watt = v; else delete e.watt; }, { num: true, type: 'number', placeholder: '–' }), true));
-      I.append(this._fieldEl(t('ed_beams'), this._segEl([['0', t('ed_glow')], ['1', '1'], ['2', '2'], ['3', '3']], String(e.beams || 0), (v) => this._change(() => { if (+v) e.beams = +v; else delete e.beams; }, { keepSel: true }))));
+      // the light: a round glow, light cones (spots) or a light strip – a narrow beam of a length, turned
+      I.append(this._fieldEl(t('ed_beams'), this._segEl([['0', t('ed_glow')], ['1', '1'], ['2', '2'], ['3', '3'], ['strip', t('ed_strip')]], e.strip > 0 ? 'strip' : String(e.beams || 0), (v) => this._change(() => {
+        if (v === 'strip') { delete e.beams; e.strip = e.strip > 0 ? e.strip : 120; if (!e.icon || e.icon === 'bulb') e.icon = 'strip'; return; }
+        delete e.strip; delete e.angle;
+        if (+v) e.beams = +v; else delete e.beams;
+      }, { keepSel: true }))));
+      if (e.strip > 0) {
+        I.append(this._fieldEl(t('ed_stripLen'), this._inp(e.strip, (v) => { if (v >= STRIP_MIN && v <= STRIP_MAX) e.strip = Math.round(v); }, { num: true, type: 'number', step: 5 }), true));
+        const ang = mk('div', 'estrip');
+        ang.append(this._inp(e.angle || 0, (v) => { const a = normAngle(v || 0); if (a) e.angle = a; else delete e.angle; }, { num: true, type: 'number', step: 15 }),
+          this._btn(`${icon('rotate')}<span>${esc(t('ed_rotate'))}</span>`, '', () => this._rotateStrip()));
+        I.append(this._fieldEl(t('ed_stripAngle'), ang, true));
+        I.append(this._el(`<p class="small">${esc(t('ed_stripHelp'))}</p>`));
+      }
       if (!hasColor(st) && !hasTemp(st)) I.append(this._fieldEl(t('ed_kelvin'), this._inp(e.kelvin ?? '', (v) => { if (v >= 1500 && v <= 9000) e.kelvin = v; else delete e.kelvin; }, { num: true, type: 'number', placeholder: '2700' }), true));
       I.append(this._fieldEl(t('ed_planButton'), this._tglEl(e.plan !== false, (on) => this._change(() => { if (on) delete e.plan; else e.plan = false; }, { keepSel: true })), true));
       const pw = this._entityOptions((id) => domainOf(id) === 'sensor' && h.states[id]?.attributes?.device_class === 'power', t('ed_estimate'));

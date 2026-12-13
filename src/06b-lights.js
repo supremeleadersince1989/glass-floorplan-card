@@ -165,6 +165,38 @@ const lcRound = (c, P, R, stops) => (x, w, h, k, B) => {
   x.fillStyle = g;
   x.fillRect(0, 0, w, h);
 };
+/* a light strip's light: the same stops as a round light, by the distance from the strip (a band with round ends) –
+ * worked out a pixel at a time, once for each colour and size */
+const lcStripOf = (e) => (e.strip ? { len: e.strip, angle: e.angle || 0 } : null);
+const lcStrip = (c, P, R, stops, S) => (x, w, h, k, B) => {
+  const a = (S.angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), hl = (S.len / 2) * k, r = Math.max(1, R * k);
+  const cx = (P[0] - B[0]) * k, cy = (P[1] - B[1]) * k, [cr, cg, cb] = c.split(',').map(Number);
+  // the alpha for a distance (a table: 256 steps from the strip to R)
+  const T = new Float32Array(257);
+  for (let i = 0; i <= 256; i++) {
+    const f = i / 256;
+    let j = 1;
+    while (j < stops.length - 1 && stops[j][0] < f) j++;
+    const [o0, a0] = stops[j - 1], [o1, a1] = stops[j];
+    T[i] = f >= o1 ? a1 : a0 + ((a1 - a0) * (f - o0)) / Math.max(1e-6, o1 - o0);
+  }
+  const img = x.createImageData(w, h), d = img.data;
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const dx = px + 0.5 - cx, dy = py + 0.5 - cy, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
+      const o = Math.max(0, Math.abs(along) - hl), dist = Math.hypot(o, side) / r;
+      if (dist >= 1) continue;
+      const i = (py * w + px) * 4;
+      d[i] = cr; d[i + 1] = cg; d[i + 2] = cb; d[i + 3] = 255 * T[Math.round(dist * 256)];
+    }
+  }
+  // (the colour on a canvas of its own: put on x in one go, so the shapes' alpha under it stays – source-in)
+  const t = document.createElement('canvas');
+  t.width = w; t.height = h;
+  t.getContext('2d').putImageData(img, 0, 0);
+  x.drawImage(t, 0, 0);
+  t.width = t.height = 0;
+};
 /* the far light: from the lamp to the card's farthest corner, fading all the way – and gone at every corner of the card
  * (like CSS radial-gradient(farthest-corner …), an ellipse) */
 const lcFarPaint = (c, P) => (x, w, h, k, B) => {
@@ -257,7 +289,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       lcWhite(d, A);
       x.putImageData(img, 0, 0);
       x.globalCompositeOperation = 'source-in';
-      (L.far ? lcFarPaint(L.rgb, L.at) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);
+      (L.far ? lcFarPaint(L.rgb, L.at) : L.strip ? lcStrip(L.rgb, L.at, L.R, L.stops, L.strip) : lcRound(L.rgb, L.at, L.R, L.stops))(x, w, h, k, B);
       x.globalCompositeOperation = 'source-over';
       L.img = { c, x: x0, y: y0 };
       L.key = key;

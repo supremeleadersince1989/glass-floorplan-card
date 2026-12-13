@@ -26,6 +26,7 @@ window.GFC_HASS = (SCENE = 'evening', LANG = 'en', onChange = () => {}) => {
   light('light.bedroom_bedside', N('Bedside lamp', 'Nachttischlampe'), ['brightness'], ev, { brightness: 90 }, 'bedroom');
   light('light.office_desk', N('Desk lamp', 'Schreibtischlampe'), ['color_temp'], ev, { brightness: 230, color_mode: 'color_temp', color_temp_kelvin: 4000 }, 'office');
   light('light.office_ceiling', N('Ceiling', 'Deckenlicht'), ['brightness'], false, {}, 'office');
+  light('light.office_shelf_strip', N('Shelf strip', 'Regal-Leiste'), ['color_temp', 'xy'], ev, { brightness: 200, color_mode: 'xy', rgb_color: [255, 120, 60] }, 'office');
   light('light.living_room_ceiling', N('Chandelier', 'Kronleuchter'), ['brightness'], ev, { brightness: 204 }, 'living_room');
   light('light.living_room_floor_lamp', N('Floor lamp', 'Stehlampe'), ['onoff'], ev, {}, 'living_room');
   light('light.living_room_tv_strip', N('TV strip', 'TV-Leiste'), ['color_temp', 'xy'], ev, { brightness: 160, color_mode: 'xy', rgb_color: [120, 90, 255] }, 'living_room');

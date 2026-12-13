@@ -376,6 +376,8 @@ class GlassFloorplanCard extends HTMLElement {
       // lamps: spots get a small halo + light cones, all others a round glow
       const glows = lights.filter((l) => l.room === r.id).map((l) => {
         const rr = (l.reach / D).toFixed(1);
+        // a light strip: a narrow band of light along it
+        if (l.strip) return `<i class="strip" data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--sl:${(l.strip / D).toFixed(1)};--r:${(l.sr / D).toFixed(1)};--a:${l.angle}deg"></i>`;
         if (!l.beams) return `<i data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--r:${rr}"></i>`;
         const cones = spotAngles(l.entity, l.beams).map((a) => `conic-gradient(from ${a}deg, var(--cb))`).join(',');
         return `<i data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--r:62"></i><i class="cone" data-e="${esc(l.entity)}" style="${inRoomAt(r.r, l.at)};--r:${rr};--cones:${cones}"></i>`;
@@ -390,9 +392,9 @@ class GlassFloorplanCard extends HTMLElement {
       const spk = (1 / Math.pow(sp.length || 1, 0.7)).toFixed(3);
       let spill = 0;
       for (const { e, g } of sp) {
-        const tv = e.kind === 'media', R = 2.6 * (tv ? 150 * D : e.reach || 200 * D), B = lcBox(e.at, R, r.r);
+        const tv = e.kind === 'media', R = 2.6 * (tv ? 150 * D : e.strip ? 1.3 * e.sr : e.reach || 200 * D), B = lcBox(e.at, R + (e.strip || 0) / 2, r.r);
         if (B[2] - B[0] < 1 || B[3] - B[1] < 1) continue;
-        lcs.push({ host: `r:${r.id}`, hostB: r.r, e: e.entity, tv, g, B, kf: +spk, at: e.at, R, stops: [[0, 0.36], [0.35, 0.18], [0.7, 0.05], [1, 0]], dur: 1100 });
+        lcs.push({ host: `r:${r.id}`, hostB: r.r, e: e.entity, tv, g, B, kf: +spk, at: e.at, R, strip: lcStripOf(e), stops: [[0, 0.36], [0.35, 0.18], [0.7, 0.05], [1, 0]], dur: 1100 });
         spill++;
       }
       spill = spill ? `<canvas class="lc" data-lh="r:${esc(r.id)}"></canvas>` : '';
@@ -417,9 +419,9 @@ class GlassFloorplanCard extends HTMLElement {
     // instead of being cut straight along the plan's box, with square corners)
     const GE = 40 * D, SB = [S.x - GE, S.y - GE, S.x + S.w + GE, S.y + S.h + GE];
     const lit = (e, R, i) => {
-      const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R, SB), tv = e.kind === 'media';
+      const g = lightGeo(M, S, e.room, e.at), B = g && lcBox(e.at, R + (e.strip || 0) / 2, SB), tv = e.kind === 'media';
       if (!g || B[2] - B[0] < 1 || B[3] - B[1] < 1) return i;
-      lcs.push({ host: 'glow', hostB: SB, e: e.entity, tv, g, B, kf: 1, at: e.at, R, stops: [[0, 0.3], [0.52, 0.1], [1, 0]], dur: 1100 });
+      lcs.push({ host: 'glow', hostB: SB, e: e.entity, tv, g, B, kf: 1, at: e.at, R, strip: lcStripOf(e), stops: [[0, 0.3], [0.52, 0.1], [1, 0]], dur: 1100 });
       return '';
     };
     // … and its light through the doors into the next rooms and through the windows to the outside, far across the card
@@ -430,7 +432,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (g) lcs.push({ host: 'far', far: true, e: e.entity, tv: e.kind === 'media', g, kf: 1 / Math.pow(nIn(e.room), 0.35), at: e.at, dur: 1400 });
     }
     const olights = lcs.some((x) => x.far) ? '<canvas class="lc" data-lh="far"></canvas>' : '';
-    const glows = (lcs.length ? `<canvas class="lc" data-lh="glow" style="${G.box(SB)}"></canvas>` : '') + lights.map((l) => lit(l, 1.55 * (l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
+    const glows = (lcs.length ? `<canvas class="lc" data-lh="glow" style="${G.box(SB)}"></canvas>` : '') + lights.map((l) => lit(l, 1.55 * (l.strip ? 1.3 * l.sr : l.beams ? 120 * D : l.reach), `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`)).join('')
       + M.ents.filter((e) => e.kind === 'media' && e.at).map((e) => lit(e, 1.55 * 120 * D, `<i data-e="${esc(e.entity)}" data-tvglow style="${G.at(e.at)};--r:120;--c:120,160,255"></i>`)).join('');
     // windows + front door hug the outside of the glass tile
     const segEl = (s, cls, extra = '') => {
@@ -537,6 +539,11 @@ class GlassFloorplanCard extends HTMLElement {
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
     const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    // a light strip on the plan: the strip itself, a narrow bar of glass that glows in the lamp's colour (in a tile: its symbol)
+    if (e.kind === 'light' && e.strip && !tile) {
+      const z = this._M.D;
+      return `<button class="lamp strip" data-e="${esc(e.entity)}" data-k="light" style="${this._G.at(e.at)};--sl:${(e.strip / z).toFixed(1)};--a:${e.angle}deg" aria-label="${esc(this._name(e))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i></button>`;
+    }
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -775,7 +782,8 @@ class GlassFloorplanCard extends HTMLElement {
       const e = eid === '__door' ? M.door : M.ents.find((x) => x.entity === eid);
       if (!e?.at) continue;
       const x0 = (e.at[0] - S.x) * pu, y0 = (e.at[1] - S.y) * pu;
-      if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
+      // (a light strip stays where it is mounted: it is long, and the others are not pushed away from it either)
+      if (el.classList.contains('hid') || el.classList.contains('strip')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       const rm = M.byRoom[e.room]?.r;
       items.push({ el, e, x0, y0, x: x0, y: y0, r: el.offsetWidth / 2 + 2, room: rm && [(rm[0] - S.x) * pu + g / 2, (rm[1] - S.y) * pu + g / 2, (rm[2] - S.x) * pu - g / 2, (rm[3] - S.y) * pu - g / 2] });
     }
@@ -1028,7 +1036,9 @@ class GlassFloorplanCard extends HTMLElement {
   _ignite(el) {
     if (this._reduced || !el) return;
     el.querySelector('.disc')?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: SPRINGS.pop.ms, easing: ease('pop', 'ease-out') });
-    el.querySelector('.rip')?.animate([{ transform: 'scale(.9)', opacity: 0.7 }, { transform: 'scale(2.7)', opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.15, .7, .25, 1)' });
+    // (along a light strip: the ring of light grows to its sides, hardly past its ends)
+    const strip = el.classList.contains('strip');
+    el.querySelector('.rip')?.animate([{ transform: strip ? 'scale(.98, .9)' : 'scale(.9)', opacity: 0.7 }, { transform: strip ? 'scale(1.06, 4)' : 'scale(2.7)', opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.15, .7, .25, 1)' });
   }
   _ripple(el) {
     if (this._reduced || !el) return;
@@ -1215,9 +1225,12 @@ class GlassFloorplanCard extends HTMLElement {
     el.classList.toggle('dk', on && lum(rgb) < 0.5);
     el.style.setProperty('--c', rgb.join(','));
     el.style.setProperty('--cl', lighten(rgb, 0.42).join(','));
+    // (a strip has no ring: its brightness is how bright the bar glows)
     const c = el.querySelector('.ring circle');
-    c.setAttribute('stroke-dasharray', on && dim ? `${b} 100` : '0 100');
-    c.style.opacity = on && dim ? '1' : '0';
+    if (c) {
+      c.setAttribute('stroke-dasharray', on && dim ? `${b} 100` : '0 100');
+      c.style.opacity = on && dim ? '1' : '0';
+    } else el.style.setProperty('--o', (0.55 + 0.45 * (dim ? b / 100 : 1)).toFixed(2));
     el.setAttribute('aria-pressed', on);
     if (on && !wasOn && this._shown) this._ignite(el);
   }
@@ -1244,6 +1257,8 @@ class GlassFloorplanCard extends HTMLElement {
         continue;
       }
       if (!el) { if (e.kind === 'cover') this._updCoverWindows(e); continue; }
+      // (a lamp's button is _updLights': here it took the colour of a switch, a warm yellow, whatever the lamp's colour)
+      if (e.kind === 'light') continue;
       this._updDevEl(e, el);
     }
     this._updOpenings();

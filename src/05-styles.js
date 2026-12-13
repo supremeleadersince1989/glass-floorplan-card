@@ -154,6 +154,13 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
   mask: radial-gradient(closest-side, #000 10%, rgba(0, 0, 0, .78) 30%, rgba(0, 0, 0, .34) 62%, rgba(0, 0, 0, .1) 84%, transparent);
   transform: translate(-50%, -50%) scale(.45) rotate(-14deg); transition: opacity 1s ease, transform 1.5s cubic-bezier(.16, .8, .24, 1); }
 .rgl i.cone.on { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+/* a light strip: a narrow band of light along it – brightest on the strip, soft to the sides and past its ends */
+.rgl i.strip { border-radius: 0; width: calc((var(--sl) + 2 * var(--r)) * var(--u)); height: calc(var(--r) * 2 * var(--u));
+  background: linear-gradient(rgba(var(--c), 0), rgba(var(--c), .1) 20%, rgba(var(--c), .36) 40%, rgba(var(--c), .78) 50%, rgba(var(--c), .36) 60%, rgba(var(--c), .1) 80%, rgba(var(--c), 0));
+  -webkit-mask: linear-gradient(90deg, transparent, #000 calc(var(--r) * var(--u)), #000 calc(100% - var(--r) * var(--u)), transparent);
+  mask: linear-gradient(90deg, transparent, #000 calc(var(--r) * var(--u)), #000 calc(100% - var(--r) * var(--u)), transparent);
+  transform: translate(-50%, -50%) rotate(var(--a)) scale(.55, .7); }
+.rgl i.strip.on { transform: translate(-50%, -50%) rotate(var(--a)); }
 /* daylight through the windows (direction = wall of the window) */
 .rgl i.dl { border-radius: 0; transform: none; width: auto; height: auto; opacity: calc(var(--dli, 0) * var(--op, 1)); transition: opacity 2s ease;
   background: radial-gradient(50% 100% at 50% 0%, rgba(var(--dlc, 226, 236, 255), .2), rgba(var(--dlc, 226, 236, 255), .07) 55%, rgba(var(--dlc, 226, 236, 255), 0)); }
@@ -236,6 +243,21 @@ canvas.lc { position: absolute; inset: 0; display: block; width: 100%; height: 1
 .dev.on .act { opacity: 1; transform: none; }
 /* markers of other layers fade out */
 .lamp.hid, .dev.hid { opacity: 0; transform: scale(.5); pointer-events: none; }
+/* a light strip: the strip itself, a narrow bar of glass along its length, turned – it glows in the lamp's colour, as bright
+ * as the lamp is set (--o) */
+.lamp.strip { --bh: max(5px, calc(9 * var(--u))); width: max(var(--bh), calc(var(--sl) * var(--u))); height: max(26px, calc(34 * var(--u))); margin: 0; border-radius: 0;
+  transform: translate(-50%, -50%) rotate(var(--a)); }
+.lamp.strip > i { border-radius: calc(var(--bh) / 2); }
+.lamp.strip .disc { inset: calc(50% - var(--bh) / 2) 0 auto; height: var(--bh); background: rgba(255, 255, 255, .2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), 0 2px 8px rgba(0, 0, 0, .35); }
+.lamp.strip.on .disc { background: linear-gradient(rgb(var(--cl)), rgb(var(--c)) 80%); opacity: calc(.4 + .6 * var(--o, 1));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 0 calc(8 * var(--u)) rgba(var(--c), .85), 0 0 calc(22 * var(--u)) rgba(var(--c), .45); }
+.lamp.strip .halo { inset: calc(-26 * var(--u)) calc(-16 * var(--u)); border-radius: 50%; background: radial-gradient(closest-side, rgba(var(--c), .42), rgba(var(--c), .14) 55%, rgba(var(--c), 0)); }
+.lamp.strip.on .halo { opacity: var(--o, 1); }
+.lamp.strip .rip { inset: calc(50% - var(--bh) / 2) 0 auto; height: var(--bh); }
+.lamp.strip:hover { transform: translate(-50%, -50%) rotate(var(--a)) scale(1.02, 1.25); }
+.lamp.strip.pressed { transform: translate(-50%, -50%) rotate(var(--a)) scale(.98, .8); }
+.lamp.strip.hid { transform: translate(-50%, -50%) rotate(var(--a)) scale(.5); }
 .root[data-glow="dim"] .rgl, .root[data-glow="dim"] .glows, .root[data-glow="dim"] .olights { opacity: .3; }
 .root[data-glow="dim"] .room.lit::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .root[data-glow="dim"] .room.lit { box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }

@@ -744,6 +744,9 @@ class GfcEditor extends HTMLElement {
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
       const out = !c.rooms.some((r) => cfgRoomHas(r, e.at));
+      // a light strip: a bar along the strip, from end to end (on a turned phone plan as well)
+      const se = this._stripPx(e);
+      if (se) { html += `<div class="emk strip${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${se.x}px;top:${se.y}px;width:${se.len.toFixed(1)}px;--a:${se.ang.toFixed(1)}deg" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`; return; }
       html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
@@ -781,6 +784,8 @@ class GfcEditor extends HTMLElement {
       // a tile in the plan can be resized; the layer bar has its own size, outside the plan only the place counts
       else if (sel.t === 'wid') { const q = this._widBox(sel.k); html += sel.k !== 'bar' && card?._M?.widgets[sel.k] ? rectHandles(so, undefined, true) : q ? `<i class="esel" style="${pxBox(q)}"></i>` : ''; }
       else if (sel.t === 'ul') html += rectHandles(so.rect, ['nw', 'ne', 'sw', 'se']);
+      // a light strip: a handle at each end – dragging one sets the length and the direction, the other end stays
+      else if (sel.t === 'ent' && this._stripPx(so)) { const [A, B] = stripEnds(stripCfg(so)), q = this._stripPx(so); html += hd(A, 'sa', q.x, q.y, ' data-end="0"') + hd(B, 'sb', q.x, q.y, ' data-end="1"'); }
       else if (sel.t === 'open') {
         const s = normSeg(so), q = this._rectS(s), cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
         html += hd([s[0], s[1]], segH(s) ? 'w' : 'n', cx, cy, ' data-end="0"') + hd([s[2], s[3]], segH(s) ? 'e' : 's', cx, cy, ' data-end="1"');
@@ -802,6 +807,12 @@ class GfcEditor extends HTMLElement {
         <span>${esc(t(`furn_${F.kind}`))} · ${r0(R[2] - R[0])} × ${r0(R[3] - R[1])}${F.angle ? ` · ${F.angle}°` : ''}</span>
         <button data-act="rot" title="${esc(t('ed_rotate'))} (R)">${icon('rotate')}</button><button data-act="dup" title="${esc(t('ed_duplicate'))}">${icon('copy')}</button><button data-act="del" data-del="sel" title="${esc(t('ed_delete'))}">${icon('trash')}</button></div>`;
     }
+    if (sel?.t === 'ent' && so && !sel.quiet && this._stripPx(so)) {
+      const q = this._stripPx(so), S0 = stripCfg(so), top = q.y - Math.max(18, (Math.abs(Math.sin((q.ang * Math.PI) / 180)) * q.len) / 2 + 18), below = top < 56;
+      html += `<div class="efloat" style="left:${q.x}px;top:${below ? q.y + Math.abs(q.y - top) : top}px;transform:translate(-50%, ${below ? '0' : '-100%'})">
+        <span>${esc(t('ed_strip'))} · ${S0.strip} cm${S0.angle ? ` · ${S0.angle}°` : ''}</span>
+        <button data-act="rot" title="${esc(t('ed_rotate'))} (R)">${icon('rotate')}</button><button data-act="del" data-del="sel" title="${esc(t('ed_delete'))}">${icon('trash')}</button></div>`;
+    }
     if (this._drawRect) {
       const q = this._rectS(this._drawRect);
       html += `<div class="edraw" style="${this._boxPx(this._drawRect)}"></div><div class="edim" style="left:${(q[0] + q[2]) / 2}px;top:${q[1]}px">${fmt((this._drawRect[2] - this._drawRect[0]) / 100, 2)} × ${fmt((this._drawRect[3] - this._drawRect[1]) / 100, 2)} m</div>`;
@@ -818,7 +829,7 @@ class GfcEditor extends HTMLElement {
     this._world.innerHTML = VIEW_TYPES.includes(card?._layer?.()?.type) && VIEW_TYPES.includes(card._root?.dataset.type) && !card._root.classList.contains('bare') ? '' : html;
     fitText(this._world.querySelectorAll('.eroom .en b'));
     this._world.querySelectorAll('.efloat button').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.act === 'rot') this._rotateFurn(); else if (b.dataset.act === 'dup') this._duplicateSel(); else this._deleteSel();
+      if (b.dataset.act === 'rot') { if (this._s?.t === 'ent') this._rotateStrip(); else this._rotateFurn(); } else if (b.dataset.act === 'dup') this._duplicateSel(); else this._deleteSel();
     }));
     this.$('.ehint').textContent = this._hint();
   }
@@ -1107,6 +1118,21 @@ class GfcEditor extends HTMLElement {
 
   _resize(d, p) {
     const s = this._s, c = this._c, h = d.h;
+    if (s.t === 'ent') {
+      // a light strip's end: the other end stays, the length goes in steps of the grid, the direction in steps of 15°
+      // (5° within 4° of them)
+      const [A, B] = stripEnds(stripCfg(d.orig)), F = h === 'sa' ? B : A, dx = p[0] - F[0], dy = p[1] - F[1];
+      const len = clamp(Math.round(Math.hypot(dx, dy) / ED_GRID) * ED_GRID, STRIP_MIN, STRIP_MAX);
+      let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const d15 = Math.round(deg / 15) * 15;
+      deg = Math.abs(deg - d15) < 4 ? d15 : Math.round(deg / 5) * 5;
+      const ux = Math.cos((deg * Math.PI) / 180), uy = Math.sin((deg * Math.PI) / 180), o = this._selObj();
+      o.strip = len;
+      o.at = [r0(F[0] + (ux * len) / 2), r0(F[1] + (uy * len) / 2)];
+      const a = normAngle(deg);
+      if (a) o.angle = a; else delete o.angle;
+      return;
+    }
     if (s.t === 'open') {
       const o = d.orig, hz = segH(o), v = Math.round((hz ? p[0] : p[1]) / ED_GRID) * ED_GRID;
       const n = [...o];
@@ -1238,6 +1264,7 @@ class GfcEditor extends HTMLElement {
     }
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(e.shiftKey); return; }
+    if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'ent' && this._selObj()?.strip > 0) { e.preventDefault(); this._rotateStrip(e.shiftKey); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
@@ -1355,6 +1382,18 @@ class GfcEditor extends HTMLElement {
   }
   /* R / the turn button: an eighth of a turn clockwise. A quarter turn swaps width and depth (as before) – the angle
    * stays below 90°, so a piece stood straight again has no angle in its configuration */
+  /* a light strip turned by 45° about its middle (R), back with Shift + R */
+  _rotateStrip(back) {
+    const e = this._selObj();
+    if (!e?.strip) return;
+    this._change(() => { const a = normAngle((Math.round((e.angle || 0) / 45) * 45) + (back ? -45 : 45)); if (a) e.angle = a; else delete e.angle; }, { keepSel: true });
+  }
+  /* a light strip in canvas pixels: its middle, length and direction on the screen – null for anything else */
+  _stripPx(e) {
+    if (!(e?.strip > 0) || !e.at) return null;
+    const [A, B] = stripEnds(stripCfg(e)), a = this.P(A[0], A[1]), b = this.P(B[0], B[1]);
+    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, len: Math.hypot(b[0] - a[0], b[1] - a[1]), ang: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
+  }
   _rotateFurn(back) {
     const f = this._selObj();
     if (!f) return;

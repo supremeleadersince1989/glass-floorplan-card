@@ -21,7 +21,7 @@ Your home as a plan made of frosted glass, where every lamp glows in its real co
 
 ## Tap a lamp. Tap a room.
 
-A lamp switches with one tap and its glow fills the room – warm white, cool white or the colour of your LED strip. Hold it for the device's page.
+A lamp switches with one tap and its glow fills the room – warm white, cool white or the colour of your LED strip. A **light strip** is drawn as what it is: a narrow beam of its real length and direction that lights a band along it. Hold it for the device's page.
 
 Tap the free space of a room and **that room's dashboard view** opens right on top of the plan: its cards in a glass pop-up, up to 90 % of the screen and scrolling when the view is taller. Sections, masonry and panel views all work. The arrow in the header takes you to the whole view. Pick the view for each room from a list in the editor.
 
