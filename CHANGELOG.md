@@ -7,12 +7,22 @@ Nothing to change in your configuration.
 **Fixed**
 - **All off switches off every light in the home**: with several floors, *All off* on the Home card only switched off the lamps of the floor shown, and stayed greyed out when those were all off while lamps on another floor were still on. It now switches off the lamps of every floor, and the Home card counts them all (*13 lights on*, power, the strip of lamps)
 
+## 0.31.1
+
+Only if you set `slide: false` under `door:` with 0.31.0: it does nothing any more – use `door_tile: false`.
+
+**New**
+- **Front door tile optional**: `door_tile: false` hides the front door tile with *Open door* on laptop and phone. The front door on the plan stays, and a tap on it still opens its pop-up with the lock and *Slide to open*. In the editor: *Tiles → Front door*
+
+**Removed**
+- `door: { slide: false }` from 0.31.0 – it hid only the slider; the whole tile goes now instead
+
 ## 0.31.0
 
 Nothing to change in your configuration.
 
 **New**
-- **Front door tile optional**: `door_tile: false` hides the front door tile with *Open door* on laptop and phone. The front door on the plan stays, and a tap on it still opens its pop-up with the lock and *Slide to open*. In the editor: *Tiles → Front door*
+- **Front door slider optional**: `door: { slide: false }` hid *Slide to open* in the front door tile and pop-up (replaced in 0.31.1 by `door_tile: false`)
 
 ## 0.30.1
 
