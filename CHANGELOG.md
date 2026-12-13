@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.0
+
+Nothing to change in your configuration.
+
+**New**
+- **Light strips**: a lamp can be a light strip now – drawn as a narrow beam of its real length and direction instead of a round button, glowing in its colour and as bright as it is set, and lighting a band along it instead of a round glow. Like every lamp its light stops at the walls and falls through doors and windows, a tap switches it, and *All off* and the Home card count it. In the editor: a lamp's settings → *Light* → *Light strip*, then drag either end of it on the plan to set its length and direction (or type them; **R** turns it by 45°). In YAML: `strip: 300` (length in cm) and `angle: 90` (degrees, clockwise; 0 is lying)
+
+**Fixed**
+- **Lamp buttons in their colour**: the round button of a lamp on the plan showed a warm yellow when on, whatever the lamp's colour – it shows the lamp's real colour now (a blue LED blue, a cool white cool), like its glow
+
 ## 0.31.2
 
 Nothing to change in your configuration.

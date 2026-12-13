@@ -36,7 +36,7 @@ function readPlanData(o) {
   if (!rooms.length) return null;
   const segs = (k) => (Array.isArray(o[k]) ? o[k] : []).map(normSeg).filter(Boolean).map((s) => s.map(r0));
   const ents = (Array.isArray(o.entities) ? o.entities : []).map(normEntity).filter(Boolean)
-    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; return x; });
+    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; if (e.strip) { x.strip = e.strip; if (e.angle) x.angle = e.angle; } return x; });
   // where the lamps, the TV … are – they go onto the matching devices of the room's area later
   const hints = (Array.isArray(o.devices) ? o.devices : []).map((x) => {
     const kind = HINT_KINDS[slug(x?.kind)], at = Array.isArray(x?.at) && x.at.length >= 2 && x.at.slice(0, 2).every(Number.isFinite) ? x.at.slice(0, 2).map(r0) : null;

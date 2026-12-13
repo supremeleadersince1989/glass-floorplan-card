@@ -155,6 +155,14 @@ function normAction(a) {
   return a && typeof a === 'object' && a.action && a.action !== 'default' ? a : null;
 }
 const actionsOf = (o) => ({ tap: normAction(o.tap_action), hold: normAction(o.hold_action), dbl: normAction(o.double_tap_action) });
+/* a light strip's length in cm (the editor's limits as well) and its two ends on the plan */
+const STRIP_MIN = 20, STRIP_MAX = 2000;
+function stripEnds(e) {
+  const a = ((e.angle || 0) * Math.PI) / 180, h = e.strip / 2, dx = Math.cos(a) * h, dy = Math.sin(a) * h;
+  return [[e.at[0] - dx, e.at[1] - dy], [e.at[0] + dx, e.at[1] + dy]];
+}
+/* a configuration entry's strip, as the card takes it (the editor works on the configuration) */
+const stripCfg = (e) => ({ at: e.at, strip: clamp(Math.round(+e.strip) || STRIP_MIN, STRIP_MIN, STRIP_MAX), angle: normAngle(e.angle || 0) });
 function normEntity(e) {
   if (typeof e === 'string') e = { entity: e };
   if (!e || typeof e.entity !== 'string' || !e.entity.includes('.')) return null;
@@ -162,6 +170,8 @@ function normEntity(e) {
     entity: e.entity, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
     plan: e.plan !== false, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    // a light strip: a narrow beam of this length (cm) through `at`, turned by `angle` (degrees, clockwise; 0 = lying)
+    strip: +e.strip > 0 ? clamp(Math.round(+e.strip), STRIP_MIN, STRIP_MAX) : 0, angle: +e.strip > 0 ? normAngle(e.angle || 0) : 0,
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
@@ -338,7 +348,8 @@ function rotateModel(M, dir, frame) {
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
-  for (const e of M.ents) if (e.at) e.at = P(e.at);
+  // (a light strip turns with the plan: a quarter turn, clockwise or back)
+  for (const e of M.ents) { if (e.at) e.at = P(e.at); if (e.strip) e.angle = normAngle(e.angle + (dir > 0 ? 90 : -90)); }
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
   if (M.frame) { M.frame = R(M.frame); M.frameRooms = M.frameRooms.map((pts) => pts.map(P)); }
@@ -492,6 +503,8 @@ function finishModel(M, hass, mobile) {
     }
     const rm = byId[e.room];
     e.reach = e.reach || (rm ? clamp(0.8 * Math.sqrt(roomShapeArea(rm.pts)), 110 * D, 300 * D) : 200 * D);
+    // a strip lights a narrow band along itself: its glow reaches about half as far to the sides as a lamp's
+    if (e.strip) e.sr = clamp(0.5 * e.reach, 50 * D, 140 * D);
   }
   if (M.door) M.door.room = roomFor(M.door.at, M.door.room);
   M.byRoom = byId;

@@ -236,6 +236,11 @@ Object.assign(GlassFloorplanCard.prototype, {
         defs += `<clipPath id="${id(`r${j}`)}"><path d="${d}"/></clipPath>`;
         const glows = m.lights.filter((l) => l.room === r.id && l.at).map((l, k) => {
           defs += `<radialGradient id="${id(`g${j}_${k}`)}" data-e="${esc(l.entity)}"><stop offset="0" class="s0"/><stop offset=".3" class="s1"/><stop offset=".66" class="s2"/><stop offset="1" class="s3"/></radialGradient>`;
+          // (a light strip: its glow a band along it, round at the ends)
+          if (l.strip) {
+            const r2 = l.sr || 80 * M.D, w2 = l.strip + 2 * r2;
+            return `<rect class="mg" data-e="${esc(l.entity)}" x="${n(l.at[0] - w2 / 2)}" y="${n(l.at[1] - r2)}" width="${n(w2)}" height="${n(2 * r2)}" rx="${n(r2)}" transform="rotate(${l.angle} ${n(l.at[0])} ${n(l.at[1])})" fill="url(#${id(`g${j}_${k}`)})"/>`;
+          }
           return `<circle class="mg" data-e="${esc(l.entity)}" cx="${n(l.at[0])}" cy="${n(l.at[1])}" r="${n(l.reach || 200 * M.D)}" fill="url(#${id(`g${j}_${k}`)})"/>`;
         }).join('');
         body += `<g class="mroom" data-r="${esc(r.id)}"><path class="mb" d="${d}"/><g clip-path="url(#${id(`r${j}`)})">${glows}</g><path class="mrim" d="${d}"/></g>`;
